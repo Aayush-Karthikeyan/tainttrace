@@ -58,6 +58,7 @@ class _Match(BaseModel):
 
 class _Paths(BaseModel):
     scanned: list[str] | None = None
+    skipped: list[dict[str, object]] = Field(default_factory=list)
 
 
 class _SemgrepOutput(BaseModel):
@@ -65,6 +66,7 @@ class _SemgrepOutput(BaseModel):
     errors: list[dict[str, object]] = Field(default_factory=list)
     paths: _Paths | None = None
     version: NonEmptyText | None = None
+    skipped_rules: list[object] = Field(default_factory=list)
 
     def error_summary(self) -> str:
         if not self.errors:
@@ -80,6 +82,17 @@ class ScanReport(BaseModel):
     scanned_paths: tuple[str, ...] | None
 
 
+class ScanIssue(BaseModel):
+    path: str | None
+    message: str
+
+
+class EvaluationScan(BaseModel):
+    report: ScanReport
+    errors: tuple[ScanIssue, ...] = ()
+    skipped: tuple[ScanIssue, ...] = ()
+
+
 def _diagnostic(value: str) -> str:
     return "".join(char if char.isprintable() else " " for char in value).strip()[
         :_MAX_DIAGNOSTIC_CHARS
@@ -93,18 +106,22 @@ def parse_semgrep_json(raw: str | bytes) -> ScanReport:
         if error := report.error_summary():
             raise ScanError(error)
 
-        scanned = report.paths.scanned if report.paths else None
-        return ScanReport(
-            findings=tuple(match.normalize() for match in report.results),
-            scanner_version=report.version,
-            scanned_paths=None if scanned is None else tuple(map(normalize_source_path, scanned)),
-        )
+        return _normalize_report(report)
     except ValidationError as exc:
         first = exc.errors(include_input=False, include_url=False)[0]
         location = ".".join(map(str, first["loc"])) or "report"
         raise ScanError(f"Invalid Semgrep output at {location}. {first['msg']}") from exc
     except ValueError as exc:
         raise ScanError(f"Invalid Semgrep output. {exc}") from exc
+
+
+def _normalize_report(report: _SemgrepOutput) -> ScanReport:
+    scanned = report.paths.scanned if report.paths else None
+    return ScanReport(
+        findings=tuple(match.normalize() for match in report.results),
+        scanner_version=report.version,
+        scanned_paths=None if scanned is None else tuple(map(normalize_source_path, scanned)),
+    )
 
 
 def _check_file_kind(path: Path) -> None:
@@ -153,6 +170,69 @@ def _validate_root(directory: Path) -> Path:
 
 def scan_directory(directory: Path, *, timeout_seconds: float = 60) -> ScanReport:
     """Run local Semgrep CE on a caller-authorized, stable source directory."""
+    raw, status, detail = _run_scan(directory, _RULES, timeout_seconds=timeout_seconds, strict=True)
+    if status:
+        try:
+            detail = _SemgrepOutput.model_validate_json(raw).error_summary() or detail
+        except ValidationError:
+            pass
+        raise ScanError(f"Semgrep exited with status {status}. {detail}".rstrip())
+    return parse_semgrep_json(raw)
+
+
+def _issue(item: dict[str, object]) -> ScanIssue:
+    path = item.get("path")
+    return ScanIssue(
+        path=normalize_source_path(path) if isinstance(path, str) and path else None,
+        message=_diagnostic(
+            str(
+                item.get("message")
+                or item.get("reason")
+                or item.get("type")
+                or "unspecified scanner diagnostic"
+            )
+        ),
+    )
+
+
+def parse_evaluation_scan(raw: bytes, status: int = 0, detail: str = "") -> EvaluationScan:
+    """Retain coverage diagnostics from a partial scan for the benchmark scorer."""
+    try:
+        parsed = _SemgrepOutput.model_validate_json(raw)
+        report = _normalize_report(parsed)
+        errors = tuple(map(_issue, parsed.errors))
+        if parsed.skipped_rules:
+            errors += (
+                ScanIssue(path=None, message=f"{len(parsed.skipped_rules)} rule(s) skipped"),
+            )
+        if status and not errors:
+            errors = (ScanIssue(path=None, message=f"Scanner exit {status}. {detail}".rstrip()),)
+        return EvaluationScan(
+            report=report,
+            errors=errors,
+            skipped=tuple(map(_issue, parsed.paths.skipped)) if parsed.paths else (),
+        )
+    except ValueError as exc:
+        raise ScanError(f"Invalid evaluation scan report. {detail}".rstrip()) from exc
+
+
+def scan_for_evaluation(
+    directory: Path,
+    rules: Path,
+    *,
+    timeout_seconds: float = 60,
+) -> EvaluationScan:
+    raw, status, detail = _run_scan(directory, rules, timeout_seconds=timeout_seconds, strict=False)
+    return parse_evaluation_scan(raw, status, detail)
+
+
+def _run_scan(
+    directory: Path,
+    rules: Path,
+    *,
+    timeout_seconds: float,
+    strict: bool,
+) -> tuple[bytes, int, str]:
     if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
         raise ValueError("scanner timeout must be positive and finite")
     root = _validate_root(directory)
@@ -165,9 +245,9 @@ def scan_directory(directory: Path, *, timeout_seconds: float = 60) -> ScanRepor
         str(executable),
         "scan",
         "--config",
-        str(_RULES),
+        str(rules.resolve(strict=True)),
         "--json",
-        "--strict",
+        "--strict" if strict else "--verbose",
         "--metrics=off",
         "--disable-version-check",
         "--no-rewrite-rule-ids",
@@ -212,14 +292,6 @@ def scan_directory(directory: Path, *, timeout_seconds: float = 60) -> ScanRepor
                 detail = _diagnostic(diagnostics.read(4096).decode("utf-8", errors="replace"))
                 output.seek(0)
                 raw = output.read(_MAX_REPORT_BYTES + 1)
-            if process.returncode:
-                try:
-                    detail = _SemgrepOutput.model_validate_json(raw).error_summary() or detail
-                except ValidationError:
-                    pass
-                raise ScanError(
-                    f"Semgrep exited with status {process.returncode}. {detail}".rstrip()
-                )
     except subprocess.TimeoutExpired as exc:
         raise ScanError(f"Semgrep timed out after {timeout_seconds:g} seconds.") from exc
     except OSError as exc:
@@ -227,4 +299,4 @@ def scan_directory(directory: Path, *, timeout_seconds: float = 60) -> ScanRepor
 
     if len(raw) > _MAX_REPORT_BYTES:
         raise ScanError("Semgrep output exceeds the 16 MiB report limit.")
-    return parse_semgrep_json(raw)
+    return raw, process.returncode, detail
