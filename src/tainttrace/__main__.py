@@ -1,0 +1,32 @@
+import argparse
+import sys
+from pathlib import Path
+
+from tainttrace.semgrep import ScanError, parse_semgrep_json, scan_directory
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Normalize local Semgrep findings.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    scan = commands.add_parser(
+        "scan", help="scan an authorized directory using the local Java rule"
+    )
+    scan.add_argument("directory", type=Path, help="a local, authorized Java source snapshot")
+    parse = commands.add_parser("parse", help="normalize a saved Semgrep JSON report")
+    parse.add_argument("report", type=Path, help="a Semgrep JSON report")
+    arguments = parser.parse_args()
+
+    try:
+        if arguments.command == "scan":
+            report = scan_directory(arguments.directory)
+        else:
+            report = parse_semgrep_json(arguments.report.read_bytes())
+    except (ScanError, OSError) as error:
+        print(f"tainttrace: {error}", file=sys.stderr)
+        return 1
+    print(report.model_dump_json(indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

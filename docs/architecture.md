@@ -2,9 +2,11 @@
 
 ## Local MVP
 
-Start with a Python CLI that imports Semgrep Community Edition JSON for one authorized, read-only Java source snapshot. Scope the first release to SQL injection (CWE-89), direct JDBC calls and helper calls that resolve statically to a single definition. Use a Java parser for method locations and supported call resolution. Defer runtime dispatch, reflection, framework-generated code and deeper call chains. Route cases with unresolved critical behavior to review.
+The Python CLI runs Semgrep Community Edition 1.190.0 on one authorized, stable local directory and imports existing CE JSON. The bundled Java rule is a syntactic check for direct string concatenation in an `executeQuery` call. It checks neither receiver types nor how values reached the call. The planned investigation scope is SQL injection (CWE-89), direct JDBC calls and helper calls that resolve statically to a single definition. Defer runtime dispatch, reflection, framework-generated code and deeper call chains. Route cases with unresolved critical behavior to review.
 
-Normalize each finding with its rule ID, repository-relative path, source range and snapshot ID. Represent evidence as retrieved source ranges with exact file and line references. Keep the scanner input, repository reader and evaluation scorer independent so a saved report can be reproduced without rerunning the scanner. Check the selected Semgrep release against its [JSON output reference](https://docs.semgrep.dev/semgrep-appsec-platform/json-and-sarif).
+The normalized finding contains a scanner name, rule ID, relative path, source range, severity, message and optional CWE identifiers or snippet. Its ID is derived from scanner, rule, path and range and is stable for the same location. Future investigation records will associate findings with a snapshot ID so evidence remains reproducible across source changes. The importer accepts saved reports without reading any cited source files. [Semgrep JSON reference](https://docs.semgrep.dev/semgrep-appsec-platform/json-and-sarif)
+
+The runner disables Git targeting, metrics and version checks, uses a bundled rule and isolates scanner settings. The scan subprocess has a 60-second timeout and a five-second per-rule, per-file limit. Source directories may contain plain Semgrep ignore patterns. Directives and linked paths are rejected before the scan. The report records the paths Semgrep actually scanned, since ignore patterns and scanner limits can reduce coverage.
 
 ## Investigation and review
 

@@ -1,0 +1,8 @@
+rules:
+  - id: java-jdbc-query-concatenation
+    languages: [java]
+    message: Review SQL assembled by concatenation. Use a parameterized query for values.
+    severity: WARNING
+    metadata:
+      cwe: ["CWE-89: SQL Injection"]
+    pattern: $STATEMENT.executeQuery($LEFT + $RIGHT)

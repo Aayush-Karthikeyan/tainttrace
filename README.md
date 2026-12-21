@@ -4,9 +4,29 @@
 
 Don't dismiss a vulnerability until you understand it.
 
-TaintTrace is a planned defensive tool for reviewing static analysis findings. It will import Semgrep Community Edition findings, retrieve source evidence from an authorized repository snapshot, and explain each assessment with file and line citations. Findings with insufficient evidence will go to human review.
+TaintTrace runs Semgrep Community Edition on authorized local Java source and normalizes JSON reports into validated findings. Phase 1A ships one local rule that flags direct query concatenation for review. Evidence gathering, investigation verdicts and human review are planned.
 
-Phase 0 establishes the design and evaluation plan. The first milestone is a local, reproducible baseline for Java SQL injection (CWE-89). The scanner integration, investigator and application are planned.
+## Windows development
+
+Use CPython 3.13 on x64 Windows. From Git Bash in the project root, create the isolated environment and install the tested dependency versions.
+
+```bash
+py -3.13 -m venv .venv
+source .venv/Scripts/activate
+python -m pip install --only-binary=:all: -r requirements-win.lock
+python -m pip install --no-deps --no-build-isolation -e .
+python -m pip check
+```
+
+```bash
+python -m tainttrace scan tests/fixtures/java
+python -m tainttrace parse artifacts/semgrep.json  # if you have a saved report
+python -m pytest
+python -m ruff check src tests
+python -m ruff format --check src tests
+```
+
+The fixture scan reports one match across two source files. `scanned_paths` shows which files Semgrep analyzed, even when `findings` is empty. Invalid reports, scanner errors and timeouts return an error. A match indicates that the rule found a pattern worth reviewing. It provides no reachability or confirmed vulnerability assessment. Keep the fixtures as source only.
 
 - [Architecture and MVP scope](docs/architecture.md)
 - [Roadmap and prerequisites](docs/roadmap.md)
