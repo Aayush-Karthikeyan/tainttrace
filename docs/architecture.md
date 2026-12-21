@@ -18,9 +18,37 @@ timeouts and insufficient evidence.
 
 ## Investigation and review
 
+Checkpoint 2A adds `RepositoryEvidence` for a caller-authorized, stable local Java tree.
+It enumerates Java files, reads one-based inclusive line ranges and retrieves identifier
+and candidate declaration matches. Each structured span carries a repository-relative
+path, exact source text and a SHA-256 digest of the original file bytes. Reopening a
+reference verifies the full file digest, including changes outside the captured span.
+
+Defaults cap operations at 4,096 visited entries, 256 Java files, 256 KiB per file,
+80 lines per span, 4 MiB of source read per search, 20 matches and 32 KiB of serialized
+output per call. Search results flag truncation. An incomplete search or several candidates
+cannot establish a unique declaration. Lookup covers simple identifiers and common
+method headers. It does not resolve imports, overloads or call targets.
+
+The reader excludes hidden paths, scorer and credential directories, and common generated
+trees. It rejects traversal, links, Windows reparse points, re-aliased excluded paths and
+nonlocal Windows drives. File identity checks surround reads. Use a stable snapshot in
+an access-controlled tree. The reader does not provide an OS sandbox against a process
+rewriting that tree concurrently. Source text is untrusted evidence, and path exclusions
+do not redact credentials embedded in allowed Java files.
+
+For a local smoke test in Git Bash with the project environment active, read the invocation
+in the controlled Java fixture:
+
+```bash
+python -c 'from pathlib import Path; from tainttrace.evidence import RepositoryEvidence; r = RepositoryEvidence(Path("tests/fixtures/java")); s = r.read_span("ConcatenatedQuery.java", 6, 6); assert r.read_reference(s.reference) == s; print(s.model_dump_json(indent=2))'
+```
+
+The subsequent investigation workflow is planned:
+
 1. Load a finding and inspect its cited source. Determine which evidence a reviewer needs, including relevant helper implementations.
 2. Use allowlisted search, file-range and method lookup tools. Validate requests and evidence against the snapshot. Record missing or ambiguous resolutions.
-3. Gather more evidence when the current record has a specific gap and budget remains. Provisional development caps are two follow-up rounds, eight tool calls, 120 seconds of active execution and one retry within those limits. Record the stopping reason.
+3. Gather more evidence when the current record has a specific gap and budget remains. Start with three model calls, six evidence-tool calls and two helper-resolution levels. Apply explicit context, request-timeout, overall-deadline and graph-recursion limits. Record the stopping reason.
 4. Assess the records with a local model and validate its output against a typed schema. Apply a deterministic verdict guard, persist the audit trail, and route uncertain findings to review.
 
 | Verdict | Evidence required |

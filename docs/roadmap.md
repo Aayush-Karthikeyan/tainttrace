@@ -6,7 +6,9 @@
 | 1A. Scanner integration | Isolated Python environment, Semgrep CE runner, JSON importer, normalized schema and local fixtures | Complete. Verified with live Windows scans. |
 | 1B.1. Benchmark scoring | Pinned Java CWE-89 development pilot, coverage-aware case mapper and scorer | Complete. Scored all 20 frozen cases. |
 | 1B.2. Local baseline | Single-prompt Ollama classifier, source-citation validation and measured comparison | Complete. Reviewed all 21 eligible alerts. |
-| 2. Investigation | Read-only evidence tools, Java resolution, bounded LangGraph workflow, evidence guards and review checkpoints | Planned |
+| 2A. Evidence retrieval | Bounded Java inventory, source spans, candidate search and evidence integrity checks | Complete |
+| 2B. Java method resolution | Cross-file lookup of candidate declarations, imports and caller-to-callee evidence | Awaiting approval |
+| 2C–2E. Investigation | LangGraph workflow, verdict safeguards, review checkpoints and controlled experiments | Planned |
 | 3. Evaluation | Held-out baseline comparisons, robustness tests, failure analysis and reproducible results | Planned |
 | 4. Application | FastAPI, Next.js, PostgreSQL, evidence views and review history | Planned |
 | 5. Delivery | Containers, CI quality and security checks, optional approved AWS deployment | Planned |
@@ -21,10 +23,10 @@
 
 ## Next milestone
 
-Begin Phase 2 with bounded, read-only repository evidence tools. Verify source-span retrieval,
-repository boundaries and Java definition lookup independently before orchestrating them. Use the
-Phase 1B [evaluation results](evaluation.md) as the development baseline and preserve the held-out
-split for later evaluation.
+After approval, begin Checkpoint 2B with narrow cross-file Java method resolution. Resolve
+declarations and imports against the bounded evidence layer, and retain unresolved or ambiguous
+calls for review. Use the Phase 1B [evaluation results](evaluation.md) as the development baseline
+and preserve the held-out split for later evaluation.
 
 ## Cost and deployment
 
