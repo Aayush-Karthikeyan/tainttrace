@@ -4,7 +4,8 @@
 | --- | --- | --- |
 | 0. Foundations | Workspace and tool inventory, MVP design and feasibility plan | Complete |
 | 1A. Scanner integration | Isolated Python environment, Semgrep CE runner, JSON importer, normalized schema and local fixtures | Complete. Verified with live Windows scans. |
-| 1B. Baseline | Pinned Java CWE-89 development pilot, scorer, single-prompt classifier and tests | Awaiting approval |
+| 1B.1. Benchmark scoring | Pinned Java CWE-89 development pilot, coverage-aware case mapper and scorer | Complete. Scored all 20 frozen cases. |
+| 1B.2. Local baseline | Single-prompt Ollama classifier, source-citation validation and measured comparison | Complete. Reviewed all 21 eligible alerts. |
 | 2. Investigation | Read-only evidence tools, Java resolution, bounded LangGraph workflow, evidence guards and review checkpoints | Planned |
 | 3. Evaluation | Held-out baseline comparisons, robustness tests, failure analysis and reproducible results | Planned |
 | 4. Application | FastAPI, Next.js, PostgreSQL, evidence views and review history | Planned |
@@ -20,7 +21,10 @@
 
 ## Next milestone
 
-After Phase 1B approval, pin a small OWASP BenchmarkJava development subset, select the evaluation ruleset and build the case mapper and scorer. Produce one reproducible baseline run over the development pilot in [the evaluation plan](evaluation.md). Account for scan errors and skipped cases, and report scanner misses separately from classifier dismissals. If local inference cannot run reliably, record the blocker and measured diagnostics. Leave held-out cases unopened.
+Begin Phase 2 with bounded, read-only repository evidence tools. Verify source-span retrieval,
+repository boundaries and Java definition lookup independently before orchestrating them. Use the
+Phase 1B [evaluation results](evaluation.md) as the development baseline and preserve the held-out
+split for later evaluation.
 
 ## Cost and deployment
 

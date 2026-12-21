@@ -8,6 +8,14 @@ The normalized finding contains a scanner name, rule ID, relative path, source r
 
 The runner disables Git targeting, metrics and version checks, uses a bundled rule and isolates scanner settings. The scan subprocess has a 60-second timeout and a five-second per-rule, per-file limit. Source directories may contain plain Semgrep ignore patterns. Directives and linked paths are rejected before the scan. The report records the paths Semgrep actually scanned, since ignore patterns and scanner limits can reduce coverage.
 
+The benchmark runner uses a separate, digest-verified ruleset and retains per-file scanner coverage
+and errors. It maps alerts to frozen development paths and SQL call-site lines. The conventional
+baseline sends one redacted, line-numbered source excerpt and the alert location to loopback Ollama
+per finding. Only the scorer reads the labels. The model's structured verdict and citations are
+validated locally. A dismissal requires cited evidence on the alert line and a supported direct
+literal query pattern. Other dismissal proposals enter human review, along with invalid responses,
+timeouts and insufficient evidence.
+
 ## Investigation and review
 
 1. Load a finding and inspect its cited source. Determine which evidence a reviewer needs, including relevant helper implementations.

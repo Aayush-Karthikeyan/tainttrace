@@ -4,5 +4,8 @@
 | --- | --- | --- |
 | Phase 1A Windows setup | The restricted process could neither bootstrap pip in temporary directories nor access the Windows certificate store during native Semgrep startup. | Used approved normal Windows permissions for the project-local environment and fixture scans. No WSL2 or Docker setup was needed. |
 | Phase 1A Java fixtures | Semgrep initially applied ignore patterns from outside the intended scan root and analyzed zero files. CE also returned `requires login` in the finding's `lines` field. | Set the requested directory as the Semgrep project root, verified both fixture paths in live output and treat the placeholder as missing source text. |
+| Phase 1B source acquisition | The full archive exceeded the 12 MiB transfer cap. | Fetched only the pinned CWE-89 Java files, about 1.8 MB of source, for label-independent family grouping. Retained only the 20 frozen development files. |
+| Phase 1B Ollama smoke | All three responses matched the JSON schema. One citation failed exact source checking and two responses lacked a citation on the alert range. | Retained all three for review. Structured output validation and source evidence checks are separate. |
+| Phase 1B Ollama comparison | The model proposed retaining all 21 alerts. Only one proposal had valid, in-range evidence. | Routed 20 alerts to review and recorded the failure reasons. The baseline left the Semgrep review queue unchanged. |
 
 Benchmark evaluation begins in Phase 1B. For each verified failure, record the run and case IDs, expected and observed outcomes, affected evidence or tools, cause, remediation and regression check. Record unresolved failures alongside fixes and redact private references.
