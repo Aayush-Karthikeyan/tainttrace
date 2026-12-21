@@ -7,6 +7,7 @@ import ntpath
 import os
 import re
 import stat
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Self
 
@@ -304,6 +305,14 @@ class RepositoryEvidence:
         """List Java paths without reading their content."""
         return self._bound_output(SourceInventory(paths=self._java_files()))
 
+    def _java_source_bytes(self) -> Iterator[tuple[str, bytes]]:
+        """Stream authorized parse inputs within the same cumulative budget as search."""
+        remaining = self._limits.max_search_bytes
+        for path in self._java_files():
+            data = self._read_file(path, remaining=remaining)
+            remaining -= len(data)
+            yield path, data
+
     def _read_file(self, path: str, *, remaining: int | None = None) -> bytes:
         local = self._root / path
         info = self._inspect(local)
@@ -424,10 +433,7 @@ class RepositoryEvidence:
 
     def _search(self, pattern: re.Pattern[str]) -> SourceSearch:
         matches = []
-        remaining = self._limits.max_search_bytes
-        for path in self._java_files():
-            data = self._read_file(path, remaining=remaining)
-            remaining -= len(data)
+        for path, data in self._java_source_bytes():
             text = self._decode(data)
             file_hash = hashlib.sha256(data).hexdigest()
             for number, (line, code) in enumerate(

@@ -1,0 +1,423 @@
+"""Conservative caller-to-callee lookup for the bounded Java evidence layer."""
+
+import re
+from collections import defaultdict
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+from tree_sitter import Node
+
+from tainttrace.evidence import (
+    EvidenceError,
+    EvidenceLimitError,
+    RepositoryEvidence,
+    SourceReference,
+    SourceSpan,
+    _java_path,
+)
+from tainttrace.java_syntax import (
+    JavaClass,
+    JavaMethod,
+    Unit,
+    children,
+    index_sources,
+    method_calls,
+    nodes,
+)
+
+_NAME = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*")
+_PRIMITIVES = {"boolean", "byte", "short", "char", "int", "long", "float", "double"}
+_JAVA_LANG = {"String", "Object", "Boolean", "Integer", "Long", "Character", "Float", "Double"}
+_TYPE_NODES = {
+    "type_identifier",
+    "scoped_type_identifier",
+    "integral_type",
+    "floating_point_type",
+    "boolean_type",
+}
+_LOCAL_SCOPES = {"class_body", "class_declaration", "record_declaration", "lambda_expression"}
+_UNSUPPORTED_LOCALS = {
+    "catch_formal_parameter",
+    "enhanced_for_statement",
+    "resource",
+    "instanceof_expression",
+    "type_pattern",
+    "record_pattern",
+    "spread_parameter",
+}
+_MAX_CALLS = 16
+Status = Literal["resolved", "ambiguous", "unresolved", "unsupported", "recursive", "limit"]
+
+
+class CallSite(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    source: SourceReference
+    line: int
+    column: int
+    method: str
+
+
+class MethodTarget(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    owner: str
+    method: str
+    parameter_types: tuple[str, ...]
+    implementation: SourceSpan
+
+
+class JavaResolution(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    status: Status
+    reason: str
+    complete: bool = False
+    caller: str | None = None
+    call: CallSite | None = None
+    alternatives: tuple[CallSite, ...] = ()
+    target: MethodTarget | None = None
+    calls: tuple["JavaResolution", ...] = ()
+
+
+def _call_site(unit: Unit, node: Node) -> CallSite:
+    name = node.child_by_field_name("name")
+    assert name is not None
+    line, column = unit.location(name.start_byte)
+    return CallSite(source=unit.reference(node), line=line, column=column, method=unit.text(name))
+
+
+def _caller_node(call: Node) -> Node | None:
+    parent = call.parent
+    while parent is not None:
+        if parent.type == "method_declaration":
+            return parent
+        if parent.type in _LOCAL_SCOPES or parent.type == "constructor_declaration":
+            return None
+        parent = parent.parent
+    return None
+
+
+def _contains(container: Node, node: Node) -> bool:
+    return container.start_byte <= node.start_byte < container.end_byte
+
+
+class _Lookup:
+    def __init__(self, evidence: RepositoryEvidence) -> None:
+        self.evidence = evidence
+        self.units, self.classes, self.methods = index_sources(evidence)
+        self.remaining_calls = _MAX_CALLS
+
+    def type_name(self, raw: str, owner: JavaClass) -> str | None:
+        raw = "".join(raw.split())
+        if raw in _PRIMITIVES:
+            return raw
+        if not _NAME.fullmatch(raw) or raw == "var":
+            return None
+        if "." in raw:
+            if raw.split(".", 1)[0] in owner.shadowed_types:
+                return None
+            return raw
+        if raw in owner.shadowed_types:
+            return None
+        imported = owner.unit.imports.get(raw)
+        if imported:
+            return next(iter(imported)) if len(imported) == 1 else None
+        same_package = f"{owner.unit.package}.{raw}" if owner.unit.package else raw
+        if same_package in self.classes:
+            return same_package
+        return f"java.lang.{raw}" if not owner.unit.wildcard_imports and raw in _JAVA_LANG else None
+
+    def declared_type(self, node: Node | None, owner: JavaClass) -> str | None:
+        return (
+            self.type_name(owner.unit.text(node), owner)
+            if node and node.type in _TYPE_NODES
+            else None
+        )
+
+    def variables(self, caller: JavaMethod, call: Node) -> dict[str, str | None]:
+        """Infer only simple declarations visible at the call site."""
+        unit = caller.owner.unit
+        types: dict[str, list[str | None]] = defaultdict(list)
+        for param in caller.parameters:
+            name = param.child_by_field_name("name")
+            if name:
+                declared = (
+                    param.child_by_field_name("type")
+                    if not param.child_by_field_name("dimensions")
+                    else None
+                )
+                types[unit.text(name)].append(self.declared_type(declared, caller.owner))
+        for field in children(caller.owner.node.child_by_field_name("body")):
+            if field.type == "field_declaration":
+                for child in children(field):
+                    if child.type == "variable_declarator":
+                        types[unit.text(child.child_by_field_name("name"))].append(None)
+        if caller.body is not None:
+            for node in nodes(caller.body, skip=_LOCAL_SCOPES):
+                if node.type in _UNSUPPORTED_LOCALS:
+                    # These declarations can shadow a known type or variable.
+                    for child in nodes(node):
+                        if child.type == "identifier":
+                            types[unit.text(child)].append(None)
+                if node.type != "variable_declarator":
+                    continue
+                declaration = node.parent
+                name = node.child_by_field_name("name")
+                if declaration is None or name is None:
+                    continue
+                scope = declaration.parent
+                visible = (
+                    scope is not None and _contains(scope, call) and name.end_byte < call.start_byte
+                )
+                kind = (
+                    declaration.child_by_field_name("type")
+                    if visible and not node.child_by_field_name("dimensions")
+                    else None
+                )
+                types[unit.text(name)].append(self.declared_type(kind, caller.owner))
+        return {name: kinds[0] if len(kinds) == 1 else None for name, kinds in types.items()}
+
+    def argument_type(
+        self, node: Node, owner: JavaClass, variables: dict[str, str | None]
+    ) -> str | None:
+        if node.type == "identifier":
+            return variables.get(owner.unit.text(node))
+        if node.type == "cast_expression":
+            return self.declared_type(node.child_by_field_name("type"), owner)
+        if node.type == "parenthesized_expression":
+            inner = children(node)
+            return self.argument_type(inner[0], owner, variables) if len(inner) == 1 else None
+        if node.type.endswith("_integer_literal"):
+            return "long" if owner.unit.text(node).lower().endswith("l") else "int"
+        if node.type.endswith("_floating_point_literal"):
+            return "float" if owner.unit.text(node).lower().endswith("f") else "double"
+        return {
+            "string_literal": "java.lang.String",
+            "character_literal": "char",
+            "true": "boolean",
+            "false": "boolean",
+        }.get(node.type)
+
+    def signature(self, method: JavaMethod) -> tuple[str | None, ...] | None:
+        if method.node.child_by_field_name("type_parameters") or any(
+            p.type != "formal_parameter" or p.child_by_field_name("dimensions")
+            for p in method.parameters
+        ):
+            return None
+        return tuple(
+            self.declared_type(p.child_by_field_name("type"), method.owner)
+            for p in method.parameters
+        )
+
+    def receiver(
+        self,
+        call: Node,
+        caller: JavaMethod,
+        variables: dict[str, str | None],
+    ) -> tuple[str | None, str]:
+        receiver = call.child_by_field_name("object")
+        if receiver is None:
+            if caller.owner.unit.static_imports:
+                return None, "implicit"
+            return caller.owner.name, "implicit"
+        if receiver.type == "this":
+            return caller.owner.name, "instance"
+        if receiver.type not in {"identifier", "field_access"}:
+            return None, "unknown"
+        name = "".join(caller.owner.unit.text(receiver).split())
+        prefix = name.split(".", 1)[0]
+        if prefix in variables:
+            return (variables[prefix] if name == prefix else None), "instance"
+        if any(
+            item.type in {"class_declaration", "record_declaration"}
+            and caller.owner.unit.text(item.child_by_field_name("name")) == prefix
+            for item in nodes(caller.node)
+        ):
+            return None, "unknown"
+        return self.type_name(name, caller.owner), "static"
+
+    def match(
+        self,
+        site: CallSite,
+        call: Node,
+        caller: JavaMethod,
+    ) -> tuple[JavaMethod, tuple[str, ...]] | tuple[Status, str]:
+        variables = self.variables(caller, call)
+        receiver, mode = self.receiver(call, caller, variables)
+        object_node = call.child_by_field_name("object")
+        if object_node is not None and object_node.type == "this" and "static" in caller.modifiers:
+            return "unsupported", "A static caller has no this receiver."
+        owners = self.classes.get(receiver or "", [])
+        if not owners:
+            return "unresolved", "Receiver is unknown or outside the authorized Java source index."
+        if len(owners) != 1:
+            return "ambiguous", "The receiver has multiple class declarations."
+        owner = owners[0]
+        if not owner.supported:
+            return "unsupported", "The receiver has unsupported class or inheritance semantics."
+
+        arguments = children(call.child_by_field_name("arguments"))
+        actual = tuple(self.argument_type(arg, caller.owner, variables) for arg in arguments)
+        named = [method for method in owner.methods if method.name == site.method]
+        potential = []
+        for method in named:
+            signature = self.signature(method)
+            if signature is not None and len(signature) != len(actual):
+                continue
+            if signature is not None and any(
+                left is not None and right is not None and left != right
+                for left, right in zip(actual, signature, strict=True)
+            ):
+                continue
+            potential.append((method, signature))
+        # Implicit conversions might apply when no exact signature can be established.
+        if not potential:
+            return "unresolved", "No supported method matches the call's exact argument types."
+        if len(potential) > 1:
+            return "ambiguous", "Multiple method signatures still fit the available arguments."
+        method, signature = potential[0]
+        if signature is None or None in signature or None in actual:
+            return "unresolved", "The call or declaration has an unsupported or unknown type."
+        if owner.unit.package != caller.owner.unit.package and (
+            "public" not in owner.modifiers or "public" not in method.modifiers
+        ):
+            return "unsupported", "The target is outside the supported visibility rules."
+        if "private" in method.modifiers and caller.owner is not owner:
+            return "unsupported", "The target is private to another class."
+        static = "static" in method.modifiers
+        if (
+            mode == "static"
+            and not static
+            or mode == "implicit"
+            and "static" in caller.modifiers
+            and not static
+        ):
+            return "unsupported", "The call does not have a supported static or instance receiver."
+        if (
+            not static
+            and "final" not in owner.modifiers
+            and not method.modifiers & {"final", "private"}
+        ):
+            return "unsupported", "The target can be overridden at runtime."
+        if method.body is None:
+            return "unresolved", "The method has no source implementation."
+        return method, tuple(arg for arg in signature if arg is not None)
+
+    def walk(
+        self,
+        unit: Unit,
+        call: Node,
+        depth: int,
+        visited: frozenset[tuple[str, int]],
+    ) -> JavaResolution:
+        site = _call_site(unit, call)
+        if not self.remaining_calls or depth == 0:
+            return JavaResolution(
+                status="limit", reason="Call count or helper-depth limit reached.", call=site
+            )
+        self.remaining_calls -= 1
+        caller_node = _caller_node(call)
+        caller = self.methods.get((unit.path, caller_node.start_byte)) if caller_node else None
+        if (
+            caller is None
+            or not caller.owner.supported
+            or caller.node.child_by_field_name("type_parameters")
+        ):
+            return JavaResolution(
+                status="unsupported",
+                reason="Caller scope is outside the supported subset.",
+                call=site,
+            )
+        caller_name = f"{caller.owner.name}.{caller.name}"
+        target, detail = self.match(site, call, caller)
+        if isinstance(target, str):
+            return JavaResolution(status=target, reason=detail, call=site, caller=caller_name)
+        active = visited | {caller.key}
+        if target.key in active:
+            return JavaResolution(
+                status="recursive",
+                reason="The call returns to an active method in this chain.",
+                call=site,
+                caller=caller_name,
+            )
+        try:
+            implementation = self.evidence.read_reference(target.owner.unit.reference(target.node))
+        except EvidenceLimitError:
+            return JavaResolution(
+                status="limit",
+                reason="The target implementation exceeds the evidence span budget.",
+                call=site,
+                caller=caller_name,
+            )
+        descendants = []
+        for child in method_calls(target):
+            resolved = self.walk(target.owner.unit, child, depth - 1, active)
+            descendants.append(resolved)
+            if resolved.status == "limit":
+                break
+        return JavaResolution(
+            status="resolved",
+            reason="One supported declaration matches the call.",
+            complete=all(item.complete for item in descendants),
+            caller=caller_name,
+            call=site,
+            target=MethodTarget(
+                owner=target.owner.name,
+                method=target.name,
+                parameter_types=detail,
+                implementation=implementation,
+            ),
+            calls=tuple(descendants),
+        )
+
+
+def resolve_call(
+    evidence: RepositoryEvidence,
+    path: str,
+    line: int,
+    *,
+    column: int | None = None,
+    max_depth: int = 2,
+) -> JavaResolution:
+    """Resolve a call at a one-based line and optional UTF-8 byte column of its method name."""
+    if not 1 <= max_depth <= 4 or line < 1 or (column is not None and column < 1):
+        raise ValueError("Expected a positive source location and a helper depth of 1 to 4.")
+    original = evidence.read_span(_java_path(path), line, line)
+    lookup = _Lookup(evidence)
+    unit = lookup.units.get(original.reference.path)
+    if unit is None or unit.digest != original.reference.file_sha256:
+        raise EvidenceError("Caller source changed while building the Java index.")
+    if any(item.unsupported for item in lookup.units.values()):
+        return JavaResolution(
+            status="unsupported",
+            reason="The source index contains a parse error or Java Unicode escape.",
+        )
+    choices = []
+    for node in nodes(unit.tree):
+        if node.type == "method_invocation":
+            site = _call_site(unit, node)
+            if site.line == line and (column is None or site.column == column):
+                choices.append((node, site))
+                if len(choices) > _MAX_CALLS:
+                    return JavaResolution(status="limit", reason="Too many calls at this location.")
+    if not choices:
+        return JavaResolution(
+            status="unresolved", reason="No Java method call starts at the supplied location."
+        )
+    if len(choices) > 1:
+        return evidence._bound_output(
+            JavaResolution(
+                status="ambiguous",
+                reason="Multiple calls start on this line. Specify a method-name column.",
+                alternatives=tuple(site for _, site in choices),
+            )
+        )
+    result = lookup.walk(unit, choices[0][0], max_depth, frozenset())
+    evidence.read_reference(original.reference)
+    try:
+        return evidence._bound_output(result)
+    except EvidenceLimitError:
+        return JavaResolution(
+            status="limit", reason="The result exceeds the combined evidence output budget."
+        )

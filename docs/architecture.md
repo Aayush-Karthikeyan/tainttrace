@@ -44,7 +44,35 @@ in the controlled Java fixture:
 python -c 'from pathlib import Path; from tainttrace.evidence import RepositoryEvidence; r = RepositoryEvidence(Path("tests/fixtures/java")); s = r.read_span("ConcatenatedQuery.java", 6, 6); assert r.read_reference(s.reference) == s; print(s.model_dump_json(indent=2))'
 ```
 
-The subsequent investigation workflow is planned:
+Checkpoint 2B adds a Tree-sitter Java parser and cross-file resolver. The parser builds a
+syntax tree from the bytes supplied by the evidence reader. The resolver indexes top-level
+classes and their declarations, then finds the invocation at the requested line and optional
+UTF-8 byte column. A column distinguishes several calls on one line. Class-qualified calls can
+use a fully qualified name, an explicit import or a same-package class. Simple typed locals and
+parameters can name instance receivers when the target cannot be overridden.
+
+For overloads, the resolver requires one supported signature with exact inferred argument
+types. It follows helper bodies within a default depth of two and a fixed limit of sixteen
+examined calls. The caller can request at most four levels. Each resolved edge includes the
+callee's source text and hash-bound reference. An active-method set catches recursive paths,
+and incomplete children propagate to the parent result. The existing evidence limits also
+apply to parser input, implementation spans and the combined result.
+
+Tree-sitter provides syntax, and the resolver supplies the limited Java lookup rules.
+Inheritance, wildcard and static-import lookup, implicit conversions, varargs and full lexical
+scope analysis remain outside the verified subset. Missing code, ambiguity, unavailable
+argument types, and unsupported dispatch block a complete resolution. An implementation
+span shows what code was retrieved. Proving that it protects a specific call site requires
+additional analysis. [Tree-sitter Python](https://pypi.org/project/tree-sitter/0.27.0/) ·
+[Java grammar](https://pypi.org/project/tree-sitter-java/0.23.5/)
+
+Run a source-only Java resolution example in Git Bash with the project environment active:
+
+```bash
+python -c 'from pathlib import Path; from tainttrace.evidence import RepositoryEvidence; from tainttrace.java_resolution import resolve_call; r = RepositoryEvidence(Path("tests/fixtures/java_resolution")); print(resolve_call(r, "app/Requests.java", 10).model_dump_json(indent=2))'
+```
+
+The subsequent LangGraph investigation workflow is planned:
 
 1. Load a finding and inspect its cited source. Determine which evidence a reviewer needs, including relevant helper implementations.
 2. Use allowlisted search, file-range and method lookup tools. Validate requests and evidence against the snapshot. Record missing or ambiguous resolutions.
