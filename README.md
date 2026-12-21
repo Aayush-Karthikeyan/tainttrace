@@ -6,7 +6,8 @@ Don't dismiss a vulnerability until you understand it.
 
 TaintTrace runs Semgrep Community Edition on authorized local Java source and normalizes JSON
 reports into validated findings. A source-only OWASP BenchmarkJava pilot compares Semgrep with a
-single-prompt Ollama baseline. Cross-file investigation and the human-review interface are planned.
+single-prompt Ollama baseline. A local LangGraph workflow gathers bounded source evidence and
+retrieves supported Java helper implementations. It preserves model proposals for review.
 
 ## Windows development
 
@@ -46,6 +47,21 @@ locally with the existing `qwen2.5:7b` model for the last two commands.
 The benchmark runs as source-only static analysis. Results and Ollama traces stay in ignored
 `artifacts/`. The comparison resumes the smoke trace, and a fresh run can use a new `--trace`
 path. The [evaluation plan](docs/evaluation.md) documents the sample and scoring limits.
+
+## Investigation workflow
+
+Call `investigate` with a normalized CWE-89 finding, an authorized `RepositoryEvidence` instance,
+and a caller-supplied snapshot ID. The default model is the installed `qwen2.5:7b` through loopback
+Ollama. The graph reads source spans and resolves Java helpers. Its result is a serializable
+local trace with the proposal, evidence references and a review disposition.
+
+Run the controlled investigation with a deterministic model double from Git Bash:
+
+```bash
+python -m pytest -q tests/test_investigation.py -k graph_retrieves_cross_file_body
+```
+
+See the [graph architecture](docs/architecture.md#investigation-graph) for budgets and failure handling.
 
 - [Architecture and MVP scope](docs/architecture.md)
 - [Roadmap and prerequisites](docs/roadmap.md)

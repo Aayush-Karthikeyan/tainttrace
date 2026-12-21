@@ -8,8 +8,9 @@
 | 1B.2. Local baseline | Single-prompt Ollama classifier, source-citation validation and measured comparison | Complete. Reviewed all 21 eligible alerts. |
 | 2A. Evidence retrieval | Bounded Java inventory, source spans, candidate search and evidence integrity checks | Complete |
 | 2B. Java method resolution | Parser-backed cross-file lookup and bounded caller-to-callee evidence | Complete |
-| 2C. Investigation workflow | Typed LangGraph state, bounded evidence loop and deterministic test doubles | Awaiting approval |
-| 2D–2E. Review and experiments | Verdict safeguards, review checkpoints and controlled experiments | Planned |
+| 2C. Investigation workflow | Typed LangGraph state, bounded evidence loop and deterministic test doubles | Complete locally. Controlled graph tests and loopback Ollama smoke verified. |
+| 2D. Verdict safeguards and review | Deterministic verdict acceptance, persistence and human review interrupts | Awaiting approval |
+| 2E. Integration experiments | Controlled comparisons and a measured feasibility run | Planned |
 | 3. Evaluation | Held-out baseline comparisons, robustness tests, failure analysis and reproducible results | Planned |
 | 4. Application | FastAPI, Next.js, PostgreSQL, evidence views and review history | Planned |
 | 5. Delivery | Containers, CI quality and security checks, optional approved AWS deployment | Planned |
@@ -24,10 +25,10 @@
 
 ## Next milestone
 
-After approval, begin Checkpoint 2C with a typed LangGraph workflow. Wire the evidence reader and
-Java resolver into allowlisted tools and verify the investigation loop with mocked inference.
-Use the Phase 1B [evaluation results](evaluation.md) as the development baseline and preserve the
-held-out split for later evaluation.
+After approval, begin Checkpoint 2D by defining deterministic acceptance rules and verifying
+review interrupts and persistence. Keep unresolved cases in review. Use the Phase 1B
+[evaluation results](evaluation.md) as the development baseline and preserve the held-out
+split for later evaluation.
 
 ## Cost and deployment
 

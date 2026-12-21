@@ -4,7 +4,7 @@
 
 The Python CLI runs Semgrep Community Edition 1.190.0 on one authorized, stable local directory and imports existing CE JSON. The bundled Java rule is a syntactic check for direct string concatenation in an `executeQuery` call. It checks neither receiver types nor how values reached the call. The planned investigation scope is SQL injection (CWE-89), direct JDBC calls and helper calls that resolve statically to a single definition. Defer runtime dispatch, reflection, framework-generated code and deeper call chains. Route cases with unresolved critical behavior to review.
 
-The normalized finding contains a scanner name, rule ID, relative path, source range, severity, message and optional CWE identifiers or snippet. Its ID is derived from scanner, rule, path and range and is stable for the same location. Future investigation records will associate findings with a snapshot ID so evidence remains reproducible across source changes. The importer accepts saved reports without reading any cited source files. [Semgrep JSON reference](https://docs.semgrep.dev/semgrep-appsec-platform/json-and-sarif)
+The normalized finding contains a scanner name, rule ID, relative path, source range, severity, message and optional CWE identifiers or snippet. Its ID is derived from scanner, rule, path and range and is stable for the same location. Investigation records pair it with a caller-supplied snapshot ID and hash-bound evidence. The importer accepts saved reports without reading any cited source files. [Semgrep JSON reference](https://docs.semgrep.dev/semgrep-appsec-platform/json-and-sarif)
 
 The runner disables Git targeting, metrics and version checks, uses a bundled rule and isolates scanner settings. The scan subprocess has a 60-second timeout and a five-second per-rule, per-file limit. Source directories may contain plain Semgrep ignore patterns. Directives and linked paths are rejected before the scan. The report records the paths Semgrep actually scanned, since ignore patterns and scanner limits can reduce coverage.
 
@@ -72,22 +72,73 @@ Run a source-only Java resolution example in Git Bash with the project environme
 python -c 'from pathlib import Path; from tainttrace.evidence import RepositoryEvidence; from tainttrace.java_resolution import resolve_call; r = RepositoryEvidence(Path("tests/fixtures/java_resolution")); print(resolve_call(r, "app/Requests.java", 10).model_dump_json(indent=2))'
 ```
 
-The subsequent LangGraph investigation workflow is planned:
+### Investigation graph
 
-1. Load a finding and inspect its cited source. Determine which evidence a reviewer needs, including relevant helper implementations.
-2. Use allowlisted search, file-range and method lookup tools. Validate requests and evidence against the snapshot. Record missing or ambiguous resolutions.
-3. Gather more evidence when the current record has a specific gap and budget remains. Start with three model calls, six evidence-tool calls and two helper-resolution levels. Apply explicit context, request-timeout, overall-deadline and graph-recursion limits. Record the stopping reason.
-4. Assess the records with a local model and validate its output against a typed schema. Apply a deterministic verdict guard, persist the audit trail, and route uncertain findings to review.
+Checkpoint 2C compiles `initialize → initial_context → assess` with LangGraph's `StateGraph`.
+A structured evidence request follows `validate_request → execute_tool → assess_evidence`.
+New evidence returns to `assess`. A proposal or stopping condition routes to `finalize`.
+The graph topology is in `investigation.py`, and action schemas and the local Ollama adapter
+are in `investigation_model.py`. [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api)
 
-| Verdict | Evidence required |
+`InvestigationState` records the caller's snapshot ID, original finding, objective, hash-bound
+spans, helper status, validated model proposal, model and tool events, remaining budget and
+termination reason. The authorized reader and model client live outside the state. The ID
+identifies a caller-approved stable snapshot. Individual file digests verify captured evidence.
+
+The only model actions are an additional line range in an already evidenced file, a helper
+lookup at an already evidenced line, or a verdict proposal. Requests use opaque evidence IDs.
+A model lookup takes a line number. If several calls share that line, the graph preserves the
+ambiguity for review.
+The model receives cropped, comment-redacted source keyed by original line number. Paths, scanner
+messages and scorer labels stay out of the prompt. LangSmith tracing is disabled for each run.
+
+| Limit | Default |
 | --- | --- |
-| `TRUE_POSITIVE` | Verified source references support the reported issue within the supported analysis scope. |
-| `FALSE_POSITIVE` | Verified evidence explains why the finding can be dismissed and accounts for the relevant path and protective behavior. |
-| `NEEDS_REVIEW` | Evidence is missing, contradictory, out of scope or insufficient to support an automated verdict. |
+| Calls and helper depth | 3 model calls, 6 logical evidence operations, 2 helper levels |
+| Context and evidence | 8 KiB of context JSON per model request, 16 KiB cumulative context, 64 KiB cumulative captured evidence |
+| Time and graph steps | 90 s per model request, 10 s per evidence operation, 240 s overall, 24 graph steps |
 
-Check citation existence and relevance separately. A valid line range and a convincing method name cannot establish a safe data flow. A reviewer sees the evidence, unresolved questions and proposed verdict. Store the automated assessment and the human decision as separate records. External findings remain open for the owning team to manage.
+Initial retrieval and final hash verification each consume one evidence operation. Tools can
+perform several bounded reads within an operation. Repeated requests are recognized by source
+reference and coordinates. Every model call charges the full transmitted context, including
+previously seen excerpts. A timed-out operation stops blocking the investigation. An underlying
+read or Ollama request may continue in the background, and its result is discarded.
 
-Build a deterministic retrieval baseline before adding LangGraph. A graph is justified if bounded follow-up retrieval addresses evidence gaps and if investigations need to pause and resume for review. Use SQLite for early run records and evaluate a compatible checkpoint backend once LangGraph is introduced. Store stable run IDs, events and review outcomes so replay can be made idempotent. See [LangGraph persistence](https://docs.langchain.com/oss/python/langgraph/persistence) and [interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts).
+Finalization reopens captured evidence and checks cited text against the exact source and the
+model view. Invalid citations, unresolved calls, and exhausted budgets lead to review. All
+proposals remain `NEEDS_REVIEW` in 2C. The case record keeps the model's proposal separate from
+that disposition. Semantic verdict validation, checkpoint persistence and human interrupts
+belong to 2D. [LangGraph persistence](https://docs.langchain.com/oss/python/langgraph/persistence)
+
+To try a live smoke run in Git Bash, start the existing local Ollama server with
+`qwen2.5:7b` installed. Use the controlled Java fixture:
+
+```bash
+python - <<'PY'
+from pathlib import Path
+
+from tainttrace.evidence import RepositoryEvidence
+from tainttrace.findings import Finding, SourcePosition
+from tainttrace.investigation import InvestigationLimits, investigate
+
+repository = RepositoryEvidence(Path("tests/fixtures/java_resolution"))
+finding = Finding(
+    rule_id="checkpoint-2c-controlled-fixture", severity="WARNING",
+    path="app/Requests.java", start=SourcePosition(line=10, col=1),
+    end=SourcePosition(line=10, col=5), cwe_ids=("CWE-89",),
+    message="Controlled fixture for review of a helper call.",
+)
+result = investigate(
+    finding, repository, snapshot_id="phase-2c-controlled-fixture",
+    limits=InvestigationLimits(model_calls=2, tool_calls=4, model_timeout=75, deadline=165),
+)
+print(result.accepted_verdict, result.termination_reason, round(result.elapsed_seconds, 2))
+PY
+```
+
+The final controlled run on Ollama 0.40.25 took 19.26 seconds. It used two model calls and two
+evidence operations, retrieved `sanitizeForSql`, then stopped in review at the smoke model-call
+limit. This measured retrieval and termination on one fixture.
 
 ## Trust boundaries
 
