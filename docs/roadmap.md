@@ -8,8 +8,8 @@
 | 1B.2. Local baseline | Single-prompt Ollama classifier, source-citation validation and measured comparison | Complete. Reviewed all 21 eligible alerts. |
 | 2A. Evidence retrieval | Bounded Java inventory, source spans, candidate search and evidence integrity checks | Complete |
 | 2B. Java method resolution | Parser-backed cross-file lookup and bounded caller-to-callee evidence | Complete |
-| 2C. Investigation workflow | Typed LangGraph state, bounded evidence loop and deterministic test doubles | Complete locally. Controlled graph tests and loopback Ollama smoke verified. |
-| 2D. Verdict safeguards and review | Deterministic verdict acceptance, persistence and human review interrupts | Awaiting approval |
+| 2C. Investigation workflow | Typed LangGraph state, bounded evidence loop and deterministic test doubles | Published in `5d935cc`. Controlled graph tests and loopback Ollama smoke verified. |
+| 2D. Verdict safeguards and review | Deterministic verdict acceptance, persistence and human review interrupts | Guard and in-memory review verified. SQLite restart verification awaits dependency approval. |
 | 2E. Integration experiments | Controlled comparisons and a measured feasibility run | Planned |
 | 3. Evaluation | Held-out baseline comparisons, robustness tests, failure analysis and reproducible results | Planned |
 | 4. Application | FastAPI, Next.js, PostgreSQL, evidence views and review history | Planned |

@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable, Iterator
 from contextvars import copy_context
 from queue import Empty, Queue
-from threading import Thread
+from threading import BoundedSemaphore, Thread
 from time import monotonic
 from typing import Literal
 from uuid import uuid4
@@ -43,6 +43,7 @@ from tainttrace.java_resolution import CallSite, JavaResolution, Status, resolve
 _OBJECTIVE = "Gather verifiable evidence for developer review of this existing Java CWE-89 alert."
 _MAX_REQUEST_CONTEXT_BYTES = 8192
 _MAX_ACTION_BYTES = 8192
+_WORKER_SLOTS = BoundedSemaphore(4)
 
 
 class InvestigationLimits(BaseModel):
@@ -126,6 +127,50 @@ class _Deadline(TimeoutError):
     pass
 
 
+class _WorkerCapacity(TimeoutError):
+    pass
+
+
+def _wait_bounded[T](operation: Callable[[float], T], timeout: float, deadline: float) -> T:
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise _Deadline
+    if not _WORKER_SLOTS.acquire(blocking=False):
+        raise _WorkerCapacity
+    wait = min(remaining, timeout)
+    stop_waiting = monotonic() + wait
+    replies: Queue[T | Exception] = Queue(maxsize=1)
+
+    def work() -> None:
+        try:
+            replies.put(operation(wait))
+        except Exception as error:
+            replies.put(error)
+        finally:
+            _WORKER_SLOTS.release()
+
+    # The slot is held until the underlying operation exits, even if the waiter times out.
+    context = copy_context()
+    try:
+        Thread(target=context.run, args=(work,), daemon=True).start()
+    except RuntimeError:
+        _WORKER_SLOTS.release()
+        raise _WorkerCapacity from None
+    try:
+        result = replies.get(timeout=max(0, stop_waiting - monotonic()))
+    except Empty as exc:
+        if remaining <= timeout:
+            raise _Deadline from exc
+        raise TimeoutError from exc
+    if monotonic() >= deadline:
+        raise _Deadline
+    if monotonic() >= stop_waiting:
+        raise TimeoutError
+    if isinstance(result, Exception):
+        raise result
+    return result
+
+
 def _lines(text: str) -> tuple[str, ...]:
     return tuple(line.rstrip("\r\n") for line in io.StringIO(text, newline=None))
 
@@ -150,35 +195,7 @@ class _Run:
         self.deadline = self.started + limits.deadline
 
     def bounded[T](self, operation: Callable[[float], T], timeout: float) -> T:
-        remaining = self.deadline - monotonic()
-        if remaining <= 0:
-            raise _Deadline
-        wait = min(remaining, timeout)
-        stop_waiting = monotonic() + wait
-        replies: Queue[T | Exception] = Queue(maxsize=1)
-
-        def work() -> None:
-            try:
-                replies.put(operation(wait))
-            except Exception as error:
-                replies.put(error)
-
-        # The caller stops waiting at the limit. A stalled read or inference can outlive it.
-        context = copy_context()
-        Thread(target=context.run, args=(work,), daemon=True).start()
-        try:
-            result = replies.get(timeout=max(0, stop_waiting - monotonic()))
-        except Empty as exc:
-            if remaining <= timeout:
-                raise _Deadline from exc
-            raise TimeoutError from exc
-        if monotonic() >= self.deadline:
-            raise _Deadline
-        if monotonic() >= stop_waiting:
-            raise TimeoutError
-        if isinstance(result, Exception):
-            raise result
-        return result
+        return _wait_bounded(operation, timeout, self.deadline)
 
     @staticmethod
     def failure(state: InvestigationState, reason: str) -> dict:
@@ -251,6 +268,8 @@ class _Run:
                 )
         except _Deadline:
             reason = "overall_deadline"
+        except _WorkerCapacity:
+            reason = "worker_capacity"
         except TimeoutError:
             reason = "tool_timeout"
         except EvidenceIntegrityError:
@@ -330,6 +349,8 @@ class _Run:
                 updates["pending_request"] = action
         except _Deadline:
             reason = "overall_deadline"
+        except _WorkerCapacity:
+            reason = "worker_capacity"
         except TimeoutError:
             reason = "model_timeout"
         except (ValidationError, ValueError):

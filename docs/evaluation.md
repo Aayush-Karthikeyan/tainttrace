@@ -24,6 +24,12 @@ Use a fixed seed and separate development from held-out cases before model tunin
 - Among scanner-hit benchmark positives, report retention (at least one finding kept or requiring review) and incorrect dismissal (all in-scope findings dismissed). Report `NEEDS_REVIEW` and the automated decision coverage on all triaged findings. Include timeouts and invalid model outputs in review totals with their reasons.
 - Audit citation accuracy for both the cited span and whether it supports the claim. Measure latency, tool calls, input and output tokens when available, and paid API cost if applicable. Save dataset and rule revisions, exact model identifier, prompts, settings, split seed and run metadata.
 
+Checkpoint 2D exercised the verdict guard on controlled source fixtures. Its automated acceptance
+currently covers only literal Java string concatenation for an exact alert from the bundled rule
+with a verified scan binding. Track unsupported rules and missing bindings in coverage denominators
+when evaluating the complete review workflow. Score automated acceptance and human decisions
+separately. The held-out split remains reserved for Phase 3.
+
 ## Feasibility pilot
 
 1. Select up to 20 CWE-89 development cases with seed `42`, aiming for ten cases per label where available. Group related cases before splitting, keep all held-out cases untouched, and record selection and exclusions.

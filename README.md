@@ -63,6 +63,12 @@ python -m pytest -q tests/test_investigation.py -k graph_retrieves_cross_file_bo
 
 See the [graph architecture](docs/architecture.md#investigation-graph) for budgets and failure handling.
 
+For a reviewable investigation, use `ReviewWorkflow.start`. The workflow checks the recorded
+Java tree and citations, then either accepts the supported literal-only dismissal or pauses for
+a human decision. The local audit record keeps the original alert, model proposal, guard result,
+and reviewer actions together. See the [review workflow](docs/architecture.md#verdict-guard-and-local-review)
+for the scope of the rule and the review lifecycle.
+
 - [Architecture and MVP scope](docs/architecture.md)
 - [Roadmap and prerequisites](docs/roadmap.md)
 - [Evaluation and feasibility pilot](docs/evaluation.md)

@@ -107,8 +107,7 @@ read or Ollama request may continue in the background, and its result is discard
 Finalization reopens captured evidence and checks cited text against the exact source and the
 model view. Invalid citations, unresolved calls, and exhausted budgets lead to review. All
 proposals remain `NEEDS_REVIEW` in 2C. The case record keeps the model's proposal separate from
-that disposition. Semantic verdict validation, checkpoint persistence and human interrupts
-belong to 2D. [LangGraph persistence](https://docs.langchain.com/oss/python/langgraph/persistence)
+that disposition. The Checkpoint 2D review workflow checks the completed evidence trace separately.
 
 To try a live smoke run in Git Bash, start the existing local Ollama server with
 `qwen2.5:7b` installed. Use the controlled Java fixture:
@@ -139,6 +138,56 @@ PY
 The final controlled run on Ollama 0.40.25 took 19.26 seconds. It used two model calls and two
 evidence operations, retrieved `sanitizeForSql`, then stopped in review at the smoke model-call
 limit. This measured retrieval and termination on one fixture.
+
+### Verdict guard and local review
+
+`scan_for_review` runs the bundled Semgrep rule on the authorized snapshot. It compares a digest
+of the bounded Java inventory and file hashes before and after the scan. The binding records which
+normalized findings came from scanned files. An imported finding can be reviewed without a binding.
+Automatic acceptance requires the scan binding, a matching Java inventory digest, hash-verified
+source, and exact cited text inside the parser-matched operation. The supported rule is a
+`java-jdbc-query-concatenation` alert whose complete `executeQuery` argument is a concatenation
+of ordinary string literals. The rule can establish that the reported argument contains no dynamic
+values. Queries involving variables, method results, escaping, or parameter binding require review.
+The guard accepts no automated true-positive verdicts, and a helper-dependent dismissal goes to review
+even with a resolved helper. A citation is an address for evidence. The syntax check establishes
+the limited security fact.
+
+`ReviewWorkflow.start` completes the existing bounded evidence investigation. A second
+`StateGraph` takes its record through `validate_verdict` and, when needed, `await_review`.
+The audit record includes the original finding, evidence references and excerpts, model actions
+and proposal, budget accounting, scan binding, guard result, review history, and disposition.
+A structured interrupt exposes the pending review with its thread ID and revision. A trusted local
+caller retrieves it with `get` and supplies a typed `ReviewSubmission` to `submit`. A retain or dismiss
+decision rechecks the source snapshot before closure. A defer decision records the rationale and
+pauses again. The reviewer decision stays distinct from the guard result.
+[LangGraph interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts)
+
+Each submission carries a request ID and expected review revision. Retrying the same request
+returns the current record without another event. Conflicting IDs or stale revisions are rejected.
+The interrupt node can rerun on resume. It applies only local state changes and performs no model
+calls. The evidence investigation finishes before review checkpointing starts. An interruption
+during inference requires a fresh investigation.
+
+The caller is responsible for supplying a stable, authorized snapshot. Content hashes verify
+the Java files visible to the evidence layer at each check. They cannot lock the tree or detect a
+change reverted between checks. Treat source comments and model output as untrusted. The local
+operator interface supplies review authority. Anyone with operating-system access to the same
+process or database must be trusted. The process allows up to four outstanding bounded worker
+operations. A timed-out worker holds its slot until it exits. Late responses are discarded.
+
+Run `python -m pytest -q tests/test_review.py` in the existing Windows environment.
+
+The default `ReviewWorkflow` keeps pending requests in memory. The optional
+`open_review_workflow` adapter uses the official SQLite saver under `.local/reviews/` when the
+pinned `review` extra is installed. After reopening with the same authorized source directory,
+look up the investigation ID and submit against the saved revision. SQLite serializes submissions
+between processes, and checkpoint deserialization permits only the runtime's safe types and the
+graph's JSON-compatible values. Keeping completed checkpoints supports audit and retry. The
+database stores source excerpts and reviewer rationales in plaintext, including prior revisions.
+Protect the whole directory and its backups with local access controls. After the retention period
+agreed by the operator, close the workflow before removing the checkpoint directory and any backups
+under that policy. [Official SQLite saver](https://pypi.org/project/langgraph-checkpoint-sqlite/3.2.0/)
 
 ## Trust boundaries
 

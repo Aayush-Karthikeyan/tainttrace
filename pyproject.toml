@@ -17,6 +17,11 @@ dependencies = [
 
 [project.optional-dependencies]
 scanner = ["semgrep==1.190.0"]
+review = [
+    "aiosqlite==0.22.1",
+    "langgraph-checkpoint-sqlite==3.2.0",
+    "sqlite-vec==0.1.9",
+]
 
 [dependency-groups]
 dev = ["pytest>=9,<10", "ruff>=0.15,<1"]
