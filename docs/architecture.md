@@ -86,9 +86,9 @@ termination reason. The authorized reader and model client live outside the stat
 identifies a caller-approved stable snapshot. Individual file digests verify captured evidence.
 
 The only model actions are an additional line range in an already evidenced file, a helper
-lookup at an already evidenced line, or a verdict proposal. Requests use opaque evidence IDs.
-A model lookup takes a line number. If several calls share that line, the graph preserves the
-ambiguity for review.
+selected from a list the application supplies, or a verdict proposal. Requests use opaque evidence
+and candidate IDs. [Helper candidates](#helper-candidates-and-recovery) describes the list, which
+replaced line-number lookups in Checkpoint 2E.1.
 The model receives cropped, comment-redacted source keyed by original line number. Paths, scanner
 messages and scorer labels stay out of the prompt. LangSmith tracing is disabled for each run.
 
@@ -213,6 +213,15 @@ The supervisor limits a run to 900 seconds and preserves each completed arm in a
 file. A timeout stops further dispatch. The Ollama server may finish an outstanding request after
 the supervisor exits. Only the offline scorer reads expected labels. No reviewer is simulated.
 
+A run belongs to a named suite with fixed lines, arms, sources and expected labels. `original` is the
+Checkpoint 2E set of six alerts. `requests` adds eight alerts for arms A and D. C is left out there
+because its retrieval depends on the original fixtures' assignment convention. C keeps the system
+prompt published with Checkpoint 2E, so a change to the agent prompt does not alter it. `compare` places
+two runs of one suite side by side, lists every configuration difference and counts the control
+contexts and outcomes that stayed identical. `run --arms AD` skips B and C when only the agent changed.
+Each run records digests of the agent prompt and of the agent source files, so two designs cannot be
+mistaken for each other.
+
 The worker scans a temporary copy of the fixtures. `resume` continues an incomplete run in the same
 directory after the snapshot digest, scanner report, model digest, options and limits all match the
 saved values. It keeps completed arms, spends only the remaining time budget and stores the earlier
@@ -223,17 +232,81 @@ Accepted `TRUE_POSITIVE` decisions and accepted dismissals are each split into c
 and unknown-label counts. The offline guard comparison counts cited dismissals with and without the
 guard's syntax rule. It is a scoring calculation and changes no recorded decision.
 
-### Unresolved lookups end the investigation
+### Helper candidates and recovery
 
-After each tool call, `assess_evidence` checks the status of every recorded helper lookup. Any status
-other than `resolved` ends the run with `unresolved_helper`, even when model and tool budgets remain.
-This Checkpoint 2C rule prevents a verdict that rests on missing helper code.
+Checkpoint 2C let the model request a helper by line number. In Checkpoint 2E it always chose the
+reported JDBC call, whose source is outside the repository, and the run ended. Checkpoint 2E.1 moves
+the search for calls into the application. The model now chooses from a list.
 
-The rule treats two situations alike. A project helper whose source is missing is critical evidence
-that cannot be obtained. A request for `Statement.executeQuery` points at a JDBC library method
-outside the repository, so the lookup itself was the wrong one. Both return `unresolved`, and the
-model gets no second attempt. Checkpoint 2E measured the effect. See the
-[agent failure analysis](evaluation.md#why-the-agent-stopped-early).
+```text
+captured source -> parser finds calls -> resolver classifies each -> model selects C2 -> helper body
+                                                                  -> or proposes a verdict
+```
+
+Each time source is captured, `find_candidates` finds the method calls on those lines and classifies
+them with the Checkpoint 2B resolver. It reads no implementation at this stage. Two calls on one line
+become two candidates, so a shared line is no longer ambiguous.
+
+| Kind | Meaning | Can the model select it? |
+| --- | --- | --- |
+| `project` | Exactly one supported declaration in the snapshot matches | Yes |
+| `ambiguous` | Several declarations could match | No. Shown under `other_calls` |
+| `unavailable` | No declaration was found and the receiver is not a known library type | No. Shown under `other_calls` |
+| `unsupported` | Dispatch or scope is outside the resolver's subset, such as an overridable method | No. Shown under `other_calls` |
+| `library` | The receiver type is known to be in `java.` or `javax.` | No. Shown under `other_calls` |
+
+A call counts as `library` only on positive evidence of its receiver type. An unknown receiver stays
+`unavailable`, because project code may be missing. The JSON schema sent to Ollama is built for each
+request. It lists the selectable IDs, omits the selection action when there are none, and allows only a
+verdict once no model call remains. The graph checks every reply again and does not rely on the schema.
+
+**Relevance.** Each candidate records whether it may share data with the alert. Variables are linked
+when one simple statement mentions both, starting from the reported lines. Order and direction are
+ignored. Calls in conditions and returns, and calls to methods of the same class, always count as
+relevant. This is a heuristic that includes too much by design. It is not a data-flow analysis. A
+relevant call that is ambiguous, unavailable or unsupported is *critical*.
+
+**Nothing is dropped silently.** The model sees calls that cannot be read, the lines of relevant calls
+outside the excerpt, and a flag when the list may be incomplete. The reviewer sees the same open
+questions, plus any relevant project helper that was available and not read.
+
+**Recovery.** A mistaken request can be harmless or critical, and the two are handled differently.
+
+| Request | Result |
+| --- | --- |
+| A library call, an unavailable call with no link to the alert, or source already captured | Refused without running a tool. The reason goes back to the model once per investigation. A second such request ends with `lookup_recovery_exhausted`. |
+| A critical call | The resolver runs, the status is recorded and the run ends with `unresolved_helper`. |
+| An ID that was never offered | Ends with `unauthorized_candidate`. |
+| A selection beyond the helper depth, or a repeated selection | Ends with `helper_depth_budget` or `repeated_tool_request`. |
+
+**Early verdicts.** The first live run of this design showed a second problem. Qwen stopped asking for the
+JDBC call, but it asked for human review immediately, with a readable helper listed and two calls left.
+The graph now hands such a verdict back once per investigation (`evidence_follow_ups`, default 1). It does
+so only when a relevant helper or line is unread and two model calls remain, one to read and one to judge.
+The next request names the missing evidence and offers only the actions that fetch it. The first verdict
+stays in the trace as `returned_proposals`. A returned verdict is not an error and gains no authority:
+the final proposal passes through the same citation checks and guard.
+
+When one helper is missing, this retry leaves the model a single choice. The application is then
+enforcing the retrieval, and the result must not be described as the model deciding to investigate. Set
+`InvestigationLimits(evidence_follow_ups=0)` to measure the model's own behavior.
+
+Recovery uses the existing model-call, context and time budgets and adds none. The trace records the
+candidates found by each tool call, the selections, and each refusal with its reason. The verdict guard
+gained one condition: any refused lookup sends the case to review, so a failed lookup cannot support a
+dismissal. It lost none.
+
+**Changed ending rule.** `assess_evidence` still ends a run when a selected helper, or a project call
+inside it, cannot be resolved. It no longer ends the run for a library call inside a retrieved helper,
+such as `value.length()`. The body that contains the call is visible to the model, and the call is
+recorded with its unresolved status. Any helper lookup still blocks automatic dismissal.
+
+**Limits.** A class that extends another class is outside the resolver's supported subset, so every call
+in it is `unsupported`. This covers all pinned benchmark cases, which extend `HttpServlet`. Constructors
+are not candidates. Chained calls and types from wildcard imports are reported
+as unavailable. A call whose argument is itself a call may stay unresolved because the argument type is
+unknown. One capture lists at most 16 candidates, nearest and most relevant first, and reports a gap
+beyond that.
 
 ## Trust boundaries
 

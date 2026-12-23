@@ -88,12 +88,23 @@ The [evaluation notes](docs/evaluation.md) define the six selected findings, sca
 denominators and limitations. Java fixtures are read as source only. If a run is interrupted, replace
 `report` with `resume` to finish its missing records within the original time budget.
 
-The two recorded development runs covered six alerts. Fixed retrieval supplied helper source for all
-four alerts with an available helper, and the model still asked for review. The LangGraph agent
-requested the wrong call on every alert, read no helper source and sent all six to review. No arm
-dismissed an alert. These runs show no benefit from the agent yet. The
-[results](docs/evaluation.md#checkpoint-2e-controlled-comparison) include the failure analysis.
+Two suites are available. `original` holds the six Checkpoint 2E alerts, and `requests` adds eight alerts
+that exercise helper selection. Use `--arms AD` to skip the arms that an agent change cannot affect, and
+`compare` to place two runs of one suite side by side.
 
+```powershell
+.\.venv\Scripts\python.exe -m tainttrace.experiment run --suite requests
+.\.venv\Scripts\python.exe -m tainttrace.experiment run --arms AD
+.\.venv\Scripts\python.exe -m tainttrace.experiment compare artifacts/integration/<before> artifacts/integration/<after>
+```
+
+**What the experiments show so far.** The application lists the helper calls it can read, and the agent
+picks from that list. Qwen never picked one unprompted. When the graph returned its early verdict and offered
+only the missing helper, source was read on 7 of 9 alerts that listed a relevant one. The verdicts did not
+improve: the agent sent all 14 alerts to review, and no arm dismissed an alert. The
+[results](docs/evaluation.md#checkpoint-2e1-evidence-requests) include every run and the failure analysis.
+
+- [Manual walkthrough](docs/walkthrough.md): operate each feature yourself, step by step
 - [Architecture and MVP scope](docs/architecture.md)
 - [Roadmap and prerequisites](docs/roadmap.md)
 - [Evaluation and feasibility pilot](docs/evaluation.md)

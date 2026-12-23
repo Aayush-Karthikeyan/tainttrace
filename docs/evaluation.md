@@ -229,14 +229,246 @@ incorrect ones, one with an unknown label and one correct dismissal outside its 
 Each run directory keeps its original `report.json`. `comparison.json` holds the same observations scored
 with the final report code, and rebuilding it gives identical output.
 
-## Before Phase 3
+## Checkpoint 2E.1 evidence requests
 
-1. Complete the proposed Checkpoint 2E.1 on development fixtures and confirm that D retrieves helpers.
-   Its scope is in the [roadmap](roadmap.md#next-milestone).
-2. Decide whether the guard will support the pinned benchmark rules. If it will not, report automatic
-   dismissal coverage as zero by design.
-3. Repeat B, C and D at least three times on development cases to measure variation between replies, and
-   fix the number of repeats in advance.
-4. Match C and D on actual context use, and add an arm that isolates the guard from the graph.
-5. Freeze prompts, limits, model digest, rules, metrics and stopping conditions. Then open the held-out
-   data once, score by case and report paired outcomes with uncertainty intervals.
+**Result.** Helper implementations are now retrieved, because the graph requires it. The model never asked
+for one on its own. No arm D decision was accepted, and classification accuracy did not improve.
+
+### Runs
+
+Five new runs used the same Qwen model digest, options and base limits as Checkpoint 2E. All are kept,
+including the two designs that failed. The 2E runs are unchanged.
+
+| Run | Alerts | Agent design | Conditions |
+| --- | --- | --- | --- |
+| `5feb8d8d…` | Original six, all arms | 1. Candidate list | Battery at 28% falling to 21%, cold model start, 616 s |
+| `44ed9295…` | New eight, A and D | 1. Candidate list | Battery, 261 s |
+| `d437c7ea…` | Original six, A and D | 2. Early verdict returned once | Battery at 15% falling to 9%, 345 s |
+| `336f1811…` | Original six, A and D | 3. Return offers only the missing evidence | Mains power, cold model start, 336 s |
+| `171f1d1d…` | New eight, A and D | 3. Return offers only the missing evidence | Mains power, 489 s |
+
+Configuration changes from 2E: a new agent prompt, the candidate list in the agent's context, an action
+schema built for each request, and one bounded recovery. Designs 2 and 3 add `evidence_follow_ups=1`. The
+runs of designs 1 and 2 predate the agent source digest, so this table identifies them. Designs 2 and 3
+were each written after seeing the previous result. No held-out case was opened, and no further change was
+made after design 3 ran.
+
+### Agent results
+
+| Arm D measure | 2E, six | Design 1, six | Design 2, six | Design 3, six | Design 1, new eight | Design 3, new eight |
+| --- | --- | --- | --- | --- | --- | --- |
+| Alerts with a relevant helper listed at the start | n/a | 4 | 4 | 4 | 5 | 5 |
+| Helper selections directed by the model | 0 | 0 | 0 | 0 | 0 | 0 |
+| Helper selections enforced by the graph | 0 | 0 | 0 | 3 | 0 | 4 |
+| Alerts where helper source was read | 0 | 0 | 0 | 3 | 0 | 4 |
+| Lookups spent on the JDBC call | 6 | 0 | 0 | 0 | 0 | 0 |
+| Alerts with a proposal | 0 | 6 | 5 | 5 | 7 | 4 |
+| Final proposals with valid citations | 0 | 6 | 5 | 4 | 7 | 3 |
+| Replies cut off at the output limit | 0 | 0 | 1 | 1 | 1 | 4 |
+| Decisive proposals, right or wrong | 0 | 0 | 0 | 0 | 0 | 0 |
+| Accepted decisions | 0 | 0 | 0 | 0 | 0 | 0 |
+| Requires review | 6/6 | 6/6 | 6/6 | 6/6 | 8/8 | 8/8 |
+| Model calls, evidence operations | 6, 12 | 6, 12 | 14, 11 | 12, 14 | 8, 15 | 18, 17 |
+| Context sent, bytes | 2,983 | 4,586 | 11,826 | 10,090 | 6,236 | 15,174 |
+| Input and output tokens | 1,622, 174 | 2,484, 822 | 6,012, 1,572 | 5,204, 1,396 | 3,416, 1,209 | 8,000, 2,208 |
+| Arm time, seconds | 52 | 176 | 332 | 331 | 248 | 482 |
+
+No arm dismissed an alert, so the queue is unchanged. Precision and recall stay at 3/5 and 3/3 on the
+original alerts, and are 3/7 and 3/3 on the new ones. The incorrect-dismissal rate is undefined. Latency is
+not a controlled comparison, because power state and model start differed.
+
+### Three kinds of evidence retrieval
+
+| Kind | Who decides | Seen here |
+| --- | --- | --- |
+| Deterministic | Code fetches the helper before any prompt | Arm C, 4 of 4 alerts with a readable helper |
+| Graph-enforced | The model gives a verdict, the graph refuses it and offers only the missing evidence | Design 3, 7 of 9 |
+| Model-directed | The model asks for the helper while free to give a verdict | 0 of 22 first requests with a relevant helper listed |
+
+Of those 22 first requests, 19 were `NEEDS_REVIEW` verdicts and 3 reached the output limit. The 22 cover nine
+distinct alerts, and repeats of an alert had identical first contexts, so they are not 22 independent
+observations. In design 2 the retry still allowed source reading. All four retries asked for lines already
+in the evidence.
+
+The model had one real choice in design 3. On line 36 two relevant helpers were listed, and it chose
+`Keys.escaped`, the one that feeds the query, over `Audit.note`. One correct choice is an anecdote.
+
+### Did the evidence help the verdict?
+
+No. Seven alerts had helper source in the final request. Five produced a verdict, all `NEEDS_REVIEW`, and
+two reached the output limit.
+
+- On line 23 the reply quotes `return value == null ? "0" : "1";` and also states that the helper's body is
+  not available. Lines 18 and 46 show the same contradiction.
+- On line 32 the reply correctly says that `sanitizeForSql` returns its input unchanged, and still asks for
+  review because `executeQuery` cannot be read.
+- Two replies, lines 18 and 36, joined several source lines into one quote and failed citation checks.
+
+Arm C shows the same pattern. It had the source from the start and never gave a decisive verdict. This
+points to the model's judgement, or to instructions that make abstaining easy, as the current limit. These
+runs do not separate the two.
+
+### Controls
+
+All B and C contexts in `5feb8d8d…` match the clean 2E run. C's outcomes match on 6 of 6 alerts and B's on 5
+of 6. B again accepted a wrong `TRUE_POSITIVE` on line 23, as in the first 2E run. The change in B is
+reply variation and unrelated to the agent. D varies too: identical first requests for line 12 gave a
+verdict in two runs and a cut-off reply in a third. B and C were not repeated for designs 2 and 3, since their
+inputs could not change. The saved model contexts contain no labels, comments or file paths.
+
+### Remaining failures
+
+| Failure | Where | Consequence |
+| --- | --- | --- |
+| The model abstains before reading listed evidence | All nine alerts with a relevant helper | Retrieval depends on the graph rule |
+| Output limit of 180 tokens | Line 12 in both suites, plus lines 16, 25 and 30 in design 3 | Review. The limit was left unchanged to stay comparable |
+| Three calls are too few to read a line and then a helper | Line 25 | The line was read and the helper was not |
+| Joined quotes fail exact citation checks | Lines 18 and 36 | Review |
+| Bounded recovery from a refused lookup | Never helped a live run | Tests show it works. In design 2 it was used four times and the model then abstained |
+
+Fourteen alerts from two small fixtures support no statistical or production claim. The new eight alerts
+were unseen when design 1 was written, but their design 1 result was known before design 3.
+
+## Benchmark compatibility
+
+The candidate finder and the guard rule were applied to the 21 eligible alerts from the 20 development
+cases. This used no model and no labels.
+
+| Check | Result |
+| --- | --- |
+| Alerts with a readable project helper | 0/21 |
+| Alerts with a relevant call that cannot be resolved | 21/21 |
+| Alerts from a rule the guard supports | 0/21 |
+
+There are two separate causes.
+
+- **Inheritance.** Every benchmark class extends `HttpServlet`. The resolver uses one flag for two questions:
+  whether a class is safe as a call *target*, and whether calls *inside* it can be examined. A superclass
+  fails both, so every call in the file is `unsupported`.
+- **Missing helper sources.** The snapshot holds only the case files. `DatabaseHelper`,
+  `SeparateClassRequest` and the `Thing` classes were never captured. All 20 cases mention
+  `DatabaseHelper`.
+
+### Proposed solution
+
+This is a proposal and is not implemented. The figures come from a throwaway prototype on development
+source with a wider excerpt than the agent uses.
+
+1. **Split the flag.** Examine calls inside a class that has a superclass, and keep treating that class as
+   an unsupported target. Alone, this classifies library calls and exposes 0 helpers.
+2. **Allow one kind of target in such a class:** a `private static` method called by its simple name from the
+   same class, with exact argument types. A private static method cannot be overridden, and an inherited
+   overload cannot be a closer match than exact types. This reaches the `doSomething` method that carries the
+   data flow in 9 of 21 alerts.
+3. **Capture the pinned benchmark helper sources** at the same revision, with digests, after download approval.
+
+Everything else stays unresolved: inherited methods, `super`, calls to overridable methods and interface
+dispatch. One assumption needs a test and a recorded note. A superclass outside the snapshot could declare a
+field or nested type that hides an imported class name. The rule should therefore apply only to an exact,
+explicitly imported superclass on a short reviewed list, starting with `javax.servlet.http.HttpServlet`.
+
+| Alternative | Gain | Cost |
+| --- | --- | --- |
+| **Narrow rule above (recommended)** | Reaches 9 of 21 alerts. Small, testable and conservative | Leaves 12 alerts without a helper. Six of those use an inner class |
+| Also support `new Test().doSomething(...)` | An object created in place has a known type. Could reach six more cases | Needs inner-class indexing. Better as a second step |
+| Read same-file source only, without resolution | No resolver change | The model must find the method, which these runs show it does not do |
+| Use a Java compiler or a symbol solver | Full name and type rules | A new toolchain, classpath and dependency. A major redesign |
+| Choose a different benchmark | Might suit the current resolver | Discards the pinned split and earlier results |
+| Leave it unchanged | No work | Arm D cannot use its main feature in Phase 3 |
+
+## Proposed Phase 3 protocol
+
+This is a proposal. It has not been approved or started, and no held-out case has been opened. After
+approval, freeze it in a commit before downloading held-out source. Any later change to code, prompts,
+limits, rules or metrics ends the frozen evaluation and must be reported.
+
+### Blockers found on development data
+
+D cannot read a helper or dismiss an alert on any development case, for the reasons in
+[Benchmark compatibility](#benchmark-compatibility). Running the held-out evaluation now would spend the
+reserved data to measure nothing. Complete these on development data first:
+
+1. Implement and test the approved compatibility change, and capture the helper sources.
+2. Decide on guard rules, as described under *Unsupported rules* below.
+3. Decide whether abstaining is a limit of this model or of the instructions, using a small set of settings
+   fixed in advance. If no setting gives decisive verdicts, Phase 3 can measure retrieval and review load
+   only.
+4. Continue only if D reads a relevant helper on at least half of the development alerts that have one.
+   Otherwise report the development result and leave the held-out data closed.
+
+### Arms
+
+| Arm | Evidence | Purpose |
+| --- | --- | --- |
+| A | Scanner alert | Queue baseline |
+| B | Caller file excerpt, one prompt | Value of a model alone |
+| C | Every relevant project helper from the same candidate finder, one prompt | Value of helper source |
+| D | Model-directed requests through the graph | Value of choosing evidence |
+| D-replay | D's final evidence in one prompt with C's instructions | Separates the evidence D gathered from the turns it took |
+
+C currently finds helpers through a naming convention in the fixtures. Replace that with the candidate
+finder so that C and D can reach the same source.
+
+**Context budget.** Give C, D and D-replay the same cap of 8 KiB of *unique* source per alert, and the same
+helper depth of two. D sends earlier source again on each turn, so also report total bytes and tokens
+transmitted. Apply the cap in the same order for every arm and count truncated alerts.
+
+### Isolating the guard
+
+The guard needs no extra inference. Score these on the same saved proposals from B, C and D:
+
+- the proposal as given
+- the proposal with valid citations
+- the proposal accepted by the guard
+- the guard's syntax rule applied to every alert with no model at all
+
+The last row matters most. If it matches the guarded agent, the rule earned the dismissals and the model
+did not. Also report D with `evidence_follow_ups=0` on development data, to separate the model's own
+requests from retrieval that the graph enforces. Report the two counts separately in every result.
+
+### Unsupported rules
+
+The guard accepts only the bundled concatenation rule. The benchmark alerts come from `jdbc-sqli` and
+`tainted-sql-from-http-request`. The recommended choice is to leave the guard as it is, report automatic
+dismissal coverage of zero by design, and score model proposals separately. Unsupported alerts stay in
+every denominator. Extending the guard is a separate checkpoint, developed and tested on development cases
+only, before the freeze.
+
+### Repeats
+
+Temperature 0 and a fixed seed did not make B repeatable. Run B, C, D and D-replay three times. Rotate the
+arm order between repeats and restart the model before each one. The first repeat is the primary result.
+Report the range over all three and the share of alerts whose verdict changed. Never pick the best repeat.
+
+### Scoring and uncertainty
+
+- **Unit.** One benchmark case. A case stays in the queue if any eligible alert is kept, needs review or
+  fails. Scanner misses are reported separately and cannot be recovered by any arm.
+- **Primary measure.** Wrong dismissals among true positives that the scanner found. Report the number of
+  dismissals beside it. Zero dismissals is no evidence of safety.
+- **Secondary measures.** False positives removed, precision and recall of the queue, review rate,
+  decision coverage, citation validity, helper retrieval, latency and tokens.
+- **Intervals.** Use 95% Wilson intervals for single rates. Compare arms on the same cases with an exact
+  McNemar test. Repeat the interval with a bootstrap over case families, because related cases are not
+  independent.
+- **What the sample can show.** The reserve has 69 positives and 43 negatives. If the scanner finds about
+  90% of positives, as in development, about 62 remain. Zero wrong dismissals among 62 would still allow a
+  true rate of nearly 5%. Small differences between arms will not be detectable.
+- **Failures.** Timeouts, invalid output and output limits count as review and stay in the denominators.
+
+### Time and computing limits
+
+The hardware is one laptop CPU with serial inference and CAD $0 of spending. Development gave about 1.05
+eligible alerts per case, so expect about 118 held-out alerts.
+
+| Arm | Time per alert | One repeat |
+| --- | --- | --- |
+| B | 34 s | 1.1 h |
+| C | 32 s | 1.0 h |
+| D, up to three calls | 75 s | 2.5 h |
+| D-replay | 32 s | 1.0 h |
+| Total | | about 5.7 h, or 17 h for three repeats |
+
+Run on mains power with sleep disabled and nothing else active. Split each repeat into resumable batches of
+about 20 cases, with a time limit fixed in advance from a development rehearsal. Stop for a snapshot, model
+digest or configuration mismatch. Stop after the third repeat whatever the result.

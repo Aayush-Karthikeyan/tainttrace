@@ -10,9 +10,9 @@
 | 2B. Java method resolution | Parser-backed cross-file lookup and bounded caller-to-callee evidence | Complete |
 | 2C. Investigation workflow | Typed LangGraph state, bounded evidence loop and deterministic test doubles | Published in `5d935cc`. Controlled graph tests and loopback Ollama smoke verified. |
 | 2D. Verdict safeguards and review | Deterministic verdict acceptance, persistence and human review interrupts | Published in `1ddebc9`. SQLite recovery and stale-source rejection verified. |
-| 2E. Integration experiments | Controlled comparisons and a measured feasibility run | Complete. Four arms measured on six controlled alerts. The agent retrieved no helper bodies. |
-| 2E.1. Evidence request reliability | Parser-backed helper candidates and bounded recovery from incorrect lookups | Proposed. Awaits approval. |
-| 3. Evaluation | Held-out baseline comparisons, robustness tests, failure analysis and reproducible results | Planned |
+| 2E. Integration experiments | Controlled comparisons and a measured feasibility run | Published in `266909a` and `b55e408`. Four arms measured on six controlled alerts. The agent retrieved no helper bodies. |
+| 2E.1. Evidence request reliability | Parser-backed helper candidates and bounded recovery from incorrect lookups | Complete. Helper source is read when the graph requires it. The model did not request it and accuracy did not improve. |
+| 3. Evaluation | Held-out baseline comparisons, robustness tests, failure analysis and reproducible results | Protocol proposed. Blocked by benchmark compatibility. |
 | 4. Application | FastAPI, Next.js, PostgreSQL, evidence views and review history | Planned |
 | 5. Delivery | Containers, CI quality and security checks, optional approved AWS deployment | Planned |
 | 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
@@ -26,23 +26,20 @@
 
 ## Next milestone
 
-Checkpoint 2E.1, Evidence Request Reliability, is proposed and awaits approval. In Checkpoint 2E the
-agent requested the reported JDBC call on every alert and stopped before reading a helper. The
-proposed scope is:
+Phase 2 is complete pending the maintainer's review and commit. Development then pauses while the maintainer
+studies and operates the project with the [manual walkthrough](walkthrough.md).
 
-- List the project-local calls the parser finds in captured source, and let the model choose from
-  those candidates by ID. Offer no lookup when there are none.
-- Classify a failed lookup. A request for a call outside the project can be returned to the model
-  once, within the existing model, tool, context and time budgets.
-- Keep an unresolved project helper as critical missing evidence that ends in review. Keep the path
-  checks, evidence IDs, budgets and verdict guard unchanged.
-- Rerun the same six alerts and compare them with the preserved 2E runs. Add new development
-  fixtures, because the six alerts will have informed the fix.
+Checkpoint 2E.1 fixed the wrong lookups and made helper retrieval work through a graph rule. The model never
+requested a helper on its own and gave no decisive verdict. See the
+[results](evaluation.md#checkpoint-2e1-evidence-requests).
 
-Phase 3 follows and requires separate approval. Freeze the runner, prompts, model digest, guard rules,
-case-level queue policy, coverage denominators, wall limits, and handling of unsupported
-rules before opening held-out data. Verify scan bindings for the chosen pinned rules. Compare
-all arms on the same cases and report misses, abstentions, wrong dismissals and paired outcomes.
+These decisions are needed before Phase 3. Each requires separate approval.
+
+1. The narrow [benchmark compatibility change](evaluation.md#proposed-solution) and the small download of
+   pinned helper sources. Without them the agent cannot read a helper on any development benchmark case.
+2. Whether the guard stays limited to its bundled rule. The recommendation is yes.
+3. The [Phase 3 protocol](evaluation.md#proposed-phase-3-protocol), frozen before any held-out source is
+   opened.
 
 ## Cost and deployment
 
