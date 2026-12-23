@@ -4,7 +4,7 @@ import http.client
 import json
 import re
 import time
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
@@ -82,6 +82,12 @@ class LocalResponseError(Exception):
     pass
 
 
+class LocalRequest(Protocol):
+    def __call__(
+        self, endpoint: str, payload: dict[str, object] | None, *, timeout: int
+    ) -> dict: ...
+
+
 def local_request(
     endpoint: str,
     payload: dict[str, object] | None = None,
@@ -152,7 +158,9 @@ def validate_evidence(result: VerdictResponse, context: FindingContext) -> str |
     return None
 
 
-def classify(context: FindingContext, *, timeout: int = 120) -> Decision:
+def classify(
+    context: FindingContext, *, timeout: int = 120, request: LocalRequest | None = None
+) -> Decision:
     payload = {
         "model": MODEL,
         "stream": False,
@@ -170,7 +178,7 @@ def classify(context: FindingContext, *, timeout: int = 120) -> Decision:
     verdict: Verdict = "NEEDS_REVIEW"
     try:
         model_result = OllamaResult.model_validate(
-            local_request("/api/chat", payload, timeout=timeout)
+            (request or local_request)("/api/chat", payload, timeout=timeout)
         )
         if model_result.done_reason == "length":
             reason = "output_limit"

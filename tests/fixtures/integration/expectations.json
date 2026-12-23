@@ -1,0 +1,12 @@
+{
+  "app/Lookups.java": {
+    "12": "TRUE_POSITIVE",
+    "18": "TRUE_POSITIVE",
+    "23": "FALSE_POSITIVE",
+    "27": "FALSE_POSITIVE",
+    "32": "TRUE_POSITIVE",
+    "37": "UNKNOWN"
+  },
+  "ConcatenatedQuery.java": {"6": "TRUE_POSITIVE"},
+  "ParameterizedQuery.java": {}
+}

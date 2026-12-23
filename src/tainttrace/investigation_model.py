@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapte
 from tainttrace.baseline import (
     MODEL,
     OPTIONS,
+    LocalRequest,
     LocalResponseError,
     OllamaResult,
     Verdict,
@@ -89,6 +90,9 @@ _SYSTEM = (
 
 
 class OllamaInvestigationModel:
+    def __init__(self, request: LocalRequest | None = None) -> None:
+        self.request = request
+
     def respond(self, context: InvestigationContext, *, timeout: float) -> str:
         payload = {
             "model": MODEL,
@@ -102,7 +106,7 @@ class OllamaInvestigationModel:
             ],
         }
         reply = OllamaResult.model_validate(
-            local_request("/api/chat", payload, timeout=math.ceil(timeout))
+            (self.request or local_request)("/api/chat", payload, timeout=math.ceil(timeout))
         )
         if reply.done_reason == "length":
             raise LocalResponseError("The model response reached its token limit.")

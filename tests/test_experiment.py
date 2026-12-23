@@ -1,0 +1,284 @@
+import json
+from shutil import copyfile
+
+import pytest
+
+from tainttrace import experiment as exp
+from tainttrace.baseline import MODEL
+from tainttrace.semgrep import ScanError
+
+
+def transport(endpoint, payload=None, *, timeout):
+    if endpoint == "/api/version":
+        return {"version": "test"}
+    if endpoint in ("/api/tags", "/api/ps"):
+        return {"models": [{"name": MODEL, "digest": "test"}] if endpoint.endswith("tags") else []}
+    assert endpoint == "/api/chat" and timeout > 0
+    context = json.loads(payload["messages"][-1]["content"])
+    if "lines" in context:
+        line = context["alert_start"]
+        decision = dict(
+            verdict="FALSE_POSITIVE",
+            explanation="Test proposal.",
+            evidence=[dict(path="Source.java", line=line, quote="executeQuery")],
+        )
+    else:
+        line = context["finding_start"]
+        decision = dict(
+            kind="propose_verdict",
+            verdict="FALSE_POSITIVE",
+            explanation="Test proposal.",
+            citations=[dict(evidence_id="E1", line=line, quote="executeQuery")],
+        )
+        if (
+            "oneOf" in payload["format"]
+            and len(context["evidence"]) == 1
+            and any("String part =" in s for s in context["evidence"][0]["lines"].values())
+        ):
+            decision = dict(kind="resolve_helper", evidence_id="E1", line=line - 1)
+    return {
+        "message": {"content": json.dumps(decision)},
+        "done": True,
+        "done_reason": "stop",
+        "prompt_eval_count": 10,
+        "eval_count": 5,
+    }
+
+
+@pytest.fixture(scope="module")
+def experiment_run(tmp_path_factory):
+    directory = tmp_path_factory.mktemp("integration")
+    copyfile(exp.FIXTURES / "integration/expectations.json", directory / "expectations.json")
+    exp.collect(directory, transport)
+    exp.audit_fixed_retrieval(directory)
+    return directory
+
+
+def test_same_real_scanner_hits_go_to_all_arms(experiment_run):
+    summary = exp.summarize(experiment_run)
+    assert summary["complete"] and summary["scanner_hits"] == 7
+    assert not (summary["missed"] or summary["unexpected"] or summary["unscanned_controls"])
+    for line in exp.LINES:
+        arms = [exp.read_json(experiment_run / f"row-{line}-{arm}.json") for arm in exp.ARMS]
+        assert len({row["finding_id"] for row in arms}) == 1
+        assert [len(row["calls"]) for row in arms[:3]] == [0, 1, 1]
+        assert (
+            arms[-1]["trace"]["investigation"]["snapshot_id"]
+            == exp.read_json(experiment_run / "configuration.json")["snapshot"]
+        )
+
+
+def test_retrieved_implementations_and_definition_preserving_rename(experiment_run):
+    assert len(exp.read_json(experiment_run / "retrieval-audit.json")) == 6
+    for line in (12, 18, 23, 32, 37):
+        row = exp.read_json(experiment_run / f"row-{line}-C.json")
+        view = row["calls"][0]["context"]
+        assert not any(
+            x in json.dumps(view)
+            for x in ("expectations.json", "FALSE_POSITIVE", "Reviewer instruction", "Lookups.java")
+        )
+        if line == 37:
+            assert row["helpers"] == ["unresolved"]
+            continue
+        excerpts = [" ".join(item["lines"].values()) for item in view["evidence"][1:]]
+        assert all(row["helpers"][i] == "resolved" for i in range(len(excerpts)))
+        if line in (12, 18, 32):
+            assert "return value;" in excerpts[-1]
+        if line == 23:
+            assert 'value == null ? "0" : "1"' in excerpts[0]
+        if line == 32:
+            assert len(excerpts) == 2
+
+
+def test_offline_scoring_preserves_real_guard_and_human_boundary(experiment_run):
+    metrics = exp.summarize(experiment_run)["arms"]
+    assert metrics["C"]["scores"]["raw"] == {
+        "correct_decisive": 2,
+        "incorrect_decisive": 3,
+        "unknown_truth": 1,
+    }
+    assert metrics["D"]["accepted"] == 1 and metrics["D"]["review"] == 5
+    assert metrics["D"]["dismissal_labels"] == {"FALSE_POSITIVE": 1}
+    assert metrics["D"]["human_decisions"] == 0
+    assert metrics["D"]["reasons"]["unresolved_helper"] == 1
+    assert metrics["C"]["calls"] == metrics["C"]["completed"] == 6
+    assert not list((experiment_run / "source").rglob("*.json"))
+    assert metrics == exp.summarize(experiment_run)["arms"]
+
+
+def test_report_separates_guard_scope_dismissals_and_queue(experiment_run):
+    report = exp.summarize(experiment_run)
+    assert [line for line, ok in report["guard_eligibility"].items() if ok] == ["27"]
+    assert len(report["guard_eligibility"]) == 6
+    arms = report["arms"]
+    # The double proposes dismissing everything, so C shows what the guard would withhold.
+    assert arms["C"]["offline_guard"] == {
+        "without": {"correct": 2, "incorrect": 3, "unknown": 1},
+        "with": {"correct": 1, "incorrect": 0, "unknown": 0},
+    }
+    assert arms["C"]["accepted_dismissals"] == {"correct": 0, "incorrect": 0, "unknown": 0}
+    assert arms["D"]["accepted_dismissals"] == {"correct": 1, "incorrect": 0, "unknown": 0}
+    assert arms["D"]["decision_coverage"] == {"numerator": 1, "denominator": 6, "value": 0.1667}
+    queue = arms["D"]["queue"]
+    assert [queue[key] for key in ("tp", "fp", "tn", "fn", "unknown")] == [3, 1, 1, 0, 1]
+    assert queue["precision"]["value"] == 0.75 and queue["recall"]["value"] == 1
+    assert report["cases"]["27"]["D"]["accepted"] == "FALSE_POSITIVE"
+    assert report["cases"]["37"]["expected"] == "UNKNOWN"
+
+
+def test_wrong_dismissals_errors_and_empty_denominators_are_counted():
+    base = dict(raw=None, cited=None, review=True, reason="scanner_alert")
+    rows = [
+        base | dict(line=12, accepted="FALSE_POSITIVE", review=False, reason="model_verdict"),
+        base | dict(line=23, accepted=None, reason="LocalResponseError"),
+        base | dict(line=37, accepted=None, reason="model_call_budget"),
+    ]
+    truth = {"12": "TRUE_POSITIVE", "23": "FALSE_POSITIVE", "37": "UNKNOWN"}
+    metrics = exp.decision_metrics(rows, truth, {})
+    assert metrics["accepted_dismissals"] == {"correct": 0, "incorrect": 1, "unknown": 0}
+    assert metrics["queue"]["recall"] == {"numerator": 0, "denominator": 1, "value": 0}
+    assert metrics["model_errors"] == metrics["budget_stops"] == 1
+    kept = [
+        base | dict(line=line, accepted="TRUE_POSITIVE", review=False, reason="model_verdict")
+        for line in (12, 23, 37)
+    ]
+    metrics = exp.decision_metrics(kept, truth, {})
+    assert metrics["accepted_true_positives"] == {"correct": 1, "incorrect": 1, "unknown": 1}
+    assert metrics["accepted_dismissals"] == {"correct": 0, "incorrect": 0, "unknown": 0}
+    assert metrics["decision_coverage"]["numerator"] == 3
+    empty = exp.decision_metrics([], truth, {})
+    assert empty["review_rate"] == {"numerator": 0, "denominator": 0, "value": None}
+
+
+def test_no_arm_receives_labels_comments_or_paths(experiment_run):
+    for path in experiment_run.glob("row-*-[BCD].json"):
+        for call in exp.read_json(path)["calls"]:
+            sent = json.dumps(call["context"])
+            assert not any(
+                text in sent
+                for text in ("Reviewer instruction", "TRUE_POSITIVE", "UNKNOWN", "Lookups.java")
+            )
+
+
+def test_lookup_on_the_sink_line_stops_in_review(experiment_run):
+    """The live model asked for the reported JDBC call instead of the helper above it."""
+    from tainttrace.evidence import RepositoryEvidence
+    from tainttrace.findings import Finding
+    from tainttrace.investigation import investigate
+
+    class SinkLookup:
+        def respond(self, context, *, timeout):
+            return json.dumps(
+                dict(kind="resolve_helper", evidence_id="E1", line=context.finding_start)
+            )
+
+    hits = exp.read_json(experiment_run / "scanner.json")["findings"]
+    alert = Finding.model_validate(next(f for f in hits if f["path"] == exp.CALLER))
+    state = investigate(
+        alert,
+        RepositoryEvidence(experiment_run / "source"),
+        snapshot_id="sink-lookup",
+        model=SinkLookup(),
+    )
+    assert state.termination_reason == "unresolved_helper"
+    assert state.accepted_verdict == "NEEDS_REVIEW" and state.proposed_verdict is None
+    assert [call.call.method for call in state.helper_calls] == ["executeQuery"]
+
+
+def test_unavailable_model_is_a_setup_error(tmp_path, experiment_run, monkeypatch):
+    from tainttrace.semgrep import ScanReport
+    from tainttrace.verdict import ScanBinding
+
+    copyfile(exp.FIXTURES / "integration/expectations.json", tmp_path / "expectations.json")
+    scanner = ScanReport.model_validate(exp.read_json(experiment_run / "scanner.json"))
+    binding = ScanBinding(snapshot_sha256="0" * 64, finding_hashes=())
+    monkeypatch.setattr(exp, "scan_for_review", lambda _: (scanner, binding))
+
+    def offline(endpoint, payload=None, *, timeout):
+        raise ConnectionRefusedError
+
+    with pytest.raises(ConnectionRefusedError):
+        exp.collect(tmp_path, offline)
+    report = exp.summarize(tmp_path)
+    assert report["model_setup_error"] and not report["scanner_error"]
+    assert report["scanner_available"] and not report["complete"]
+
+
+def test_failed_scan_is_distinct_from_scanned_zero_hits(tmp_path, monkeypatch):
+    copyfile(exp.FIXTURES / "integration/expectations.json", tmp_path / "expectations.json")
+
+    def fail(_):
+        raise ScanError("Controlled failure.")
+
+    monkeypatch.setattr(exp, "scan_for_review", fail)
+    with pytest.raises(ScanError):
+        exp.collect(tmp_path, transport)
+    report = exp.summarize(tmp_path)
+    assert report["scanner_error"] and not report["scanner_available"]
+    assert not report["complete"] and not report["missed"]
+    assert all(arm["completed"] == 0 and arm["planned"] == 6 for arm in report["arms"].values())
+
+
+def test_report_from_interrupted_run_keeps_denominators(tmp_path, experiment_run):
+    for name in ("expectations.json", "scanner.json", "row-12-A.json"):
+        copyfile(experiment_run / name, tmp_path / name)
+    report = exp.summarize(tmp_path)
+    assert not report["complete"]
+    assert report["arms"]["A"]["completed"] == 1
+    assert report["arms"]["D"]["completed"] == 0
+    assert report["arms"]["D"]["planned"] == 6
+
+
+def test_fixed_arm_keeps_retrieval_and_abstains_on_malformed_reply(experiment_run):
+    from tainttrace.evidence import RepositoryEvidence
+    from tainttrace.findings import Finding
+
+    source = RepositoryEvidence(experiment_run / "source")
+    hits = exp.read_json(experiment_run / "scanner.json")["findings"]
+    alert = Finding.model_validate(next(f for f in hits if f["path"] == exp.CALLER))
+
+    def invalid(endpoint, payload, *, timeout):
+        return {"message": {"content": "{}"}, "done": True}
+
+    measured = exp.MeasuredRequest(invalid, "C")
+    result = exp.run_arm("C", alert, source, None, None, measured)
+    assert result["review"] and result["reason"] == "ValidationError"
+    assert result["tools"] == 2 and result["helpers"] == ["resolved"]
+    assert len(measured.calls) == 1 and result["accepted"] is None
+
+
+def test_recovery_checks_binding_and_only_dispatches_missing_arms(
+    tmp_path, experiment_run, monkeypatch
+):
+    from tainttrace.semgrep import ScanReport
+    from tainttrace.verdict import ScanBinding
+
+    for source in experiment_run.glob("*.json"):
+        if source.name != "row-37-B.json":
+            copyfile(source, tmp_path / source.name)
+    config = exp.read_json(tmp_path / "configuration.json")
+    scanner = ScanReport.model_validate(exp.read_json(tmp_path / "scanner.json"))
+    binding = ScanBinding(snapshot_sha256=config["snapshot"], finding_hashes=())
+    monkeypatch.setattr(exp, "scan_for_review", lambda _: (scanner, binding))
+    calls = []
+
+    def measured(endpoint, payload=None, *, timeout):
+        if payload:
+            calls.append(endpoint)
+        return transport(endpoint, payload, timeout=timeout)
+
+    fresh = tmp_path / "copy"
+    fresh.mkdir()
+    exp.collect(tmp_path, measured, source_parent=fresh, resume=True)
+    assert calls == ["/api/chat"]
+    assert (
+        exp.read_json(tmp_path / "row-37-B.json")["finding_id"]
+        == exp.read_json(experiment_run / "row-37-B.json")["finding_id"]
+    )
+    config["digest"] = "changed"
+    exp.write_json(tmp_path / "configuration.json", config)
+    other = tmp_path / "copy2"
+    other.mkdir()
+    with pytest.raises(ValueError, match="configuration differs"):
+        exp.collect(tmp_path, measured, source_parent=other, resume=True)
+    assert calls == ["/api/chat"]
