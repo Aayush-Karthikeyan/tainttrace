@@ -69,6 +69,10 @@ a human decision. The local audit record keeps the original alert, model proposa
 and reviewer actions together. See the [review workflow](docs/architecture.md#verdict-guard-and-local-review)
 for the scope of the rule and the review lifecycle.
 
+The Windows lockfile includes the SQLite review backend. Use `open_review_workflow` to recover
+pending reviews by investigation ID across process restarts. The checkpoint files live under
+`.local/reviews/` by default.
+
 - [Architecture and MVP scope](docs/architecture.md)
 - [Roadmap and prerequisites](docs/roadmap.md)
 - [Evaluation and feasibility pilot](docs/evaluation.md)

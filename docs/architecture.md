@@ -179,15 +179,22 @@ operations. A timed-out worker holds its slot until it exits. Late responses are
 Run `python -m pytest -q tests/test_review.py` in the existing Windows environment.
 
 The default `ReviewWorkflow` keeps pending requests in memory. The optional
-`open_review_workflow` adapter uses the official SQLite saver under `.local/reviews/` when the
-pinned `review` extra is installed. After reopening with the same authorized source directory,
-look up the investigation ID and submit against the saved revision. SQLite serializes submissions
-between processes, and checkpoint deserialization permits only the runtime's safe types and the
-graph's JSON-compatible values. Keeping completed checkpoints supports audit and retry. The
+`open_review_workflow` adapter uses the official SQLite saver under `.local/reviews/`. Install the
+Windows lockfile or the pinned `review` extra to enable it. After reopening with the same authorized
+source directory, look up the investigation ID and submit against the saved revision. One SQLite
+database stores checkpoints. A second serializes review submissions across processes. The saver
+uses an explicit empty project allowlist for additional MessagePack types and LangGraph's built-in
+safe types. The graph stores JSON-compatible records. Keeping completed checkpoints supports audit and retry. The
 database stores source excerpts and reviewer rationales in plaintext, including prior revisions.
 Protect the whole directory and its backups with local access controls. After the retention period
 agreed by the operator, close the workflow before removing the checkpoint directory and any backups
 under that policy. [Official SQLite saver](https://pypi.org/project/langgraph-checkpoint-sqlite/3.2.0/)
+
+The restart tests persist a pending review, resume it in a fresh Python process, and replay the
+same submission in another process. Both recovery processes are configured to fail if Ollama is
+called. Changes to the cited file, another Java file, or the Java inventory keep a dismissal
+pending and record `source_unverified`. Run those cases with
+`python -m pytest -q tests/test_review.py -k sqlite`.
 
 ## Trust boundaries
 

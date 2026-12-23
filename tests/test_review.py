@@ -1,3 +1,5 @@
+import json
+from os import getpid
 from pathlib import Path
 from shutil import copytree
 from subprocess import run
@@ -203,42 +205,64 @@ def test_live_bundled_scanner_binds_exact_literal_match(tmp_path, monkeypatch):
     assert record.guard.verdict == "FALSE_POSITIVE"
 
 
-def test_sqlite_resumes_review_in_a_new_process(tmp_path, monkeypatch):
+@pytest.mark.parametrize("change", ["unchanged", "cited", "other", "added"])
+def test_sqlite_resumes_review_in_a_new_process(tmp_path, monkeypatch, change):
     pytest.importorskip("langgraph.checkpoint.sqlite")
     source = tmp_path / "source"
     source.mkdir()
     store = tmp_path / "ignored-store"
-    _, finding, _, model = setup_query(source, monkeypatch, tail="input")
+    cited, finding, _, model = setup_query(source, monkeypatch, tail="input")
+    other = source / "Other.java"
+    if change == "other":
+        other.write_text("class Other {}")
     with open_review_workflow(RepositoryEvidence(source), directory=store) as workflow:
         pending = workflow.start(finding, snapshot_id="restart", model=model)
     key = pending.investigation.investigation_id
+    assert pending.request().revision == 0
+    if change != "unchanged":
+        (cited if change == "cited" else other).write_text("class Modified {}")
+    action = "retain" if change == "unchanged" else "dismiss"
     code = """
+import json
+import os
 import sys
 from pathlib import Path
 from tainttrace.evidence import RepositoryEvidence
+from tainttrace.investigation_model import OllamaInvestigationModel
 from tainttrace.review import ReviewSubmission
 from tainttrace.review_store import open_review_workflow
 
+def fail_if_called(*args, **kwargs):
+    raise AssertionError("Resume called the inference model again")
+
+OllamaInvestigationModel.respond = fail_if_called
 with open_review_workflow(RepositoryEvidence(Path(sys.argv[1])), directory=Path(sys.argv[2])) as workflow:
+    prior = workflow.get(sys.argv[3])
     submission = ReviewSubmission(
-        action="retain", request_id="restart", revision=0, rationale="Source was reviewed."
+        action=sys.argv[4], request_id="restart", revision=0, rationale="Source was reviewed."
     )
-    print(workflow.submit(sys.argv[3], submission).model_dump_json())
+    after = workflow.submit(sys.argv[3], submission)
+    print(json.dumps({
+        "process": os.getpid(),
+        "prior_status": prior.disposition,
+        "prior_review_count": len(prior.human_history),
+        "record": after.model_dump(mode="json"),
+    }))
 """
-    process = run(
-        [executable, "-c", code, str(source), str(store), key],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=25,
+    command = [executable, "-c", code, str(source), str(store), key, action]
+    first = json.loads(run(command, capture_output=True, text=True, check=True, timeout=25).stdout)
+    assert first["prior_status"] == "PENDING" and first["prior_review_count"] == 0
+    restored = ReviewRecord.model_validate(first["record"])
+    assert restored.disposition == ("RETAINED" if change == "unchanged" else "PENDING")
+    assert restored.human_history[0].outcome == (
+        "retained" if change == "unchanged" else "source_unverified"
     )
-    restored = ReviewRecord.model_validate_json(process.stdout)
-    assert restored.disposition == "RETAINED"
     assert restored.investigation.model_history == pending.investigation.model_history
     assert len(model.calls) == len(restored.human_history) == 1
-    with open_review_workflow(RepositoryEvidence(source), directory=store) as workflow:
-        assert workflow.get(key) == restored
-        assert workflow.submit(key, restored.human_history[0].submission) == restored
+    second = json.loads(run(command, capture_output=True, text=True, check=True, timeout=25).stdout)
+    assert first["process"] != getpid() and second["process"] != getpid()
+    assert second["prior_review_count"] == 1
+    assert ReviewRecord.model_validate(second["record"]) == restored
 
 
 def test_ambiguous_helper_and_misleading_names_stay_in_review(tmp_path):
