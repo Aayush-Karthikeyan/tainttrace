@@ -73,6 +73,27 @@ The Windows lockfile includes the SQLite review backend. Use `open_review_workfl
 pending reviews by investigation ID across process restarts. The checkpoint files live under
 `.local/reviews/` by default.
 
+## Controlled integration experiment
+
+With the local Qwen model available, run the following from the project root. The first command
+creates a fresh run under ignored `artifacts/integration/` and prints its directory. The second
+rebuilds the comparison from the saved observations without calling the model.
+
+```powershell
+.\.venv\Scripts\python.exe -m tainttrace.experiment run
+.\.venv\Scripts\python.exe -m tainttrace.experiment report artifacts/integration/<run-id>
+```
+
+The [evaluation notes](docs/evaluation.md) define the six selected findings, scanner controls,
+denominators and limitations. Java fixtures are read as source only. If a run is interrupted, replace
+`report` with `resume` to finish its missing records within the original time budget.
+
+The two recorded development runs covered six alerts. Fixed retrieval supplied helper source for all
+four alerts with an available helper, and the model still asked for review. The LangGraph agent
+requested the wrong call on every alert, read no helper source and sent all six to review. No arm
+dismissed an alert. These runs show no benefit from the agent yet. The
+[results](docs/evaluation.md#checkpoint-2e-controlled-comparison) include the failure analysis.
+
 - [Architecture and MVP scope](docs/architecture.md)
 - [Roadmap and prerequisites](docs/roadmap.md)
 - [Evaluation and feasibility pilot](docs/evaluation.md)

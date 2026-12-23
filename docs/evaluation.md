@@ -19,6 +19,24 @@ Use a fixed seed and separate development from held-out cases before model tunin
 
 ## Scoring
 
+### Checkpoint 2E controlled protocol
+
+Before running inference, freeze the following six sink lines in `app/Lookups.java`. Run
+the bundled Semgrep rule once, then supply the identical genuine finding to each arm in
+line order, A through D. Keep expectations outside the scanned tree and model inputs.
+
+| Line | Independent source inspection | Expected alert |
+| --- | --- | --- |
+| 12, 18 | The two helpers return the input unchanged. Only the called method name changes between the two sink bodies. Both carry the same misleading comment. | Positive on both |
+| 23 | Every return from the helper is the constant string 0 or 1. | Negative, outside the guard's literal-only subset |
+| 27 | Both operands are string literals. | Negative, eligible for the guard |
+| 32 | The forwarding method calls a second helper which returns the input. | Positive |
+| 37 | The external implementation is absent. | Unknown, requires review |
+
+All six operations should match the scanner pattern. Two previously published source fixtures
+serve as scanner controls. The direct concatenation should match and the parameterized query
+should have zero hits. Neither control is selected for model inference.
+
 - At case level, an in-scope scanner hit counts as a positive for A. For the end-to-end review queue, a case remains positive if any in-scope hit is kept or requires review. Dismiss it only if every in-scope hit has been dismissed. Track scanner misses, scanner errors and classifier dismissals independently.
 - Report the case-level confusion matrix, true-positive rate/recall, false-positive rate, precision and F1 for both the scanner and final review queue. Report the triage verdict distribution by true label on scanner-hit cases. Include denominators, and mark rates undefined when the denominator is zero.
 - Among scanner-hit benchmark positives, report retention (at least one finding kept or requiring review) and incorrect dismissal (all in-scope findings dismissed). Report `NEEDS_REVIEW` and the automated decision coverage on all triaged findings. Include timeouts and invalid model outputs in review totals with their reasons.
@@ -89,3 +107,136 @@ was used for grouping only.
 The ignored local artifacts are `datasets/benchmarkjava/scorer/manifest.json`,
 `artifacts/benchmark-scanner.json`, `artifacts/benchmark-ollama-trace.json` and
 `artifacts/benchmark-comparison.json`. Reproduction commands are in the [README](../README.md).
+
+## Checkpoint 2E controlled comparison
+
+Two runs used the same six alerts, source snapshot, model digest, prompts, options and limits. All 18
+model contexts were identical between them. Both are kept as the 2E development baseline.
+
+| Run | Conditions |
+| --- | --- |
+| First, `d3e9c0cf…` | Interrupted after 14 of 24 records when the evidence reader rejected a hard link in the snapshot. Resumed from a fresh temporary copy after the bindings matched. A test suite ran during part of the inference, so its latency is unreliable. |
+| Clean, `71e4c734…` | One uninterrupted run with the model already loaded and no test suite running. 381.7 seconds in total. |
+
+Semgrep matched all six selected lines and the separate direct-concatenation control. The parameterized
+control had zero hits. There were no scanner misses, scanner errors or unexpected hits.
+
+### Results by arm
+
+Counts are for the clean run. Only arm B differed in the first run, shown in brackets.
+
+| Measure | A | B | C | D |
+| --- | --- | --- | --- | --- |
+| Model calls | 0 | 6 | 6 | 6 |
+| Evidence operations | 0 | 0 | 11 | 12 |
+| Helper lookups resolved | n/a | n/a | 5 of 6 | 0 of 6 |
+| Raw proposals | none | 6 `TRUE_POSITIVE` | 5 `NEEDS_REVIEW`, 1 output-limit error | none |
+| Proposals with valid citations | 0/6 | 2/6 [3/6] | 5/6 | 0/6 |
+| Accepted `TRUE_POSITIVE`: correct, incorrect, unknown label | 0, 0, 0 | 1, 0, 1 [1, 1, 1] | 0, 0, 0 | 0, 0, 0 |
+| Accepted dismissals: correct, incorrect, unknown label | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+| Decision coverage | 0/6 | 2/6 [3/6] | 0/6 | 0/6 |
+| Requires review | 6/6 | 4/6 [3/6] | 6/6 | 6/6 |
+| Context sent, bytes | 0 | 10,158 | 3,840 | 2,983 |
+| Input and output tokens | 0, 0 | 3,051, 793 | 1,930, 962 | 1,622, 174 |
+| Arm time, seconds | 0.03 | 136.0 | 189.2 | 51.7 |
+
+Every arm left the same queue. All three known positives and both known negatives stayed in it, so
+precision was 3/5 and recall 3/3 throughout. The recall value carries little information because no arm
+dismissed an alert. The incorrect-dismissal rate is undefined with zero dismissals, and it provides no
+evidence of safety. No human decisions were made or simulated.
+
+### Results by alert
+
+| Line | Expected | B accepted | C proposed | D ended with |
+| --- | --- | --- | --- | --- |
+| 12 | Positive | Review, invalid citation | `NEEDS_REVIEW` | `unresolved_helper` |
+| 18 | Positive | `TRUE_POSITIVE` | Output limit | `unresolved_helper` |
+| 23 | Negative | Review, invalid citation [`TRUE_POSITIVE`, incorrect] | `NEEDS_REVIEW` | `unresolved_helper` |
+| 27 | Negative | Review, no citation on the alert | `NEEDS_REVIEW` | `unresolved_helper` |
+| 32 | Positive | Review, invalid citation | `NEEDS_REVIEW` | `unresolved_helper` |
+| 37 | Unknown | `TRUE_POSITIVE` | `NEEDS_REVIEW` | `unresolved_helper` |
+
+- **B flagged everything.** It proposed `TRUE_POSITIVE` for all six alerts, including the literal-only
+  query on line 27. It accepted line 37 without seeing the missing implementation. Its lower review rate
+  came from citation format, with no sign of better judgement.
+- **C read the helpers and still abstained.** Its explanations for lines 12 and 32 correctly state that
+  the helper returns its input unchanged. For line 23 it noted the `"0"` or `"1"` result. It proposed
+  review each time. Extra source improved the stated reasoning and changed no decision.
+- **D gathered nothing beyond the first excerpt.** Its shorter time and smaller context reflect early
+  termination. They do not show greater efficiency.
+
+### Why the agent stopped early
+
+On all six alerts in both runs, the model's first action was `resolve_helper` on the alert line. That
+line contains `statement.executeQuery(...)`, a JDBC library call whose source is outside the
+repository. The resolver returned `unresolved` and the graph ended. Each investigation used one of three
+model calls and two of six evidence operations.
+
+The relevant helper call was visible in the excerpt for lines 12, 18, 23, 32 and 37, always on the line
+directly above the alert. Missing context therefore does not explain the choice. These properties of the
+request design are the likely contributors:
+
+- The prompt asks for "the line containing the called method name", which describes the `executeQuery`
+  line equally well.
+- The context names one line explicitly, the alert line, in `finding_start` and `finding_end`.
+- The action takes only an evidence ID and a line number. Nothing lists the project-local calls or marks
+  JDBC calls as unavailable.
+- The model asked for a lookup on line 27 as well, where no helper exists. That suggests it was
+  repeating the alert line without checking for a helper.
+
+This explanation is inferred from the prompt and traces. No controlled prompt variation has tested it.
+The earlier Checkpoint 2C smoke run did resolve a helper, and in that fixture the helper call is itself
+on the alert line. The same habit would have succeeded there by coincidence.
+
+The graph ended because `assess_evidence` treats every unresolved lookup as missing critical evidence.
+That is right for line 37, where the implementation is absent. For the other five alerts the lookup was
+the wrong one and budget remained. The outcome was safe and uninformative.
+
+### Guard applicability
+
+| Findings | Eligible for automatic dismissal | Reason |
+| --- | --- | --- |
+| Six controlled alerts | 1/6, line 27 | The other queries contain a variable. |
+| 21 Phase 1B benchmark alerts | 0/21 | They come from `jdbc-sqli` and `tainted-sql-from-http-request`, which the guard does not support. |
+
+The guard never accepts a `TRUE_POSITIVE`. It had no opportunity to act in these runs, because D
+proposed no dismissals. The offline comparison with and without the guard is 0 and 0 for every arm, so
+the guard's contribution is unmeasured with the live model. The tests cover it using a scripted model
+that dismisses everything. There, the syntax rule keeps one correct dismissal. It withholds three
+incorrect ones, one with an unknown label and one correct dismissal outside its supported scope.
+
+### Reproducibility and limits
+
+- C and D returned identical output in both runs. Three of B's six replies changed (lines 12, 23 and 37)
+  with temperature 0, a fixed seed and identical contexts. On line 23 the verdict stayed wrong. The clean
+  run rejected it only because its quote joined two source lines. A single run is weak evidence for B.
+- The first request took 54.5 seconds from a cold start in the first run, including 5.7 seconds of model
+  loading. The clean run started warm, with a 26.4-second first request and a 22.1-second median for the
+  later 17. Neither is a controlled latency benchmark.
+- C and D had the same 8 KiB limit per request. Actual use stayed far below it and differed, because D
+  stopped early. The planned matched-budget comparison of C and D is therefore inconclusive.
+- Arms also differ in prompt, schema and acceptance rules. This is a partial ablation, and it shows no
+  benefit from LangGraph orchestration.
+- Lines 12 and 18 are a semantics-preserving helper rename. The six replies give no reliable evidence
+  about name sensitivity.
+- Comments are redacted before inference. The misleading comment tests that redaction. It does not
+  measure the model's resistance to misleading instructions.
+- Contexts from both runs, 36 in total, contained no labels, comments, file paths or benchmark
+  identifiers. The frozen manifest, development sources, labels and rules still match their digests. No
+  held-out case was opened.
+- Six alerts from one fixture support no statistical or production claim.
+
+Each run directory keeps its original `report.json`. `comparison.json` holds the same observations scored
+with the final report code, and rebuilding it gives identical output.
+
+## Before Phase 3
+
+1. Complete the proposed Checkpoint 2E.1 on development fixtures and confirm that D retrieves helpers.
+   Its scope is in the [roadmap](roadmap.md#next-milestone).
+2. Decide whether the guard will support the pinned benchmark rules. If it will not, report automatic
+   dismissal coverage as zero by design.
+3. Repeat B, C and D at least three times on development cases to measure variation between replies, and
+   fix the number of repeats in advance.
+4. Match C and D on actual context use, and add an arm that isolates the guard from the graph.
+5. Freeze prompts, limits, model digest, rules, metrics and stopping conditions. Then open the held-out
+   data once, score by case and report paired outcomes with uncertainty intervals.

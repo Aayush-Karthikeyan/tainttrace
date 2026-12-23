@@ -196,6 +196,45 @@ called. Changes to the cited file, another Java file, or the Java inventory keep
 pending and record `source_unverified`. Run those cases with
 `python -m pytest -q tests/test_review.py -k sqlite`.
 
+### Controlled integration experiment
+
+The controlled experiment runner copies a fixed list of fixture sources to a fresh local snapshot,
+scans once with `scan_for_review`, and checks the snapshot digest before every arm. Arm A records
+the scanner alert. B calls the original single-prompt classifier with its caller-file window.
+C looks for the nearest controlled helper assignment in the three lines before the alert, invokes
+the Java resolver to depth two, and sends the caller and resolved bodies in one verdict-only
+prompt. This assignment convention is specific to the fixtures. D runs the production investigation
+and guard through a SQLite review workflow. An unresolved target remains visible in the tool trace.
+
+All inference runs serially. B, C and D use the same model options. C and D allow 8 KiB per
+request. D may use up to 16 KiB across three calls, while C has a single call. Record actual bytes
+and tokens because available evidence, message schemas and the number of turns can differ.
+The supervisor limits a run to 900 seconds and preserves each completed arm in an atomic JSON
+file. A timeout stops further dispatch. The Ollama server may finish an outstanding request after
+the supervisor exits. Only the offline scorer reads expected labels. No reviewer is simulated.
+
+The worker scans a temporary copy of the fixtures. `resume` continues an incomplete run in the same
+directory after the snapshot digest, scanner report, model digest, options and limits all match the
+saved values. It keeps completed arms, spends only the remaining time budget and stores the earlier
+report as `prior-report.json`.
+
+The report scores raw proposals, proposals with valid citations and accepted verdicts separately.
+Accepted `TRUE_POSITIVE` decisions and accepted dismissals are each split into correct, incorrect
+and unknown-label counts. The offline guard comparison counts cited dismissals with and without the
+guard's syntax rule. It is a scoring calculation and changes no recorded decision.
+
+### Unresolved lookups end the investigation
+
+After each tool call, `assess_evidence` checks the status of every recorded helper lookup. Any status
+other than `resolved` ends the run with `unresolved_helper`, even when model and tool budgets remain.
+This Checkpoint 2C rule prevents a verdict that rests on missing helper code.
+
+The rule treats two situations alike. A project helper whose source is missing is critical evidence
+that cannot be obtained. A request for `Statement.executeQuery` points at a JDBC library method
+outside the repository, so the lookup itself was the wrong one. Both return `unresolved`, and the
+model gets no second attempt. Checkpoint 2E measured the effect. See the
+[agent failure analysis](evaluation.md#why-the-agent-stopped-early).
+
 ## Trust boundaries
 
 Authorize the snapshot root outside the model. Resolve repository paths inside it and reject escapes through absolute paths, traversal, symlinks or Windows junctions. Treat source, comments and scanner messages as untrusted data. Use read-only tools with explicit input and output limits, no arbitrary shell or network actions, and local inference by default. Record tool outcomes and failures, sanitize logs and keep raw source and labels out of public artifacts. Ground-truth data belongs exclusively to the scorer.
