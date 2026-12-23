@@ -41,16 +41,36 @@ def verdict(value="NEEDS_REVIEW", citations=None):
 
 
 class Scripted:
+    """Play back actions. A scripted lookup names a line and is sent as that call's candidate ID.
+
+    A script that ends with a verdict repeats it when the graph returns that verdict for evidence.
+    """
+
     def __init__(self, *actions):
         self.actions = iter(actions)
         self.calls = []
+        self.candidates = {}
+
+    def select(self, context, action):
+        for item in (*context.helper_candidates, *context.other_calls):
+            self.candidates.setdefault(item.line, item.candidate_id)
+        extra = {k: v for k, v in action.items() if k not in ("kind", "evidence_id", "line")}
+        return {
+            "kind": "select_helper",
+            "candidate_id": self.candidates[action["line"]],
+            **extra,
+        }
 
     def respond(self, context, *, timeout):
         assert timeout > 0
         assert get_tracing_context()["enabled"] is False
         self.calls.append(context)
-        action = next(self.actions)
+        returned = getattr(context, "verdict_withheld", False)
+        action = next(self.actions, self.last) if returned else next(self.actions)
+        self.last = action
         action = action(context) if callable(action) else action
+        if isinstance(action, dict) and action["kind"] == "resolve_helper":
+            action = self.select(context, action)
         return action if isinstance(action, str) else json.dumps(action)
 
 
@@ -119,8 +139,9 @@ def test_request_key_is_independent_of_the_evidence_id():
     ("action", "reason"),
     [
         (request(line=10, path="../private.java"), "invalid_model_response"),
-        (request(line=10, evidence_id="E4"), "unknown_evidence_id"),
-        (request(line=99), "unauthorized_call_location"),
+        (request("read_source", "E4", start_line=1, end_line=2), "unknown_evidence_id"),
+        ({"kind": "select_helper", "candidate_id": "C9"}, "unauthorized_candidate"),
+        ({"kind": "resolve_line", "evidence_id": "E1", "line": 10}, "invalid_model_response"),
         (request("read_source", start_line=10, end_line=8), "invalid_source_range"),
         ("this is not JSON", "invalid_model_response"),
         ({"kind": "run_shell", "command": "irrelevant"}, "invalid_model_response"),
@@ -152,26 +173,37 @@ def test_unresolved_helper_ends_the_loop():
     assert result.accepted_verdict == "NEEDS_REVIEW"
 
 
-def test_line_with_multiple_method_calls_stays_ambiguous():
+def test_line_with_multiple_method_calls_offers_each_call_separately():
     lines = (ROOT / CALLER).read_text().splitlines()
     target = next(i for i, row in enumerate(lines, 1) if 'return SqlHelpers.choose("x")' in row)
-    result = run(Scripted(request(line=target)), alert=finding(line=target))
-    assert result.termination_reason == "unresolved_helper"
-    assert result.uncertainty == ("ambiguous",)
-    assert len(result.helper_calls[0].alternatives) == 2
+    model = Scripted({"kind": "select_helper", "candidate_id": "C2"}, verdict())
+    result = run(model, alert=finding(line=target))
+    options = model.calls[0].helper_candidates
+    assert [(item.candidate_id, item.line, item.call) for item in options] == [
+        ("C1", target, "SqlHelpers.choose"),
+        ("C2", target, "SqlHelpers.sanitizeForSql"),
+    ]
+    assert [item.call.method for item in result.helper_calls] == ["sanitizeForSql"]
+    assert not result.helper_calls[0].alternatives
+    assert "SqlHelpers.choose on line 42 was available and was not read." in result.open_questions()
     assert result.accepted_verdict == "NEEDS_REVIEW"
 
 
 def test_helper_depth_cannot_be_reset_by_targeting_a_returned_body():
     source = (ROOT / CALLER).read_text().splitlines()
     line = next(i for i, row in enumerate(source, 1) if "SqlHelpers.forward" in row)
+    helpers = (ROOT / "helpers/SqlHelpers.java").read_text().splitlines()
+    repeated = next(i for i, row in enumerate(helpers, 1) if "return repeat(value)" in row)
     result = run(
         Scripted(
             request(line=line),
             lambda context: request(
-                line=context.evidence[-1].start_line,
-                evidence_id=context.evidence[-1].evidence_id,
+                "read_source",
+                context.evidence[-1].evidence_id,
+                start_line=repeated,
+                end_line=repeated,
             ),
+            request(line=repeated),
         ),
         alert=finding(line=line),
     )
@@ -323,4 +355,6 @@ def test_local_model_adapter_uses_the_existing_loopback_client(monkeypatch):
             return OllamaInvestigationModel().respond(context, timeout=3.1)
 
     monkeypatch.setattr(investigation_model, "local_request", complete)
-    assert run(CapturingModel()).termination_reason == "model_requested_review"
+    limits = InvestigationLimits(evidence_follow_ups=0)
+    result = run(CapturingModel(), limits=limits)
+    assert result.termination_reason == "model_requested_review"

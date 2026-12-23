@@ -136,6 +136,8 @@ def validate_verdict(
             return GuardResult(reason=investigation.termination_reason or "no_supported_proposal")
         if investigation.errors or investigation.uncertainty:
             return GuardResult(reason="incomplete_investigation")
+        if investigation.rejected_requests:
+            return GuardResult(reason="rejected_lookup_requires_review")
         # This proof never depends on a caller-to-callee assumption or helper implementation.
         if investigation.helper_calls:
             return GuardResult(reason="helper_semantics_require_review")

@@ -7,8 +7,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 from tree_sitter import Node
 
+from tainttrace.benchmark import anonymize_source
 from tainttrace.evidence import (
     EvidenceError,
+    EvidenceIntegrityError,
     EvidenceLimitError,
     RepositoryEvidence,
     SourceReference,
@@ -45,7 +47,10 @@ _UNSUPPORTED_LOCALS = {
     "record_pattern",
     "spread_parameter",
 }
+_SIMPLE_STATEMENTS = {"expression_statement", "local_variable_declaration"}
+_LIBRARY_PACKAGES = ("java.", "javax.")
 _MAX_CALLS = 16
+_MAX_EXAMINED_CALLS = 256
 Status = Literal["resolved", "ambiguous", "unresolved", "unsupported", "recursive", "limit"]
 
 
@@ -78,6 +83,30 @@ class JavaResolution(BaseModel):
     alternatives: tuple[CallSite, ...] = ()
     target: MethodTarget | None = None
     calls: tuple["JavaResolution", ...] = ()
+    library: bool = False
+
+
+CandidateKind = Literal["project", "ambiguous", "unavailable", "unsupported", "library"]
+
+
+class CallCandidate(BaseModel):
+    """One call seen in captured source, classified without reading its implementation."""
+
+    model_config = ConfigDict(frozen=True)
+
+    call: CallSite
+    label: str
+    kind: CandidateKind
+    reason: str
+    relevant: bool
+
+
+class CandidateSearch(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    candidates: tuple[CallCandidate, ...] = ()
+    unread_lines: tuple[int, ...] = ()
+    gap: str | None = None
 
 
 def _call_site(unit: Unit, node: Node) -> CallSite:
@@ -107,6 +136,30 @@ class _Lookup:
         self.evidence = evidence
         self.units, self.classes, self.methods = index_sources(evidence)
         self.remaining_calls = _MAX_CALLS
+
+    def caller(self, unit: Unit, call: Node) -> JavaMethod | None:
+        node = _caller_node(call)
+        method = self.methods.get((unit.path, node.start_byte)) if node else None
+        if (
+            method is None
+            or not method.owner.supported
+            or method.node.child_by_field_name("type_parameters")
+        ):
+            return None
+        return method
+
+    def is_library_call(self, call: Node, caller: JavaMethod) -> bool:
+        """True only when the receiver type is known to be in a Java library package."""
+        variables = self.variables(caller, call)
+        receiver, _ = self.receiver(call, caller, variables)
+        node = call.child_by_field_name("object")
+        if receiver is None and node is not None and node.type != "identifier":
+            receiver = self.argument_type(node, caller.owner, variables)
+        return (
+            receiver is not None
+            and receiver not in self.classes
+            and receiver.startswith(_LIBRARY_PACKAGES)
+        )
 
     def type_name(self, raw: str, owner: JavaClass) -> str | None:
         raw = "".join(raw.split())
@@ -317,13 +370,8 @@ class _Lookup:
                 status="limit", reason="Call count or helper-depth limit reached.", call=site
             )
         self.remaining_calls -= 1
-        caller_node = _caller_node(call)
-        caller = self.methods.get((unit.path, caller_node.start_byte)) if caller_node else None
-        if (
-            caller is None
-            or not caller.owner.supported
-            or caller.node.child_by_field_name("type_parameters")
-        ):
+        caller = self.caller(unit, call)
+        if caller is None:
             return JavaResolution(
                 status="unsupported",
                 reason="Caller scope is outside the supported subset.",
@@ -332,7 +380,13 @@ class _Lookup:
         caller_name = f"{caller.owner.name}.{caller.name}"
         target, detail = self.match(site, call, caller)
         if isinstance(target, str):
-            return JavaResolution(status=target, reason=detail, call=site, caller=caller_name)
+            return JavaResolution(
+                status=target,
+                reason=detail,
+                call=site,
+                caller=caller_name,
+                library=target == "unresolved" and self.is_library_call(call, caller),
+            )
         active = visited | {caller.key}
         if target.key in active:
             return JavaResolution(
@@ -421,3 +475,149 @@ def resolve_call(
         return JavaResolution(
             status="limit", reason="The result exceeds the combined evidence output budget."
         )
+
+
+def _variables_near(lookup: _Lookup, method: JavaMethod, start: int, end: int):
+    """Return a test for whether a call may share data with the reported lines.
+
+    Variables are linked when one simple statement mentions both. The relation ignores order and
+    direction, so it includes more calls than a precise data-flow analysis would.
+    """
+    unit = method.owner.unit
+    known = set(lookup.variables(method, method.node))
+
+    def names(node: Node) -> set[str]:
+        return {unit.text(item) for item in nodes(node) if item.type == "identifier"} & known
+
+    assert method.body is not None
+    linked = {
+        unit.text(item)
+        for item in nodes(method.body)
+        if item.type == "identifier" and start <= unit.location(item.start_byte)[0] <= end
+    } & known
+    groups = [names(item) for item in nodes(method.body) if item.type in _SIMPLE_STATEMENTS]
+    while True:
+        grown = linked.union(*(group for group in groups if group & linked))
+        if grown == linked:
+            break
+        linked = grown
+
+    def relevant(call: Node) -> bool:
+        receiver = call.child_by_field_name("object")
+        if receiver is None or receiver.type == "this":
+            return True  # Another method of this class can change its fields.
+        statement = call.parent
+        while statement is not None and statement.type not in _SIMPLE_STATEMENTS:
+            if statement.type.endswith("_statement") or statement.type in _LOCAL_SCOPES:
+                return True  # Conditions, returns and lambdas are kept without further analysis.
+            statement = statement.parent
+        return statement is None or bool(names(statement) & linked)
+
+    return relevant
+
+
+def find_candidates(
+    evidence: RepositoryEvidence,
+    reference: SourceReference,
+    covered: tuple[tuple[int, int], ...],
+    *,
+    alert: tuple[tuple[int, int], tuple[int, int]] | None = None,
+) -> CandidateSearch:
+    """Classify calls on the captured line ranges of one evidenced file.
+
+    An alert range adds relevance and reports relevant calls in its method that lie outside the
+    captured lines. A gap means the list may be incomplete and cannot rule out a missing helper.
+    """
+    try:
+        lookup = _Lookup(evidence)
+    except EvidenceIntegrityError:
+        raise
+    except EvidenceError:
+        return CandidateSearch(gap="source_index_unavailable")
+    unit = lookup.units.get(reference.path)
+    if unit is None or unit.digest != reference.file_sha256:
+        raise EvidenceIntegrityError("Source changed while listing candidate calls.")
+    if any(item.unsupported for item in lookup.units.values()):
+        return CandidateSearch(gap="unsupported_source_index")
+
+    alert_method = near = None
+    if alert:
+        alert_method = next(
+            (
+                method
+                for method in lookup.methods.values()
+                if method.owner.unit is unit
+                and method.body is not None
+                and unit.location(method.node.start_byte)[0] <= alert[0][0]
+                and alert[1][0] <= unit.location(method.node.end_byte - 1)[0]
+            ),
+            None,
+        )
+        if alert_method:
+            near = _variables_near(lookup, alert_method, alert[0][0], alert[1][0])
+
+    found: list[CallCandidate] = []
+    unread: set[int] = set()
+    gap = None
+    examined = 0
+    for node in nodes(unit.tree):
+        if node.type != "method_invocation":
+            continue
+        site = _call_site(unit, node)
+        inside = any(start <= site.line <= end for start, end in covered)
+        in_alert_method = alert_method is not None and _contains(alert_method.node, node)
+        if not inside and not (in_alert_method and alert and site.line <= alert[1][0]):
+            continue
+        examined += 1
+        if examined > _MAX_EXAMINED_CALLS:
+            gap = "candidate_limit"
+            break
+        caller = lookup.caller(unit, node)
+        if caller is None:
+            kind, reason = "unsupported", "Caller scope is outside the supported subset."
+        else:
+            target, reason = lookup.match(site, node, caller)
+            if not isinstance(target, str):
+                kind, reason = "project", "One supported declaration matches the call."
+            elif target == "unresolved":
+                library = lookup.is_library_call(node, caller)
+                kind = "library" if library else "unavailable"
+            else:
+                kind = target
+        on_alert = alert is not None and alert[0][0] <= site.line <= alert[1][0]
+        relevant = (
+            on_alert or near is None or not in_alert_method or alert_method is None or near(node)
+        )
+        # The reported call is the subject of the review. Its own missing body is expected.
+        if (
+            kind == "unavailable"
+            and alert
+            and (unit.location(node.start_byte), unit.location(node.end_byte)) == alert
+        ):
+            relevant = False
+        if not inside:
+            if relevant and kind != "library":
+                unread.add(site.line)
+            continue
+        receiver = node.child_by_field_name("object")
+        owner = "".join(unit.text(receiver).split())
+        prefix = "" if receiver is None else f"{owner if _NAME.fullmatch(owner) else '(...)'}."
+        found.append(
+            CallCandidate(
+                call=site,
+                label=anonymize_source(f"{prefix}{site.method}")[:120],
+                kind=kind,
+                reason=reason,
+                relevant=relevant,
+            )
+        )
+    if len(found) > _MAX_CALLS:
+        gap = "candidate_limit"
+        line = alert[0][0] if alert else reference.start_line
+        found.sort(key=lambda item: (not item.relevant, abs(item.call.line - line)))
+    kept = sorted(found[:_MAX_CALLS], key=lambda item: (item.call.line, item.call.column))
+    if len(unread) > _MAX_CALLS:
+        gap = "candidate_limit"
+    return CandidateSearch(
+        candidates=tuple(kept), unread_lines=tuple(sorted(unread)[-_MAX_CALLS:]), gap=gap
+    )

@@ -92,6 +92,7 @@ class ReviewRecord(BaseModel):
         trace = self.investigation
         questions = [self.guard.reason]
         questions.extend(item.reason for item in trace.helper_calls if item.status != "resolved")
+        questions.extend(trace.open_questions())
         source_unverified = self.guard.reason in {
             "source_integrity_unverified",
             "source_verification_timeout",

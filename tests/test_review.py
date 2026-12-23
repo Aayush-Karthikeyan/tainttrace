@@ -276,7 +276,12 @@ def test_ambiguous_helper_and_misleading_names_stay_in_review(tmp_path):
     service = ReviewWorkflow(RepositoryEvidence(root))
     record = service.start(finding(), snapshot_id="review", model=Scripted(request(line=10)))
     assert record.guard.reason == "unresolved_helper"
-    assert record.investigation.helper_calls[0].status == "ambiguous"
+    # The argument is a call with an unknown type, so no exact signature is established.
+    assert record.investigation.helper_calls[0].status == "unresolved"
+    assert [item.found.kind for item in record.investigation.candidates] == [
+        "unavailable",
+        "library",
+    ]
     assert record.disposition == "PENDING"
 
 

@@ -5,7 +5,10 @@ import pytest
 
 from tainttrace import experiment as exp
 from tainttrace.baseline import MODEL
+from tainttrace.benchmark import digest
 from tainttrace.semgrep import ScanError
+
+PUBLISHED_PROMPT = "6217ca737c77657a325e195c09aeaeea62e6d59ea816be76602cc179a694e514"
 
 
 def transport(endpoint, payload=None, *, timeout):
@@ -30,12 +33,11 @@ def transport(endpoint, payload=None, *, timeout):
             explanation="Test proposal.",
             citations=[dict(evidence_id="E1", line=line, quote="executeQuery")],
         )
-        if (
-            "oneOf" in payload["format"]
-            and len(context["evidence"]) == 1
-            and any("String part =" in s for s in context["evidence"][0]["lines"].values())
-        ):
-            decision = dict(kind="resolve_helper", evidence_id="E1", line=line - 1)
+        related = [
+            item for item in context.get("helper_candidates", ()) if item["shares_data_with_alert"]
+        ]
+        if related:
+            decision = dict(kind="select_helper", candidate_id=related[0]["candidate_id"])
     return {
         "message": {"content": json.dumps(decision)},
         "done": True,
@@ -58,8 +60,10 @@ def test_same_real_scanner_hits_go_to_all_arms(experiment_run):
     summary = exp.summarize(experiment_run)
     assert summary["complete"] and summary["scanner_hits"] == 7
     assert not (summary["missed"] or summary["unexpected"] or summary["unscanned_controls"])
-    for line in exp.LINES:
-        arms = [exp.read_json(experiment_run / f"row-{line}-{arm}.json") for arm in exp.ARMS]
+    for line in exp.ORIGINAL.lines:
+        arms = [
+            exp.read_json(experiment_run / f"row-{line}-{arm}.json") for arm in exp.ORIGINAL.arms
+        ]
         assert len({row["finding_id"] for row in arms}) == 1
         assert [len(row["calls"]) for row in arms[:3]] == [0, 1, 1]
         assert (
@@ -100,7 +104,14 @@ def test_offline_scoring_preserves_real_guard_and_human_boundary(experiment_run)
     assert metrics["D"]["accepted"] == 1 and metrics["D"]["review"] == 5
     assert metrics["D"]["dismissal_labels"] == {"FALSE_POSITIVE": 1}
     assert metrics["D"]["human_decisions"] == 0
-    assert metrics["D"]["reasons"]["unresolved_helper"] == 1
+    # The missing helper is listed for the model, so that run now reaches the guard.
+    assert metrics["D"]["reasons"]["helper_semantics_require_review"] == 4
+    assert metrics["D"]["reasons"]["unsupported_query_or_irrelevant_citation"] == 1
+    assert metrics["D"]["retrieval"]["alerts_with_helper_source"] == 4
+    assert metrics["D"]["retrieval"]["alerts_with_project_candidate"] == 4
+    # This double selects a helper unprompted, so none of its lookups were enforced.
+    assert metrics["D"]["retrieval"]["selections_model_directed"] == 4
+    assert metrics["D"]["retrieval"]["selections_graph_enforced"] == 0
     assert metrics["C"]["calls"] == metrics["C"]["completed"] == 6
     assert not list((experiment_run / "source").rglob("*.json"))
     assert metrics == exp.summarize(experiment_run)["arms"]
@@ -161,28 +172,98 @@ def test_no_arm_receives_labels_comments_or_paths(experiment_run):
 
 
 def test_lookup_on_the_sink_line_stops_in_review(experiment_run):
-    """The live model asked for the reported JDBC call instead of the helper above it."""
+    """The 2E model always asked for the reported JDBC call. Repeating that still ends safely."""
     from tainttrace.evidence import RepositoryEvidence
     from tainttrace.findings import Finding
     from tainttrace.investigation import investigate
 
     class SinkLookup:
         def respond(self, context, *, timeout):
-            return json.dumps(
-                dict(kind="resolve_helper", evidence_id="E1", line=context.finding_start)
-            )
+            sink = next(c for c in context.other_calls if c.line == context.finding_start)
+            return json.dumps(dict(kind="select_helper", candidate_id=sink.candidate_id))
 
     hits = exp.read_json(experiment_run / "scanner.json")["findings"]
-    alert = Finding.model_validate(next(f for f in hits if f["path"] == exp.CALLER))
+    alert = Finding.model_validate(next(f for f in hits if f["path"] == exp.ORIGINAL.caller))
     state = investigate(
         alert,
         RepositoryEvidence(experiment_run / "source"),
         snapshot_id="sink-lookup",
         model=SinkLookup(),
     )
-    assert state.termination_reason == "unresolved_helper"
+    assert state.termination_reason == "lookup_recovery_exhausted"
     assert state.accepted_verdict == "NEEDS_REVIEW" and state.proposed_verdict is None
-    assert [call.call.method for call in state.helper_calls] == ["executeQuery"]
+    assert not state.helper_calls and len(state.rejected_requests) == 2
+
+
+def test_fixed_arm_prompt_matches_the_published_experiment(experiment_run):
+    """The digest is taken from the system prompt at commit b55e408."""
+    assert digest(exp.FIXED_SYSTEM.encode()) == PUBLISHED_PROMPT
+    sent = {}
+
+    def capture(endpoint, payload, *, timeout):
+        sent.update(payload)
+        return {}
+
+    measured = exp.MeasuredRequest(capture, "C")
+    messages = [{"role": "system", "content": "changed"}, {"role": "user", "content": "{}"}]
+    measured("/api/chat", {"messages": messages, "format": {}}, timeout=1)
+    assert sent["messages"][0]["content"].startswith(exp.FIXED_SYSTEM)
+    context = exp.read_json(experiment_run / "row-12-C.json")["calls"][0]["context"]
+    assert set(context) == {
+        "objective",
+        "finding_start",
+        "finding_end",
+        "model_calls_remaining_after_this_request",
+        "evidence",
+    }
+
+
+def test_new_alert_suite_runs_with_its_own_lines(tmp_path):
+    suite = exp.SUITES["requests"]
+    exp.write_json(tmp_path / "suite.json", {"suite": "requests"})
+    copyfile(exp.FIXTURES / suite.expectations, tmp_path / "expectations.json")
+    exp.collect(tmp_path, transport)
+    report = exp.summarize(tmp_path)
+    assert report["complete"] and set(report["arms"]) == {"A", "D"}
+    assert report["scanner_hits"] == 8 and not (report["missed"] or report["unexpected"])
+    assert [line for line, ok in report["guard_eligibility"].items() if ok] == ["51"]
+    metrics = report["arms"]["D"]
+    assert metrics["accepted_dismissals"] == {"correct": 1, "incorrect": 0, "unknown": 0}
+    assert metrics["retrieval"]["candidates"] == {"project": 9, "library": 8, "unsupported": 1}
+
+
+def test_enforced_lookups_are_counted_apart_from_the_model_s_own():
+    helper = {"found": {"kind": "project"}}
+    base = {"tool_history": [], "candidates": [helper], "termination_reason": "x"}
+    traces = [
+        base | {"selected_candidates": ["C1", "C2"]},
+        base | {"selected_candidates": ["C1"], "returned_proposals": [{}]},
+        base,
+    ]
+    rows = [
+        {"arm": "D", "helpers": [], "raw": None, "cited": None, "trace": {"investigation": trace}}
+        for trace in traces
+    ]
+    counts = exp.retrieval_metrics(rows)
+    assert counts["selections_model_directed"] == 2
+    assert counts["selections_graph_enforced"] == 1
+
+
+def test_comparison_lists_changes_and_rejects_different_suites(tmp_path, experiment_run):
+    for source in experiment_run.glob("*.json"):
+        copyfile(source, tmp_path / source.name)
+    config = exp.read_json(tmp_path / "configuration.json")
+    exp.write_json(tmp_path / "configuration.json", config | {"ollama": "other"})
+    result = exp.compare(experiment_run, tmp_path)
+    assert result["configuration_changes"] == {"ollama": ["test", "other"]}
+    assert result["identical_control_rows"]["B_contexts"] == 6
+    assert "agent_prompt_sha256" in config
+    assert result["arms"]["D"]["calls"]["before"] == result["arms"]["D"]["calls"]["after"]
+    exp.write_json(tmp_path / "suite.json", {"suite": "original", "arms": "AD"})
+    assert set(exp.compare(experiment_run, tmp_path)["arms"]) == {"A", "D"}
+    exp.write_json(tmp_path / "suite.json", {"suite": "requests"})
+    with pytest.raises(ValueError, match="same suite"):
+        exp.compare(experiment_run, tmp_path)
 
 
 def test_unavailable_model_is_a_setup_error(tmp_path, experiment_run, monkeypatch):
@@ -235,7 +316,7 @@ def test_fixed_arm_keeps_retrieval_and_abstains_on_malformed_reply(experiment_ru
 
     source = RepositoryEvidence(experiment_run / "source")
     hits = exp.read_json(experiment_run / "scanner.json")["findings"]
-    alert = Finding.model_validate(next(f for f in hits if f["path"] == exp.CALLER))
+    alert = Finding.model_validate(next(f for f in hits if f["path"] == exp.ORIGINAL.caller))
 
     def invalid(endpoint, payload, *, timeout):
         return {"message": {"content": "{}"}, "done": True}
