@@ -142,7 +142,7 @@ class _Lookup:
         method = self.methods.get((unit.path, node.start_byte)) if node else None
         if (
             method is None
-            or not method.owner.supported
+            or not method.owner.examinable
             or method.node.child_by_field_name("type_parameters")
         ):
             return None
@@ -307,7 +307,9 @@ class _Lookup:
         if len(owners) != 1:
             return "ambiguous", "The receiver has multiple class declarations."
         owner = owners[0]
-        if not owner.supported:
+        # A class with a reviewed superclass is a target only for its own unqualified calls.
+        own = owner is caller.owner and mode == "implicit" and owner.examinable
+        if not owner.supported and not own:
             return "unsupported", "The receiver has unsupported class or inheritance semantics."
 
         arguments = children(call.child_by_field_name("arguments"))
@@ -339,6 +341,8 @@ class _Lookup:
         if "private" in method.modifiers and caller.owner is not owner:
             return "unsupported", "The target is private to another class."
         static = "static" in method.modifiers
+        if not owner.supported and not {"private", "static"} <= method.modifiers:
+            return "unsupported", "Only private static targets are supported in this class."
         if (
             mode == "static"
             and not static

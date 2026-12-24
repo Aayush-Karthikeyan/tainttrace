@@ -3,6 +3,7 @@
 import csv
 import hashlib
 import io
+import json
 import random
 import re
 from collections.abc import Mapping
@@ -27,6 +28,18 @@ RULE_FILES = {
     ),
 }
 RULE_IDS = frozenset(Path(name).stem for name in RULE_FILES)
+# Helper classes the development cases reference, pinned at BENCHMARK_REVISION (GPL-2.0).
+_HELPER_DIRECTORY = "src/main/java/org/owasp/benchmark/helpers"
+HELPER_FILES = {
+    "DatabaseHelper.java": ("8572677ad802ac66fae8a17fcd35175a7d0abc97b3dbdbb0f2f81a8ed7c5e41d"),
+    "SeparateClassRequest.java": (
+        "8ec6b1867d27ebe55c79180755447ece6f98746dcfbf0127b2e4ea5646399739"
+    ),
+    "Thing1.java": ("eaedefdac70f0edcdea3e4852271e1300b88cff6831c64ef6cbbffbbf177ad1d"),
+    "Thing2.java": ("843485443164526e04e2d45c60721a44971e00f334408ce00b4e2bf8cd63bc7b"),
+    "ThingFactory.java": ("7aee4ac57445114eeab59bff764d2ec3798f92da89ddc6e206130f52cf472f49"),
+    "ThingInterface.java": ("7964f2910f892d646c855e1030de91b9a36dcfa4b14dee25a082fa8680d93ff8"),
+}
 SEED = 42
 _CASE_DIRECTORY = "src/main/java/org/owasp/benchmark/testcode"
 CaseId = Annotated[str, Field(pattern=r"^BenchmarkTest[0-9]{5}$")]
@@ -266,3 +279,68 @@ def pinned_rules(root: Path) -> Path:
             raise ValueError(f"Expected a regular file for pinned rule {name}.")
         verify_bytes(path.read_bytes(), expected, name)
     return rules
+
+
+def _regular_files(directory: Path, expected: Mapping[str, str]) -> dict[str, bytes]:
+    """Read a directory that must hold exactly the named files with the pinned digests."""
+    if directory.is_symlink() or directory.is_junction() or not directory.is_dir():
+        raise ValueError(f"Expected a regular directory: {directory.name}.")
+    if {entry.name for entry in directory.iterdir()} != set(expected):
+        raise ValueError(f"Unexpected files in {directory.name}.")
+    contents = {}
+    for name, digest_value in expected.items():
+        path = directory / name
+        if path.is_symlink() or path.is_junction() or not path.is_file():
+            raise ValueError(f"Expected a regular file: {name}.")
+        contents[name] = verify_bytes(path.read_bytes(), digest_value, name)
+    return contents
+
+
+def prepare_helpers(root: Path) -> Path:
+    """Capture the pinned helper sources and record where they came from."""
+    helpers = root / "helpers"
+    helpers.mkdir(parents=True, exist_ok=True)
+    upstream = f"{BENCHMARK_URL}/{BENCHMARK_REVISION}/{_HELPER_DIRECTORY}"
+    for name, expected in HELPER_FILES.items():
+        path = helpers / name
+        if not path.exists():
+            content = _download(f"{upstream}/{name}", 128 * 1024)
+            path.write_bytes(verify_bytes(content, expected, name))
+    _regular_files(helpers, HELPER_FILES)
+    record = root / "provenance" / "helpers.json"
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(
+        json.dumps(
+            {
+                "source": upstream,
+                "revision": BENCHMARK_REVISION,
+                "license": "GPL-2.0, see provenance/LICENSE",
+                "sha256": HELPER_FILES,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return helpers
+
+
+def prepare_context(root: Path, manifest: PilotManifest) -> Path:
+    """Assemble the investigation tree: the development cases plus the pinned helpers."""
+    cases = _regular_files(
+        root / "source", {f"{case.case_id}.java": case.source_hash for case in manifest.development}
+    )
+    helpers = _regular_files(root / "helpers", HELPER_FILES)
+    context = root / "context"
+    wanted = cases | {f"helpers/{name}": content for name, content in helpers.items()}
+    for name, content in wanted.items():
+        path = context / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.exists():
+            path.write_bytes(content)
+    present = {p.relative_to(context).as_posix() for p in context.rglob("*") if not p.is_dir()}
+    if present != set(wanted):
+        raise ValueError("The context directory holds unexpected files.")
+    for name, content in wanted.items():
+        verify_bytes((context / name).read_bytes(), digest(content), name)
+    return context

@@ -2,11 +2,14 @@ from pathlib import Path
 
 import pytest
 
+from tainttrace import benchmark
 from tainttrace.benchmark import (
     PilotCase,
+    PilotManifest,
     anonymize_source,
     check_sources,
     describe_case,
+    digest,
     parse_labels,
     select_pilot,
 )
@@ -88,3 +91,46 @@ def test_snapshot_rejects_extra_or_changed_files(tmp_path: Path):
     (tmp_path / f"{manifest.development[0].case_id}.java").write_bytes(b"changed")
     with pytest.raises(ValueError, match="digest"):
         check_sources(manifest, tmp_path)
+
+
+def _helper_root(tmp_path, monkeypatch):
+    helper = b"class Helper {}\n"
+    case = b"class Case {}\n"
+    monkeypatch.setattr(benchmark, "HELPER_FILES", {"Helper.java": digest(helper)})
+    monkeypatch.setattr(benchmark, "_download", lambda url, maximum: helper)
+    (tmp_path / "source").mkdir()
+    (tmp_path / "source" / "BenchmarkTest00001.java").write_bytes(case)
+    manifest = PilotManifest(
+        development=(
+            PilotCase(
+                case_id="BenchmarkTest00001", source_hash=digest(case), sql_lines=(), family="x"
+            ),
+        ),
+        held_out=("BenchmarkTest00002",),
+        unused_development_count=0,
+    )
+    return manifest
+
+
+def test_context_holds_only_development_cases_and_pinned_helpers(tmp_path, monkeypatch):
+    manifest = _helper_root(tmp_path, monkeypatch)
+    benchmark.prepare_helpers(tmp_path)
+    context = benchmark.prepare_context(tmp_path, manifest)
+    files = {p.relative_to(context).as_posix() for p in context.rglob("*.java")}
+    assert files == {"BenchmarkTest00001.java", "helpers/Helper.java"}
+    assert "GPL-2.0" in (tmp_path / "provenance" / "helpers.json").read_text()
+    (context / "BenchmarkTest00002.java").write_text("class Held {}")
+    with pytest.raises(ValueError, match="unexpected files"):
+        benchmark.prepare_context(tmp_path, manifest)
+
+
+def test_changed_helper_or_context_is_rejected(tmp_path, monkeypatch):
+    manifest = _helper_root(tmp_path, monkeypatch)
+    helpers = benchmark.prepare_helpers(tmp_path)
+    context = benchmark.prepare_context(tmp_path, manifest)
+    (context / "helpers" / "Helper.java").write_text("changed")
+    with pytest.raises(ValueError, match="Unexpected content digest"):
+        benchmark.prepare_context(tmp_path, manifest)
+    (helpers / "Helper.java").write_text("changed")
+    with pytest.raises(ValueError, match="Unexpected content digest"):
+        benchmark.prepare_helpers(tmp_path)

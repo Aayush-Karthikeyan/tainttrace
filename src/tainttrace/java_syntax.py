@@ -22,6 +22,9 @@ _RECORDS = {
     "annotation_type_declaration",
 }
 _IGNORED = {"line_comment", "block_comment"}
+# Superclasses reviewed to declare no inheritable field or member type that could hide a name in a
+# subclass. Calls inside their direct subclasses can be examined.
+_REVIEWED_SUPERCLASSES = frozenset({"javax.servlet.http.HttpServlet"})
 
 
 def nodes(node: Node, *, skip: set[str] | frozenset[str] = frozenset()) -> Iterator[Node]:
@@ -73,7 +76,8 @@ class JavaClass:
     unit: Unit
     name: str
     node: Node
-    supported: bool
+    supported: bool  # Safe as a call target.
+    examinable: bool  # Calls inside it can be classified.
     modifiers: frozenset[str]
     methods: list["JavaMethod"] = field(default_factory=list)
     shadowed_types: set[str] = field(default_factory=set)
@@ -145,19 +149,31 @@ def _read_unit(parser: Parser, path: str, raw: bytes) -> Unit:
     return unit
 
 
+def _reviewed_superclass(unit: Unit, node: Node) -> str | None:
+    """Return the superclass only when it is on the reviewed list and named explicitly."""
+    parent = node.child_by_field_name("superclass")
+    kinds = children(parent)
+    if len(kinds) != 1:
+        return None
+    name = "".join(unit.text(kinds[0]).split())
+    imported = unit.imports.get(name)
+    if imported and len(imported) == 1:
+        name = next(iter(imported))
+    return name if name in _REVIEWED_SUPERCLASSES else None
+
+
 def _index_class(unit: Unit, node: Node) -> JavaClass:
     simple = unit.text(node.child_by_field_name("name"))
+    plain = node.type == "class_declaration" and not any(
+        child.type in {"super_interfaces", "type_parameters"} for child in node.named_children
+    )
+    inherits = any(child.type == "superclass" for child in node.named_children)
     owner = JavaClass(
         unit=unit,
         name=f"{unit.package}.{simple}" if unit.package else simple,
         node=node,
-        supported=(
-            node.type == "class_declaration"
-            and not any(
-                child.type in {"superclass", "super_interfaces", "type_parameters"}
-                for child in node.named_children
-            )
-        ),
+        supported=plain and not inherits,
+        examinable=plain and (not inherits or _reviewed_superclass(unit, node) is not None),
         modifiers=_modifiers(node),
     )
     for child in children(node.child_by_field_name("body")):
@@ -192,6 +208,11 @@ def index_sources(
                 owner = _index_class(unit, node)
                 classes.setdefault(owner.name, []).append(owner)
                 methods.update((method.key, method) for method in owner.methods)
+    # A reviewed name that the snapshot itself declares is not the reviewed library class.
+    if _REVIEWED_SUPERCLASSES & classes.keys():
+        for owners in classes.values():
+            for owner in owners:
+                owner.examinable = owner.supported
     return units, classes, methods
 
 

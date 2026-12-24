@@ -187,3 +187,88 @@ def test_call_budget_stops_a_broad_helper_body(tmp_path):
     assert result.status == "resolved" and not result.complete
     assert len(result.calls) == 16
     assert result.calls[-1].status == "limit"
+
+
+SERVLET = "import javax.servlet.http.HttpServlet;"
+
+
+def _servlet(
+    tmp_path, body, *, header="class Case extends HttpServlet", imports=SERVLET, extra=None
+):
+    source = f"""package app;
+{imports}
+{header} {{
+    void run(String value) {{
+        {body}
+    }}
+    private static String keep(String value) {{ return value; }}
+    static String open(String value) {{ return value; }}
+    private String own(String value) {{ return value; }}
+}}
+"""
+    (tmp_path / "Case.java").write_text(source, encoding="utf-8")
+    for name, text in (extra or {}).items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    line = next(n for n, text in enumerate(source.splitlines(), 1) if body in text)
+    return resolve_call(RepositoryEvidence(tmp_path), "Case.java", line)
+
+
+@pytest.mark.parametrize(
+    "header, imports",
+    [
+        ("class Case extends HttpServlet", SERVLET),
+        ("class Case extends javax.servlet.http.HttpServlet", ""),
+    ],
+)
+def test_private_static_call_inside_a_reviewed_subclass(tmp_path, header, imports):
+    result = _servlet(tmp_path, "keep(value);", header=header, imports=imports)
+    assert result.status == "resolved" and result.target.method == "keep"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "open(value);",
+        "own(value);",
+        "this.keep(value);",
+        "Case.keep(value);",
+        "log(value);",
+        "keep(null);",
+    ],
+)
+def test_other_targets_inside_a_reviewed_subclass_stay_unresolved(tmp_path, body):
+    assert _servlet(tmp_path, body).status != "resolved"
+
+
+@pytest.mark.parametrize(
+    "header, imports",
+    [
+        ("class Case extends Base", SERVLET),
+        ("class Case extends HttpServlet", "import javax.servlet.http.*;"),
+        ("class Case extends HttpServlet", "import other.HttpServlet;"),
+        ("class Case extends HttpServlet implements Runnable", SERVLET),
+        ("class Case<T> extends HttpServlet", SERVLET),
+    ],
+)
+def test_unreviewed_class_shapes_are_not_examined(tmp_path, header, imports):
+    result = _servlet(tmp_path, "keep(value);", header=header, imports=imports)
+    assert result.status == "unsupported"
+
+
+def test_snapshot_declaration_of_a_reviewed_name_disables_the_rule(tmp_path):
+    fake = "package javax.servlet.http; public class HttpServlet {}"
+    result = _servlet(tmp_path, "keep(value);", extra={"HttpServlet.java": fake})
+    assert result.status == "unsupported"
+
+
+def test_supported_helper_resolves_from_a_reviewed_subclass_but_not_the_reverse(tmp_path):
+    helper = """package app;
+public class Helper {
+    public static String pass(String value) { return value; }
+    public static void back(String value) { Case.open(value); }
+}
+"""
+    result = _servlet(tmp_path, "Helper.pass(value);", extra={"Helper.java": helper})
+    assert result.status == "resolved" and result.target.owner == "app.Helper"
+    chain = _servlet(tmp_path, "Helper.back(value);", extra={"Helper.java": helper})
+    assert chain.calls[0].status == "unsupported"
