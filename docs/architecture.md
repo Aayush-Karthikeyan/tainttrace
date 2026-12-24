@@ -329,8 +329,19 @@ the investigation graph.
 The resolver now follows `new Name().method()` when `Name` is a member class that holds only methods, with no fields,
 constructor or supertype. In that case the runtime type is certain. Other member classes stay unresolved.
 
-A known defect: a quote must match both the redacted and the original text, so a quote that holds a redacted name is
-always rejected. It can only send more alerts to review.
+### Citation check
+
+`citations.py` checks quotations for both the graph and the method review.
+
+1. It reads each cited file again and compares it with the recorded hash.
+2. It computes the redacted text again and compares it with the saved text. The saved text is never trusted alone.
+3. A quote must be on the named line of the text that the model saw, under the named evidence ID.
+4. A valid quote is mapped to its line and columns in the original file. If a hidden name lies inside it, the result
+   holds the original text as well.
+
+Each result is stored in `citation_checks`. A failed quote has a reason and no location. The verdict guard keeps its own
+separate comparison with the original text, so a quote that holds a hidden name can support a proposal and can never
+support an automatic dismissal.
 
 ## Trust boundaries
 
@@ -338,6 +349,5 @@ Authorize the snapshot root outside the model. Resolve repository paths inside i
 
 ## Planned application
 
-Add FastAPI and a Next.js review workspace after the engine is evaluated. Use PostgreSQL and Alembic when concurrent investigation, evidence and review persistence justify them. Use snapshot and investigation IDs with relational constraints so evidence and decisions remain attributable. Stream progress via Server-Sent Events. Add a background worker once jobs need to outlive API requests, with bounded retries and recoverable, idempotent execution.
-
-Introduce directories as their code lands. The eventual layout uses `backend/` for the engine and later API, database and workers, `evaluation/` for the scorer and run configuration, `tests/` for automated checks, `frontend/` for review and `infrastructure/` and `.github/workflows/` for deployment and CI.
+The [Phase 4 plan](phase-4-plan.md) describes the proposed local application: FastAPI, one background worker, Next.js and
+PostgreSQL. It is not implemented and needs approval.

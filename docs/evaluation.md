@@ -698,6 +698,20 @@ The median was 75 seconds per alert, the longest was 166 seconds, and the run to
 output limits or invalid replies. Free memory stayed above 5.6 GB, page file use grew by 22 MB, and Windows reported no
 throttling. Processor temperature itself could not be read.
 
+### Correction after the evaluation
+
+The quote defect was fixed on December 24, 2026, after the result above was final. A quote is now compared with the text
+that the model saw, and then mapped to its exact place in the original file. The redacted text is computed again from
+the source at its recorded hash, so a changed file or altered saved text is rejected. The guard was not changed.
+
+> **Exploratory only. This is not a validation result.** Applying the corrected check to the saved replies, with no new
+> model run, gives 25 supported verdicts on the 52 validation alerts, all correct, with 13 of 24 safe alerts identified
+> and no vulnerable alert dismissed. The development counts do not change. The official result stays 22 of the 26
+> needed, and the gate stays **failed**. It would also fail with 25.
+
+The saved official files were compared before and after the correction and are identical. **The Phase 3 evaluation is
+closed.** The 112 held-out cases were never opened.
+
 ### Reproduce Phase 3.2
 
 ```
@@ -706,6 +720,9 @@ python -m tainttrace.phase3_score artifacts/phase3.2/dev-G-methods
 python -m tainttrace.phase3_score artifacts/phase3.2/validation-G-methods --stage validation \
   --dataset datasets/benchmarkjava-validation --scanner artifacts/phase3.1/validation-scanner.json
 ```
+
+The saved runs used the code at commit `3c8c9c9`. Later code has the corrected check, so the runner refuses to continue
+those directories.
 
 The 40 validation cases have now been used once. They can no longer serve as unseen data for a changed design.
 

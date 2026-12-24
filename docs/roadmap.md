@@ -12,10 +12,10 @@
 | 2D. Verdict safeguards and review | Deterministic verdict acceptance, persistence and human review interrupts | Published in `1ddebc9`. SQLite recovery and stale-source rejection verified. |
 | 2E. Integration experiments | Controlled comparisons and a measured feasibility run | Published in `266909a` and `b55e408`. Four arms measured on six controlled alerts. The agent retrieved no helper bodies. |
 | 2E.1. Evidence request reliability | Parser-backed helper candidates and bounded recovery from incorrect lookups | Complete. Helper source is read when the graph requires it. The model did not request it and accuracy did not improve. |
-| 3. Evaluation | Held-out baseline comparisons, robustness tests, failure analysis and reproducible results | Development evaluation complete with a negative result. The agent read the target helper on 0 of 9 alerts. Held-out checkpoint blocked. |
+| 3. Evaluation | Held-out baseline comparisons, robustness tests, failure analysis and reproducible results | Closed with a negative result. The agent read the target helper on 0 of 9 alerts. The held-out cases were never opened. |
 | 3.1. Evidence and model comparison | Fixed, model-directed and hybrid retrieval, and a stronger local model | [Approved](phase-3.1-proposal.md). Stopped at the model gate with a [negative result](evaluation.md#phase-31). `gpt-oss:20b` reasoned better than Qwen, and neither model met the citation check. |
-| 3.2. Complete evidence | Complete methods, explicit evidence gaps and an application-attached scanner location | Complete with a [negative result](evaluation.md#phase-32). `gpt-oss:20b` passed the development gate and failed validation, with 22 supported verdicts of the 26 needed. No vulnerable alert was dismissed in validation. |
-| 4. Application | FastAPI, Next.js, PostgreSQL, evidence views and review history | Planned |
+| 3.2. Complete evidence | Complete methods, explicit evidence gaps and an application-attached scanner location | Complete with a [negative result](evaluation.md#phase-32). `gpt-oss:20b` passed the development gate and failed validation, with 22 supported verdicts of the 26 needed. No vulnerable alert was dismissed in validation. The evaluation is closed. |
+| 4. Application | FastAPI, Next.js, PostgreSQL, evidence views and review history | [Plan proposed](phase-4-plan.md). Not started and needs approval. |
 | 5. Delivery | Containers, CI quality and security checks, optional approved AWS deployment | Planned |
 | 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
 | 7. Release | Measured results, limitations, demonstration and licensing review | Planned |
@@ -34,11 +34,12 @@ held-out cases stay closed. See the [results](evaluation.md#phase-3-development-
 [Phase 3.1](evaluation.md#phase-31) stopped at its model gate. [Phase 3.2](evaluation.md#phase-32) fixed the two causes
 it found and then failed its single validation run on coverage. The phase is closed and the held-out cases stay closed.
 
-Nothing further is approved. The maintainer can choose between:
+The maintainer closed the Phase 3 evaluation on December 24, 2026. One correction followed: the
+[citation check](architecture.md#citation-check) now accepts a quote that holds a hidden name. It changed no official
+result.
 
-1. **Close the evaluation** with this result and move to Phase 4, where every model verdict stays a proposal for a person.
-2. **Approve one more checkpoint.** It would fix the redacted-quote defect and decide how to treat reflection and
-   missing libraries. It needs new unseen cases, because the 40 validation cases have now been used.
+The next step is a review of the [Phase 4 plan](phase-4-plan.md). Its first checkpoint, 4A, moves the complete-method
+review and `gpt-oss:20b` into the persistent review workflow. Implementation has not started.
 
 ## Cost and deployment
 
