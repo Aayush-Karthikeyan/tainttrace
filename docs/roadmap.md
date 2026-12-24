@@ -13,7 +13,7 @@
 | 2E. Integration experiments | Controlled comparisons and a measured feasibility run | Published in `266909a` and `b55e408`. Four arms measured on six controlled alerts. The agent retrieved no helper bodies. |
 | 2E.1. Evidence request reliability | Parser-backed helper candidates and bounded recovery from incorrect lookups | Complete. Helper source is read when the graph requires it. The model did not request it and accuracy did not improve. |
 | 3. Evaluation | Held-out baseline comparisons, robustness tests, failure analysis and reproducible results | Development evaluation complete with a negative result. The agent read the target helper on 0 of 9 alerts. Held-out checkpoint blocked. |
-| 3.1. Evidence and model comparison | Fixed, model-directed and hybrid retrieval, and a stronger local model | [Proposed](phase-3.1-proposal.md). Not approved. |
+| 3.1. Evidence and model comparison | Fixed, model-directed and hybrid retrieval, and a stronger local model | [Approved](phase-3.1-proposal.md). `gpt-oss:20b` is feasible on the laptop. The [model comparison](phase-3.1-protocol.md) is next. |
 | 4. Application | FastAPI, Next.js, PostgreSQL, evidence views and review history | Planned |
 | 5. Delivery | Containers, CI quality and security checks, optional approved AWS deployment | Planned |
 | 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
@@ -30,8 +30,8 @@
 Phases 2E and 2E.1 are published. The Phase 3 development evaluation is finished and its gate failed, so the
 held-out cases stay closed. See the [results](evaluation.md#phase-3-development-evaluation).
 
-The next decision is whether to approve the [Phase 3.1 proposal](phase-3.1-proposal.md). It includes a model
-download and a small download of unused development cases, each needing approval. Phase 4 has not started.
+[Phase 3.1](phase-3.1-protocol.md) is in progress. Stage 0 passed. Stage 1 compares the two local models on the
+existing development alerts after its protocol is committed. Phase 4 has not started.
 
 ## Cost and deployment
 

@@ -1,6 +1,6 @@
 # Phase 3.1 proposal: evidence retrieval and model choice
 
-**Status: proposed. Nothing here is implemented, downloaded or approved.**
+**Status: approved on December 23, 2026.** The [protocol](phase-3.1-protocol.md) fixes the details.
 
 ## Question
 

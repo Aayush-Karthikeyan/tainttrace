@@ -466,8 +466,8 @@ McNemar tests and family bootstrap exists and is unit tested, but has no evaluat
 - One repeat of 21 alerts from one synthetic benchmark. No statistical or production claim is supported.
 - Settings were chosen with C and applied to D. D was not tried under S2 or S3.
 - The guard does not support the benchmark's rules, so automatic dismissal is zero by design. The guard, prompts
-  and graph are unchanged. Fewer unresolved calls in servlet classes could let more alerts from the one supported
-  rule reach the guard.
+  and graph are unchanged. The resolver change cannot widen dismissals, as
+  [checked in Phase 3.1](#guard-applicability-after-the-resolver-change).
 - Twelve alerts still have no reachable helper with an argument. Interface dispatch, overridable methods and
   inner classes stay unresolved.
 
@@ -484,6 +484,35 @@ python -m tainttrace.phase3_score artifacts/phase3/dev-S1
 
 A run directory resumes where it stopped and refuses changed code, settings, model or snapshot.
 The next step is proposed in [Phase 3.1](phase-3.1-proposal.md) and needs approval.
+
+## Phase 3.1
+
+The [protocol](phase-3.1-protocol.md) was written before any `gpt-oss:20b` inference. Stage 1 has not run.
+
+### Guard applicability after the resolver change
+
+Phase 3 warned that the resolver change might let more alerts reach the guard. A review found that it cannot widen
+dismissals. The guard parses the reported file itself, accepts only a query built entirely from string literals, and
+never reads candidate or resolution results. Any helper lookup sends the case to review. New tests cover a servlet
+class with a resolved helper, a variable query without a lookup, and a literal query with the servlet rule on and off.
+The last one gives the same result both ways.
+
+### Stage 0: feasibility of `gpt-oss:20b`
+
+Four alerts per effort level, one call each, on CPU. Labels were not used.
+
+| Measure | Limit | Low | Medium |
+| --- | --- | --- | --- |
+| Valid replies | 4/4 | 4/4 | 4/4 |
+| Slowest call | under 180 s | 78 s | 131 s |
+| Output tokens per call | 2,048 | 174 to 269 | 391 to 647 |
+| Lowest free memory | above 1 GB | 5.4 GB | 5.4 GB |
+| Page file growth | under 2 GB | 14 MB | 8 MB |
+| Replies passing the citation check | not a limit | 0/4 | 0/4 |
+
+Both levels are feasible, so the protocol selects **medium** for stage 1. Reasoning made up about 21 to 47% of the
+output text at low effort and 66 to 75% at medium. The model uses 13.8 GB of memory. Six of the eight citation faults were a
+missing citation on the reported line. The others were a quote from the wrong line and a quote joined from two lines.
 
 ## Proposed Phase 3 protocol
 
