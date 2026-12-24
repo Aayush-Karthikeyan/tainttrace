@@ -12,7 +12,8 @@
 | 2D. Verdict safeguards and review | Deterministic verdict acceptance, persistence and human review interrupts | Published in `1ddebc9`. SQLite recovery and stale-source rejection verified. |
 | 2E. Integration experiments | Controlled comparisons and a measured feasibility run | Published in `266909a` and `b55e408`. Four arms measured on six controlled alerts. The agent retrieved no helper bodies. |
 | 2E.1. Evidence request reliability | Parser-backed helper candidates and bounded recovery from incorrect lookups | Complete. Helper source is read when the graph requires it. The model did not request it and accuracy did not improve. |
-| 3. Evaluation | Held-out baseline comparisons, robustness tests, failure analysis and reproducible results | Protocol proposed. Blocked by benchmark compatibility. |
+| 3. Evaluation | Held-out baseline comparisons, robustness tests, failure analysis and reproducible results | Development evaluation complete with a negative result. The agent read the target helper on 0 of 9 alerts. Held-out checkpoint blocked. |
+| 3.1. Evidence and model comparison | Fixed, model-directed and hybrid retrieval, and a stronger local model | [Proposed](phase-3.1-proposal.md). Not approved. |
 | 4. Application | FastAPI, Next.js, PostgreSQL, evidence views and review history | Planned |
 | 5. Delivery | Containers, CI quality and security checks, optional approved AWS deployment | Planned |
 | 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
@@ -26,20 +27,11 @@
 
 ## Next milestone
 
-Phase 2 is complete pending the maintainer's review and commit. Development then pauses while the maintainer
-studies and operates the project with the [manual walkthrough](walkthrough.md).
+Phases 2E and 2E.1 are published. The Phase 3 development evaluation is finished and its gate failed, so the
+held-out cases stay closed. See the [results](evaluation.md#phase-3-development-evaluation).
 
-Checkpoint 2E.1 fixed the wrong lookups and made helper retrieval work through a graph rule. The model never
-requested a helper on its own and gave no decisive verdict. See the
-[results](evaluation.md#checkpoint-2e1-evidence-requests).
-
-These decisions are needed before Phase 3. Each requires separate approval.
-
-1. The narrow [benchmark compatibility change](evaluation.md#proposed-solution) and the small download of
-   pinned helper sources. Without them the agent cannot read a helper on any development benchmark case.
-2. Whether the guard stays limited to its bundled rule. The recommendation is yes.
-3. The [Phase 3 protocol](evaluation.md#proposed-phase-3-protocol), frozen before any held-out source is
-   opened.
+The next decision is whether to approve the [Phase 3.1 proposal](phase-3.1-proposal.md). It includes a model
+download and a small download of unused development cases, each needing approval. Phase 4 has not started.
 
 ## Cost and deployment
 

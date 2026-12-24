@@ -59,7 +59,8 @@ and incomplete children propagate to the parent result. The existing evidence li
 apply to parser input, implementation spans and the combined result.
 
 Tree-sitter provides syntax, and the resolver supplies the limited Java lookup rules.
-Inheritance, wildcard and static-import lookup, implicit conversions, varargs and full lexical
+One reviewed superclass, `HttpServlet`, is accepted under the narrow rule below. Other inheritance,
+wildcard and static-import lookup, implicit conversions, varargs and full lexical
 scope analysis remain outside the verified subset. Missing code, ambiguity, unavailable
 argument types, and unsupported dispatch block a complete resolution. An implementation
 span shows what code was retrieved. Proving that it protects a specific call site requires
@@ -301,9 +302,11 @@ inside it, cannot be resolved. It no longer ends the run for a library call insi
 such as `value.length()`. The body that contains the call is visible to the model, and the call is
 recorded with its unresolved status. Any helper lookup still blocks automatic dismissal.
 
-**Limits.** A class that extends another class is outside the resolver's supported subset, so every call
-in it is `unsupported`. This covers all pinned benchmark cases, which extend `HttpServlet`. Constructors
-are not candidates. Chained calls and types from wildcard imports are reported
+**Limits.** Calls inside a class that extends another class are `unsupported`, with one exception. A class
+that directly extends an explicitly named `javax.servlet.http.HttpServlet`, with no interfaces or type
+parameters, can be examined, because that library class declares no inheritable field or member type that
+could hide a name. Such a class is a target only for its own unqualified calls to `private static` methods.
+All pinned benchmark cases have this shape. Constructors are not candidates. Chained calls and types from wildcard imports are reported
 as unavailable. A call whose argument is itself a call may stay unresolved because the argument type is
 unknown. One capture lists at most 16 candidates, nearest and most relevant first, and reports a gap
 beyond that.

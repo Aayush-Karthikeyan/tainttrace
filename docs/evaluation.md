@@ -351,7 +351,8 @@ There are two separate causes.
 
 ### Proposed solution
 
-This is a proposal and is not implemented. The figures come from a throwaway prototype on development
+This proposal was approved and implemented on December 23, 2026. See the
+[measured result](#phase-3-development-evaluation). The figures below come from a throwaway prototype on development
 source with a wider excerpt than the agent uses.
 
 1. **Split the flag.** Examine calls inside a class that has a superclass, and keep treating that class as
@@ -376,10 +377,119 @@ explicitly imported superclass on a short reviewed list, starting with `javax.se
 | Choose a different benchmark | Might suit the current resolver | Discards the pinned split and earlier results |
 | Leave it unchanged | No work | Arm D cannot use its main feature in Phase 3 |
 
+## Phase 3 development evaluation
+
+**Result: negative.** The agent read a data-carrying helper on 0 of 9 alerts where one was reachable, and the
+gate required 6. The held-out checkpoint is blocked and the 112 held-out cases remain unopened. All figures
+come from 21 alerts in 20 development cases. 12 alerts are in vulnerable cases and 9 are not.
+
+### Compatibility change
+
+The [approved change](#proposed-solution) is implemented. Calls inside a class that directly extends an
+explicitly named `javax.servlet.http.HttpServlet` can be examined. Such a class is a target only for its own
+unqualified calls to a `private static` method with exact argument types. Interfaces, type parameters, wildcard
+imports and a snapshot that declares `HttpServlet` itself all disable the rule. Six helper files were captured
+from the pinned revision (about 20 KB, GPL-2.0) with digests and provenance.
+
+| Reachability, without a model | Before | After |
+| --- | --- | --- |
+| A readable project helper in the agent's first excerpt | 0/21 | 13/21 |
+| Of those, zero-argument database boilerplate | | 13/13 |
+| A helper that takes an argument, anywhere in the reported file | 0/21 | 9/21, from 6 cases |
+
+### Rules fixed before the model runs
+
+- **Gate.** D must read a helper that takes at least one argument on at least 6 alerts. The protocol's wording
+  could be met by boilerplate such as `getSqlStatement()`.
+- **Settings.** Four settings were compared with arm C. The choice was the most decisive verdicts with valid
+  citations, then the fewest failures, then the lowest number. Labels played no part.
+
+**The argument test is only a proxy.** A helper that accepts an argument is not shown to carry request data to
+the query, and a helper without arguments can still return tainted data through a field or global state. Passing
+the gate would have shown retrieval of plausible evidence, not of relevant evidence.
+
+**Correction.** The threshold of 6 was set as about half of 11 reachable alerts. That count wrongly included two
+alerts that reach only `ThingFactory.createThing()`, which takes no argument. The correct count is 9. The
+threshold was not changed, and the result fails under either count.
+
+### Settings, arm C
+
+| Setting | Proposals | Decisive with valid citations | Output-limit failures |
+| --- | --- | --- | --- |
+| S0: current, 180 output tokens | 9 `NEEDS_REVIEW` | 0/21 | 12 |
+| S1: 400 output tokens (**selected**) | 21 `NEEDS_REVIEW` | 0/21 | 0 |
+| S2: added decision guidance | 19 `TRUE_POSITIVE`, 10 correct | 0/21 | 2 |
+| S3: both | 21 `TRUE_POSITIVE`, 12 correct | 0/21 | 0 |
+
+S3 gave one answer to every alert, so it is no better than a constant. The replies under S2 and S3 failed the
+citation check because they did not cite the alert line or misquoted the source. The protocol's rule for no
+usable verdicts therefore applies: this phase can describe retrieval and review load, and not verdict accuracy.
+
+### Gate, arm D with S1
+
+| Measure | D | D without the graph follow-up |
+| --- | --- | --- |
+| Helper with an argument read, of 9 | **0** | 0 |
+| Any helper read, of 21 | 0 | 0 |
+| Evidence requests the model made before giving a verdict | 0/21 | 0/21 |
+| Source reads forced by the graph | 21/21 | 0/21 |
+| Decisive verdicts | 0 | 0 |
+| Invalid citations | 10 | 14 |
+| Median time per alert | 85 s | 30 s |
+
+Every alert stayed in review, so there were no dismissals, correct or wrong. Zero dismissals is not evidence of
+safety.
+
+### Why the gate failed
+
+Two causes combine, and this run cannot separate them.
+
+1. **The model did not investigate.** Its first reply was `NEEDS_REVIEW` on all 21 alerts, although unread lines
+   were listed.
+2. **The call budget then ruled the helper out.** The returned verdict used the first of three calls and the
+   forced read used the second. On all 9 alerts the helper was first listed on the third call, which may only give
+   a verdict. Once the first reply was a verdict, D could not pass.
+
+So the result supports "this agent design, with this model, does not retrieve the helper". It does not show that
+the model would refuse a helper it was able to select. By comparison, C's fixed retrieval supplied a helper with
+an argument on 9 of 9 alerts in one call, and C still gave no usable verdict. Better retrieval alone is therefore
+unlikely to be enough.
+
+### Not run
+
+The gate stops the protocol, so these were not run: arms B and D-replay with S1, three repeats, name-change
+robustness pairs, paired arm comparisons and held-out evaluation. The scoring code for Wilson intervals, exact
+McNemar tests and family bootstrap exists and is unit tested, but has no evaluation result to report.
+
+### Limits
+
+- One repeat of 21 alerts from one synthetic benchmark. No statistical or production claim is supported.
+- Settings were chosen with C and applied to D. D was not tried under S2 or S3.
+- The guard does not support the benchmark's rules, so automatic dismissal is zero by design. The guard, prompts
+  and graph are unchanged. Fewer unresolved calls in servlet classes could let more alerts from the one supported
+  rule reach the guard.
+- Twelve alerts still have no reachable helper with an argument. Interface dispatch, overridable methods and
+  inner classes stay unresolved.
+
+### Reproduce
+
+Generated files stay under the ignored `artifacts/phase3/` folder.
+
+```
+python -m tainttrace.phase3 artifacts/phase3/settings-S1 --setting S1 --arms C
+python -m tainttrace.phase3 artifacts/phase3/dev-S1 --setting S1 --arms D
+python -m tainttrace.phase3 artifacts/phase3/dev-S1-nofollow --setting S1 --arms D --follow-ups 0
+python -m tainttrace.phase3_score artifacts/phase3/dev-S1
+```
+
+A run directory resumes where it stopped and refuses changed code, settings, model or snapshot.
+The next step is proposed in [Phase 3.1](phase-3.1-proposal.md) and needs approval.
+
 ## Proposed Phase 3 protocol
 
-This is a proposal. It has not been approved or started, and no held-out case has been opened. After
-approval, freeze it in a commit before downloading held-out source. Any later change to code, prompts,
+This protocol was approved on December 23, 2026. Its development gate
+[failed](#phase-3-development-evaluation), so it was never frozen and no held-out case has been opened. Freeze it
+in a commit before downloading held-out source. Any later change to code, prompts,
 limits, rules or metrics ends the frozen evaluation and must be reported.
 
 ### Blockers found on development data
