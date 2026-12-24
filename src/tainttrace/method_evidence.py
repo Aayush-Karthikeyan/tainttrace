@@ -17,6 +17,7 @@ from tainttrace.baseline import (
     OllamaResult,
     local_request,
 )
+from tainttrace.citations import CitationCheck, check_citations
 from tainttrace.evidence import (
     EvidenceError,
     EvidenceIntegrityError,
@@ -29,7 +30,6 @@ from tainttrace.investigation import (
     HelperCall,
     InvestigationState,
     RemainingBudget,
-    _lines,
     _walk_calls,
     capture_spans,
 )
@@ -365,7 +365,9 @@ def _body_gaps(lookup: _Lookup, call: JavaResolution) -> list[str]:
     return gaps + _other_gaps(lookup, method, list(nodes(method.body)))
 
 
-def check_support(evidence: MethodEvidence, proposal: VerdictProposal) -> str:
+def check_support(
+    evidence: MethodEvidence, proposal: VerdictProposal, checks: tuple[CitationCheck, ...]
+) -> str:
     """Validate the model's own citations. The attached scanner location is never consulted."""
     if proposal.verdict == "NEEDS_REVIEW":
         return "model_requested_review"
@@ -373,16 +375,11 @@ def check_support(evidence: MethodEvidence, proposal: VerdictProposal) -> str:
         return "no_supporting_citation"
     records = {item.evidence_id: item for item in evidence.records}
     supported = False
-    for citation in proposal.citations:
-        record = records.get(citation.evidence_id)
-        if record is None:
-            return "unknown_evidence_id"
-        index = citation.line - record.span.reference.start_line
-        original = _lines(record.span.text)
-        if not 0 <= index < len(record.model_lines) or (
-            citation.quote not in record.model_lines[index] or citation.quote not in original[index]
-        ):
-            return "quote_not_on_line"
+    for check in checks:
+        if check.problem:
+            return check.problem
+        citation = check.citation
+        record = records[citation.evidence_id]
         relevant = record.helper_level > 0 or citation.line in evidence.relevant_lines
         words = _WORD.search(citation.quote) is not None
         supported |= relevant and words and len(citation.quote) >= _MIN_QUOTE
@@ -474,13 +471,11 @@ def review_methods(
         errors = ("invalid_model_response",)
     except (OSError, http.client.HTTPException, LocalResponseError) as error:
         errors = ("output_limit" if "token limit" in str(error) else "model_failure",)
-    for record in evidence.records:
-        if repository.read_reference(record.span.reference) != record.span:
-            raise EvidenceIntegrityError("Captured text no longer matches its reference.")
+    checks = check_citations(repository, evidence.records, proposal.citations if proposal else ())
     if proposal is None:
         reason = errors[0]
     else:
-        reason = check_support(evidence, proposal)
+        reason = check_support(evidence, proposal, checks)
         if reason == "supported":
             reason = (
                 "dismissal_requires_deterministic_guard"
@@ -495,6 +490,7 @@ def review_methods(
         evidence=evidence.records,
         helper_calls=evidence.helper_calls,
         proposed_verdict=proposal,
+        citation_checks=checks,
         accepted_verdict="NEEDS_REVIEW",
         remaining=RemainingBudget(
             model_calls=0, tool_calls=0, helper_depth=0, context_bytes=0, evidence_bytes=0

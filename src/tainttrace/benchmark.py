@@ -45,6 +45,7 @@ MAX_CASES = 40
 VALIDATION_SEED = "phase-3.1"
 _CASE_DIRECTORY = "src/main/java/org/owasp/benchmark/testcode"
 CaseId = Annotated[str, Field(pattern=r"^BenchmarkTest[0-9]{5}$")]
+CASE_NAME = "SourceCase"  # Shown to the model in place of a benchmark case ID.
 _CASE_ID = re.compile(r"\bBenchmarkTest[0-9]{5}\b")
 _JAVA_TEXT = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|"(?:(?:\\.)|[^"\\])*"|\'(?:\\.|[^\'\\])*\'')
 _MEMBER_CALL = re.compile(r"\.\s*([A-Za-z_$][\w$]*)\s*\(")
@@ -130,7 +131,7 @@ def _blank_java_text(source: str, *, only_comments: bool = False) -> str:
 
 def anonymize_source(source: str) -> str:
     """Remove comments and benchmark identifiers while retaining original line numbers."""
-    return _CASE_ID.sub("SourceCase", _blank_java_text(source, only_comments=True))
+    return _CASE_ID.sub(CASE_NAME, _blank_java_text(source, only_comments=True))
 
 
 def describe_case(case_id: str, content: bytes) -> PilotCase:

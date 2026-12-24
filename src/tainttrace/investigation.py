@@ -1,7 +1,6 @@
 """A bounded StateGraph for defensive review of existing Java scanner findings."""
 
 import http.client
-import io
 import json
 from collections.abc import Callable, Iterator
 from contextvars import copy_context
@@ -17,7 +16,8 @@ from langsmith import tracing_context
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from tainttrace.baseline import LocalResponseError
-from tainttrace.benchmark import anonymize_source, digest
+from tainttrace.citations import CitationCheck, EvidenceRecord, check_citations, model_view
+from tainttrace.citations import lines as _lines  # noqa: F401  (used by the verdict guard)
 from tainttrace.evidence import (
     EvidenceError,
     EvidenceIntegrityError,
@@ -79,13 +79,6 @@ class RemainingBudget(BaseModel):
     evidence_bytes: int
 
 
-class EvidenceRecord(BaseModel):
-    evidence_id: str
-    span: SourceSpan
-    helper_level: int
-    model_lines: tuple[str, ...]
-
-
 class HelperCall(BaseModel):
     level: int
     status: Status
@@ -141,6 +134,7 @@ class InvestigationState(BaseModel):
     evidence: tuple[EvidenceRecord, ...] = ()
     helper_calls: tuple[HelperCall, ...] = ()
     proposed_verdict: VerdictProposal | None = None
+    citation_checks: tuple[CitationCheck, ...] = ()
     accepted_verdict: Literal["NEEDS_REVIEW"] | None = None
     tool_history: tuple[ToolEvent, ...] = ()
     model_history: tuple[ModelEvent, ...] = ()
@@ -246,10 +240,6 @@ def _wait_bounded[T](operation: Callable[[float], T], timeout: float, deadline: 
     return result
 
 
-def _lines(text: str) -> tuple[str, ...]:
-    return tuple(line.rstrip("\r\n") for line in io.StringIO(text, newline=None))
-
-
 def _walk_calls(result: JavaResolution, level: int) -> Iterator[tuple[JavaResolution, int]]:
     yield result, level
     for child in result.calls:
@@ -269,20 +259,12 @@ def capture_spans(
         if (ref, level) in known:
             continue
         known.add((ref, level))
-        raw = repository._read_file(ref.path)
-        if digest(raw) != ref.file_sha256:
-            raise EvidenceIntegrityError("Source changed during capture.")
-        whole_file = io.StringIO(repository._decode(raw), newline=None).read()
-        original = _lines(whole_file)
-        redacted = _lines(anonymize_source(whole_file))
-        if len(original) != len(redacted) or ref.end_line > len(redacted):
-            raise EvidenceIntegrityError("Model view does not align with the source reference.")
         records.append(
             EvidenceRecord(
                 evidence_id=f"E{len(existing) + len(records) + 1}",
                 span=span,
                 helper_level=level,
-                model_lines=redacted[ref.start_line - 1 : ref.end_line],
+                model_lines=model_view(repository, ref).model,
             )
         )
     return tuple(records)
@@ -720,39 +702,31 @@ class _Run:
             proposal = state.proposed_verdict
             assert proposal is not None
 
+            checks: list[CitationCheck] = []
+
             def verify() -> _Collection:
-                for record in state.evidence:
-                    if self.repository.read_reference(record.span.reference) != record.span:
-                        raise EvidenceIntegrityError(
-                            "Captured text no longer matches its reference."
-                        )
+                checks.extend(check_citations(self.repository, state.evidence, proposal.citations))
                 return _Collection()
 
             checked = self.tool(state, "verify_evidence", verify)
             result.update(checked)
             if not result.get("termination_reason"):
-                result["termination_reason"] = self.check_proposal(state, proposal)
+                result["citation_checks"] = tuple(checks)
+                result["termination_reason"] = self.check_proposal(state, proposal, checks)
         result["elapsed_seconds"] = monotonic() - self.started
         return result
 
     @staticmethod
-    def check_proposal(state: InvestigationState, proposal: VerdictProposal) -> str:
-        by_id = {item.evidence_id: item for item in state.evidence}
+    def check_proposal(
+        state: InvestigationState, proposal: VerdictProposal, checks: list[CitationCheck]
+    ) -> str:
         alert_cited = False
-        for citation in proposal.citations:
-            record = by_id.get(citation.evidence_id)
-            if record is None:
-                return "invalid_citation"
-            ref = record.span.reference
-            index = citation.line - ref.start_line
-            if not 0 <= index < len(record.model_lines) or (
-                citation.quote not in record.model_lines[index]
-                or citation.quote not in _lines(record.span.text)[index]
-            ):
+        for check in checks:
+            if check.source is None:
                 return "invalid_citation"
             alert_cited |= (
-                ref.path == state.evidence[0].span.reference.path
-                and state.finding.start.line <= citation.line <= state.finding.end.line
+                check.source.path == state.evidence[0].span.reference.path
+                and state.finding.start.line <= check.source.start_line <= state.finding.end.line
             )
         if proposal.verdict == "NEEDS_REVIEW":
             return "model_requested_review"
