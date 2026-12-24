@@ -13,7 +13,7 @@
 | 2E. Integration experiments | Controlled comparisons and a measured feasibility run | Published in `266909a` and `b55e408`. Four arms measured on six controlled alerts. The agent retrieved no helper bodies. |
 | 2E.1. Evidence request reliability | Parser-backed helper candidates and bounded recovery from incorrect lookups | Complete. Helper source is read when the graph requires it. The model did not request it and accuracy did not improve. |
 | 3. Evaluation | Held-out baseline comparisons, robustness tests, failure analysis and reproducible results | Development evaluation complete with a negative result. The agent read the target helper on 0 of 9 alerts. Held-out checkpoint blocked. |
-| 3.1. Evidence and model comparison | Fixed, model-directed and hybrid retrieval, and a stronger local model | [Approved](phase-3.1-proposal.md). `gpt-oss:20b` is feasible on the laptop. The [model comparison](phase-3.1-protocol.md) is next. |
+| 3.1. Evidence and model comparison | Fixed, model-directed and hybrid retrieval, and a stronger local model | [Approved](phase-3.1-proposal.md). Stopped at the model gate with a [negative result](evaluation.md#phase-31). `gpt-oss:20b` reasoned better than Qwen, and neither model met the citation check. |
 | 4. Application | FastAPI, Next.js, PostgreSQL, evidence views and review history | Planned |
 | 5. Delivery | Containers, CI quality and security checks, optional approved AWS deployment | Planned |
 | 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
@@ -30,8 +30,17 @@
 Phases 2E and 2E.1 are published. The Phase 3 development evaluation is finished and its gate failed, so the
 held-out cases stay closed. See the [results](evaluation.md#phase-3-development-evaluation).
 
-[Phase 3.1](phase-3.1-protocol.md) is in progress. Stage 0 passed. Stage 1 compares the two local models on the
-existing development alerts after its protocol is committed. Phase 4 has not started.
+[Phase 3.1](evaluation.md#phase-31) stopped at its model gate. The next checkpoint needs approval and should fix the two
+causes it found, before any further model comparison:
+
+1. **Whole methods as evidence.** Supply complete enclosing methods, including inner classes, and tell the model when
+   anything is cut.
+2. **Citations of the reported line.** The application already knows this line. It could attach it to every proposal
+   itself and require exact model quotes for the reasoning steps. This changes the citation design, so it needs its own
+   review and tests.
+
+Test both on the existing alerts, then once on the 40 unused validation cases under a new frozen protocol. Phase 4 has
+not started.
 
 ## Cost and deployment
 

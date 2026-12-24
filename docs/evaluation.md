@@ -487,7 +487,11 @@ The next step is proposed in [Phase 3.1](phase-3.1-proposal.md) and needs approv
 
 ## Phase 3.1
 
-The [protocol](phase-3.1-protocol.md) was written before any `gpt-oss:20b` inference. Stage 1 has not run.
+**Result: the gate failed for both models, on citations.** No gate verdict from either model passed the citation check,
+and 11 of 21 were required. Stage 2, the retrieval comparison, did not run and the held-out cases stay closed.
+Ignoring citations, `gpt-oss:20b` told safe and vulnerable code apart far better than Qwen, which gave one answer to
+every alert. The [protocol](phase-3.1-protocol.md) was written before any `gpt-oss:20b` inference and committed before
+stage 1.
 
 ### Guard applicability after the resolver change
 
@@ -513,6 +517,80 @@ Four alerts per effort level, one call each, on CPU. Labels were not used.
 Both levels are feasible, so the protocol selects **medium** for stage 1. Reasoning made up about 21 to 47% of the
 output text at low effort and 66 to 75% at medium. The model uses 13.8 GB of memory. Six of the eight citation faults were a
 missing citation on the reported line. The others were a quote from the wrong line and a quote joined from two lines.
+
+### Stage 1: gate
+
+Both models received identical evidence, prompts and budgets for the 21 development alerts. 12 are in vulnerable
+cases and 9 in safe ones.
+
+| Condition | Required | Qwen 2.5 7B | `gpt-oss:20b` |
+| --- | --- | --- | --- |
+| Decisive verdicts with valid citations | at least 11 of 21 | **0** | **0** |
+| Safe alerts dismissed with valid citations | at least 3 of 9 | **0** | **0** |
+| Vulnerable alerts dismissed with valid citations | at most 2 of 12 | 0 | 0 |
+| Result | | **Fail** | **Fail** |
+
+### Reasoning apart from citations
+
+These verdicts failed the citation check and could not be accepted. They show where the difficulty lies.
+
+| Verdicts as proposed | Qwen | `gpt-oss:20b` | Qwen, rule stated | `gpt-oss:20b`, rule stated |
+| --- | --- | --- | --- | --- |
+| Correct | 12/21 | 15/21 | 12/21 | 18/21 |
+| Wrong | 9 | 3 | 9 | 2 |
+| `NEEDS_REVIEW` | 0 | 3 | 0 | 1 |
+| Safe alerts called `FALSE_POSITIVE` | 0/9 | 6/9 | 0/9 | 8/9 |
+| Vulnerable alerts called `FALSE_POSITIVE` | 0/12 | 0/12 | 0/12 | **1/12** |
+| Verdicts with valid citations | 0 | 0 | 2, one wrong | 2, one wrong |
+| Median time per alert | 49 s | 88 s | 50 s | 97 s |
+
+The last two columns are the secondary run that could not affect the gate. Qwen's 12 correct verdicts equal the score
+of always answering `TRUE_POSITIVE`. The paired comparison of correct verdicts is not significant: exact McNemar
+p = 0.51 for the gate prompt and p = 0.11 with the rule stated. `gpt-oss:20b` changed its verdict on 5 of 21 alerts
+between the two prompts.
+
+### Why citations fail
+
+| First fault per reply | `gpt-oss:20b` | With the rule stated |
+| --- | --- | --- |
+| Reported line not cited | 16 | 16 |
+| No citation, or a quote that does not match its line | 5 | 3 |
+| Valid | 0 | 2 |
+
+The reported line was in the evidence every time. `gpt-oss:20b` mostly copied source exactly and cited the line that
+*builds* the query instead of the line that *runs* it. Stating the rule did not change that. The check was not relaxed.
+
+### A wrong dismissal caused by incomplete evidence
+
+In the secondary run `gpt-oss:20b` called one vulnerable alert a false positive. The fixed excerpt ends 24 lines after
+the alert, which cut an inner-class method in half just after a line that adds the constant `"safe"`. The model judged
+the visible fragment and did not say that the method was incomplete. The runner's truncation flag did not report this
+either, because it covers only the size cap. Three of the 21 alerts have an inner-class method cut this way. The
+citation check failed and the guard does not support the rule, so the alert would have stayed in review.
+
+This matters more than the score. A stronger model gives more persuasive wrong answers when the evidence is
+incomplete.
+
+### Deviation: memory
+
+Free memory fell to 0.6 GB when the runs switched models, below the 1 GB feasibility limit. The runner freed only its
+own model, so both stayed loaded for up to five minutes. The page file grew by about 1 GB and no call failed. With one
+model loaded, free memory stayed above 5 GB. The runner now frees every loaded model first, and a test covers it.
+
+### Limits
+
+- One repeat of 21 alerts that earlier work had already used. The better reasoning is a lead and not a finding.
+- `gpt-oss:20b` wrote about three times as many tokens as Qwen within the same limit.
+- The 40 new validation cases were scanned and not used for inference, so they remain available.
+
+### Reproduce
+
+```
+python -m tainttrace.phase3 artifacts/phase3.1/stage1-G-medium-guided --setting G-medium-guided --arms C
+python -m tainttrace.phase3_score artifacts/phase3.1/stage1-G-medium-guided
+```
+
+The other settings are `Q-guided`, `Q-cited` and `G-medium-cited`. The saved runs used the code at commit `8a1be60`.
 
 ## Proposed Phase 3 protocol
 

@@ -25,5 +25,8 @@
 | Phase 3 settings | None of four preset settings gave a decisive verdict with valid citations on 21 alerts. Added guidance changed every answer to `TRUE_POSITIVE` or a cut-off reply. | Unresolved. The longer output limit was selected because it removed cut-off replies. |
 | Phase 3 development gate | D read a helper with an argument on 0 of 9 alerts. The first reply was always a verdict, and the helper was first listed on the last call, which may only give a verdict. | Unresolved. Held-out evaluation is blocked. No prompt or graph change was made. |
 | Phase 3 gate count | The reachable count was first recorded as 11 and included two alerts that reach only a helper without arguments. | Corrected to 9 in the report. The threshold of 6 was kept. |
+| Phase 3.1 model gate | Neither Qwen nor `gpt-oss:20b` gave a decisive verdict with valid citations on 21 alerts. `gpt-oss:20b` usually cited the line that builds the query and not the reported line, even when told the rule. | Unresolved. Stage 2 did not run. The citation check was not relaxed. |
+| Phase 3.1 cut evidence | A fixed excerpt ended inside a helper method, and `gpt-oss:20b` dismissed a vulnerable alert from the visible half. | Unresolved. The alert would have stayed in review. Evidence should hold whole methods or say that it is cut. |
+| Phase 3.1 memory | Free memory fell to 0.6 GB while two models were loaded during a switch. | Fixed. The runner frees every loaded model before it starts. |
 
 Benchmark evaluation begins in Phase 1B. For each verified failure, record the run and case IDs, expected and observed outcomes, affected evidence or tools, cause, remediation and regression check. Record unresolved failures alongside fixes and redact private references.
