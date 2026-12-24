@@ -592,6 +592,51 @@ python -m tainttrace.phase3_score artifacts/phase3.1/stage1-G-medium-guided
 
 The other settings are `Q-guided`, `Q-cited` and `G-medium-cited`. The saved runs used the code at commit `8a1be60`.
 
+## Phase 3.2
+
+Phase 3.2 tests two approved changes: complete methods as evidence, and a scanner location attached by the
+application. The [protocol](phase-3.2-protocol.md) was frozen before any inference. The gate counts **supported**
+verdicts: the model's own quotes are exact and relevant, and no evidence is missing. A supported verdict is still only
+a proposal for a person to review.
+
+### Development stage
+
+One run per model on the 21 existing development alerts, on December 24, 2026.
+
+| Supported view, 21 alerts | Needed | `qwen2.5:7b` | `gpt-oss:20b` |
+| --- | --- | --- | --- |
+| Decisive verdicts | 11 | 12 | 16 |
+| Safe alerts identified, of 9 | 3 | 0 | 7 |
+| Vulnerable alerts wrongly proposed for dismissal, of 12 | At most 2 | 0 | 1 |
+| Supported and correct | Not a condition | 5 | 15 |
+| Median seconds per alert | Not a condition | 44 | 77 |
+| **Gate** | | **Fail** | **Pass** |
+
+Wrong dismissals by view, which must not be added together:
+
+| Vulnerable alerts answered `FALSE_POSITIVE`, of 12 | `qwen2.5:7b` | `gpt-oss:20b` |
+| --- | --- | --- |
+| Proposed by the model | 1 | 1 |
+| Cited: the model's quotes are valid | 0 | 1 |
+| Supported: and no evidence is missing | 0 | 1 |
+| Accepted by the guard | 0 | 0 |
+
+The guard accepted no dismissals at all, right or wrong, because it does not support the benchmark rules.
+
+- **Citations now work.** In Phase 3.1 no decisive verdict had valid citations. Here 15 of Qwen's and 18 of GPT-OSS's
+  did. Most of this comes from the new design, which no longer asks the model to cite the reported line. The remaining
+  faults are quotes that join two source lines.
+- **Qwen still does not separate safe from vulnerable code.** It answered `TRUE_POSITIVE` to 20 of 21 alerts.
+- **GPT-OSS made one wrong dismissal with complete evidence** (alert 10). The query uses the *name* of a request
+  parameter, which a sender also controls. The model said that only the value would count as request data. Its quotes
+  were real and relevant, so exact citations do not show that the reasoning is right.
+- **The sample is small and has been used before.** GPT-OSS's one error in 12 has a 95% Wilson interval of 1% to 35%.
+  These 21 alerts were used in every earlier phase and shaped the design, so this result shows that the change works
+  and does not estimate performance on new code.
+
+Free memory stayed above 3.8 GB and Windows reported no throttling. The sampler began about two minutes after the
+run.
+
 ## Proposed Phase 3 protocol
 
 This protocol was approved on December 23, 2026. Its development gate
