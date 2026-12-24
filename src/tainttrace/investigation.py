@@ -136,6 +136,8 @@ class InvestigationState(BaseModel):
     finding: Finding
     snapshot_id: str = Field(min_length=1, max_length=160, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$")
     objective: str = _OBJECTIVE
+    # Attached by the application from the scanner report. It never counts as a model citation.
+    scanner_location: SourceSpan | None = None
     evidence: tuple[EvidenceRecord, ...] = ()
     helper_calls: tuple[HelperCall, ...] = ()
     proposed_verdict: VerdictProposal | None = None
@@ -254,6 +256,38 @@ def _walk_calls(result: JavaResolution, level: int) -> Iterator[tuple[JavaResolu
         yield from _walk_calls(child, level + 1)
 
 
+def capture_spans(
+    repository: RepositoryEvidence,
+    existing: tuple[EvidenceRecord, ...],
+    spans: list[tuple[SourceSpan, int]],
+) -> tuple[EvidenceRecord, ...]:
+    """Number new spans as evidence and pair each with its redacted model view."""
+    records: list[EvidenceRecord] = []
+    known = {(item.span.reference, item.helper_level) for item in existing}
+    for span, level in spans:
+        ref = span.reference
+        if (ref, level) in known:
+            continue
+        known.add((ref, level))
+        raw = repository._read_file(ref.path)
+        if digest(raw) != ref.file_sha256:
+            raise EvidenceIntegrityError("Source changed during capture.")
+        whole_file = io.StringIO(repository._decode(raw), newline=None).read()
+        original = _lines(whole_file)
+        redacted = _lines(anonymize_source(whole_file))
+        if len(original) != len(redacted) or ref.end_line > len(redacted):
+            raise EvidenceIntegrityError("Model view does not align with the source reference.")
+        records.append(
+            EvidenceRecord(
+                evidence_id=f"E{len(existing) + len(records) + 1}",
+                span=span,
+                helper_level=level,
+                model_lines=redacted[ref.start_line - 1 : ref.end_line],
+            )
+        )
+    return tuple(records)
+
+
 class _Run:
     def __init__(
         self,
@@ -284,30 +318,7 @@ class _Run:
     def capture(
         self, state: InvestigationState, spans: list[tuple[SourceSpan, int]]
     ) -> tuple[EvidenceRecord, ...]:
-        records: list[EvidenceRecord] = []
-        known = {(item.span.reference, item.helper_level) for item in state.evidence}
-        for span, level in spans:
-            ref = span.reference
-            if (ref, level) in known:
-                continue
-            known.add((ref, level))
-            raw = self.repository._read_file(ref.path)
-            if digest(raw) != ref.file_sha256:
-                raise EvidenceIntegrityError("Source changed during capture.")
-            whole_file = io.StringIO(self.repository._decode(raw), newline=None).read()
-            original = _lines(whole_file)
-            redacted = _lines(anonymize_source(whole_file))
-            if len(original) != len(redacted) or ref.end_line > len(redacted):
-                raise EvidenceIntegrityError("Model view does not align with the source reference.")
-            records.append(
-                EvidenceRecord(
-                    evidence_id=f"E{len(state.evidence) + len(records) + 1}",
-                    span=span,
-                    helper_level=level,
-                    model_lines=redacted[ref.start_line - 1 : ref.end_line],
-                )
-            )
-        return tuple(records)
+        return capture_spans(self.repository, state.evidence, spans)
 
     def discover(
         self, state: InvestigationState, records: tuple[EvidenceRecord, ...]

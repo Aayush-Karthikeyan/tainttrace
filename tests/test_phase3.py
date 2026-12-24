@@ -203,3 +203,48 @@ def test_other_loaded_models_are_freed_before_a_run(data, tmp_path, monkeypatch)
     )
     with pytest.raises(ValueError, match="could not be freed"):
         phase3.unload_models(stuck)
+
+
+@pytest.mark.parametrize("answer", ["TRUE_POSITIVE", "FALSE_POSITIVE"])
+def test_method_arm_reports_proposed_supported_and_accepted_apart(data, tmp_path, answer):
+    quote = 'statement.executeQuery("select " + part)'
+    line = data.findings[0].start.line
+    reply = {
+        "kind": "propose_verdict",
+        "verdict": answer,
+        "explanation": "x",
+        "citations": [{"evidence_id": "E1", "line": line, "quote": quote}],
+    }
+    fake = FakeOllama(json.dumps(reply))
+    assert _run(data, tmp_path / "run", fake, "E", "Q-methods") == 0
+    row = read_json(tmp_path / "run" / "r1-E-00.json")
+    assert (row["proposed"], row["cited"], row["supported"]) == (answer,) * 3
+    assert row["accepted"] == "NEEDS_REVIEW"  # The guard does not support this rule.
+    assert row["state"]["uncertainty"] == []
+    assert fake.chats[0]["options"]["num_ctx"] == 8192 and len(fake.chats) == 1
+    table = phase3_score.reasoning_and_citations({0: row}, {row["finding_id"]: False})
+    assert sum(table.values()) == 1 and next(iter(table)).endswith("valid_citation")
+
+
+def _rows(verdicts):
+    return {
+        n: {"finding_id": str(n), **dict.fromkeys(phase3_score.VIEWS, value)}
+        for n, value in enumerate(verdicts)
+    }
+
+
+def test_method_gate_thresholds():
+    yes, no, review = "TRUE_POSITIVE", "FALSE_POSITIVE", "NEEDS_REVIEW"
+    truth = {str(n): n < 12 for n in range(21)}  # 12 vulnerable alerts, then 9 safe alerts.
+
+    def gate(verdicts, stage="development"):
+        return phase3_score.method_gate(_rows(verdicts), truth, 21, stage)
+
+    passing = [yes] * 6 + [no] * 2 + [review] * 4 + [no] * 3 + [review] * 6
+    assert gate(passing)["passed"]
+    assert not gate(passing, "validation")["passed"]  # Two of 12 is more than one in ten.
+    assert not gate([review, *passing[1:]])["checks"]["coverage"]
+    assert not gate([no, *passing[1:]])["checks"]["vulnerable"]
+    assert not gate([*passing[:12], review, *passing[13:]])["checks"]["safe"]
+    assert not gate([yes] * 21)["passed"]  # Always answering "vulnerable" is not enough.
+    assert not gate(passing[:20])["checks"]["complete"]

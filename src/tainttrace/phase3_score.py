@@ -17,7 +17,9 @@ from tainttrace.java_resolution import find_candidates
 from tainttrace.phase3 import ARMS, Development, _source_text
 from tainttrace.verdict import _literal_query
 
-VIEWS = ("proposed", "cited")
+VIEWS = ("proposed", "cited", "supported", "accepted")  # The last two exist only for arm E.
+# Phase 3.2: at most one vulnerable alert in this many may be proposed for dismissal.
+STAGE_LIMITS = {"development": 6, "validation": 10}
 _NO_ARGUMENTS = re.compile(r"[^{(]*\(\s*\)")
 
 
@@ -98,6 +100,8 @@ def read_helpers(row: dict) -> tuple[bool, bool]:
 
 def citation_problem(row: dict) -> str | None:
     """Name the first citation fault of a single-prompt reply, separately from its verdict."""
+    if row["arm"] == "E":
+        return None if row["supported"] else row["reason"]
     if "proposal" not in row:
         return row["reason"]
     context = row["calls"][0]["context"]
@@ -135,6 +139,37 @@ def reasoning_and_citations(rows: Mapping[int, dict], truth: Mapping[str, bool])
     return dict(sorted(table.items()))
 
 
+def method_gate(
+    rows: Mapping[int, dict], truth: Mapping[str, bool], total: int, stage: str = "development"
+) -> dict:
+    """Apply the thresholds frozen in the Phase 3.2 protocol to supported verdicts."""
+    safe = [row for row in rows.values() if not truth[row["finding_id"]]]
+    vulnerable = [row for row in rows.values() if truth[row["finding_id"]]]
+    result: dict = {
+        "stage": stage,
+        "alerts": len(rows),
+        "safe": len(safe),
+        "vulnerable": len(vulnerable),
+    }
+    for view in VIEWS:
+        result[view] = {
+            "decisive": sum(
+                row[view] in ("TRUE_POSITIVE", "FALSE_POSITIVE") for row in rows.values()
+            ),
+            "safe_identified": sum(row[view] == "FALSE_POSITIVE" for row in safe),
+            "vulnerable_dismissed": sum(row[view] == "FALSE_POSITIVE" for row in vulnerable),
+        }
+    supported = result["supported"]
+    result["checks"] = {
+        "complete": len(rows) == total,
+        "coverage": 2 * supported["decisive"] >= len(rows),
+        "safe": bool(safe) and 3 * supported["safe_identified"] >= len(safe),
+        "vulnerable": STAGE_LIMITS[stage] * supported["vulnerable_dismissed"] <= len(vulnerable),
+    }
+    result["passed"] = all(result["checks"].values())
+    return result
+
+
 def _dismissed(rows: Mapping[int, dict], view: str) -> set[str]:
     return {row["finding_id"] for row in rows.values() if row[view] == "FALSE_POSITIVE"}
 
@@ -145,6 +180,8 @@ def _arm_summary(data, mapping, labels, families, rows: dict[int, dict]) -> dict
         "reasons": dict(Counter(r["reason"] for r in rows.values())),
     }
     for view in VIEWS:
+        if not all(view in row for row in rows.values()):
+            continue
         dismissed = _dismissed(rows, view)
         score = score_cases(mapping, labels, dismissed)
         kept = [
@@ -177,7 +214,13 @@ def _arm_summary(data, mapping, labels, families, rows: dict[int, dict]) -> dict
     return result
 
 
-def summarize(data: Development, directory: Path, labels: Mapping[str, bool], mapping) -> dict:
+def summarize(
+    data: Development,
+    directory: Path,
+    labels: Mapping[str, bool],
+    mapping,
+    stage: str = "development",
+) -> dict:
     families = {case.case_id: case.family for case in data.manifest.development}
     by_key: dict[tuple[int, str], dict[int, dict]] = {}
     for path in sorted(directory.glob("r*-*-*.json")):
@@ -220,7 +263,12 @@ def summarize(data: Development, directory: Path, labels: Mapping[str, bool], ma
     summary["reasoning_and_citations"] = {
         f"r{repeat}-{arm}": reasoning_and_citations(rows, truth)
         for (repeat, arm), rows in sorted(by_key.items())
-        if arm in ("C", "R")
+        if arm in ("C", "R", "E")
+    }
+    summary["method_gate"] = {
+        f"r{repeat}-E": method_gate(rows, truth, len(data.findings), stage)
+        for (repeat, arm), rows in sorted(by_key.items())
+        if arm == "E"
     }
     pairs = {}
     for left, right in (("B", "C"), ("C", "D"), ("D", "R")):
@@ -259,22 +307,23 @@ def main() -> int:
     parser.add_argument("directory", type=Path)
     parser.add_argument("--dataset", type=Path, default=Path("datasets/benchmarkjava"))
     parser.add_argument("--scanner", type=Path, default=Path("artifacts/benchmark-scanner.json"))
+    parser.add_argument("--stage", choices=STAGE_LIMITS, default="development")
     args = parser.parse_args()
     from tainttrace.benchmark_run import BenchmarkRun
 
     data = Development(args.dataset, args.scanner)
     mapping = BenchmarkRun.model_validate_json(args.scanner.read_bytes()).mapping
-    summary = summarize(data, args.directory, load_labels(args.dataset), mapping)
+    summary = summarize(data, args.directory, load_labels(args.dataset), mapping, args.stage)
     write_json(args.directory / "summary.json", summary)
     for name, arm in summary["arms"].items():
         cited = arm["cited"]
         print(
             name,
             f"alerts={arm['alerts']} decisions={cited['decision_coverage']}",
-            f"dismissed={cited['dismissed_alerts']} wrong={cited['wrong_dismissals']}",
+            f"dismissed={cited['dismissed_alerts']} wrong_cases={cited['wrong_dismissals']}",
             f"median={arm['median_seconds']:.0f}s reasons={arm['reasons']}",
         )
-    print("gate", summary.get("gate"))
+    print("gate", summary.get("gate") or summary["method_gate"])
     return 0
 
 

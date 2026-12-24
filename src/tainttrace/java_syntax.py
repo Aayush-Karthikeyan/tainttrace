@@ -81,6 +81,8 @@ class JavaClass:
     modifiers: frozenset[str]
     methods: list["JavaMethod"] = field(default_factory=list)
     shadowed_types: set[str] = field(default_factory=set)
+    outer: "JavaClass | None" = None
+    members: dict[str, "JavaClass"] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -193,6 +195,36 @@ def _index_class(unit: Unit, node: Node) -> JavaClass:
     return owner
 
 
+def _index_members(owner: JavaClass) -> None:
+    """Index member classes whose behavior is fully described by their methods.
+
+    A field, constructor, initializer, supertype or nested type could change what a method does, so a
+    member class with any of them is left out and calls to it stay unresolved.
+    """
+    named: dict[str, list[Node]] = {}
+    for child in children(owner.node.child_by_field_name("body")):
+        if child.type in _RECORDS:
+            named.setdefault(owner.unit.text(child.child_by_field_name("name")), []).append(child)
+    for name, found in named.items():
+        node = found[0]
+        if len(found) != 1 or node.type != "class_declaration":
+            continue
+        member = _index_class(owner.unit, node)
+        body = children(node.child_by_field_name("body"))
+        if (
+            not member.supported
+            or "abstract" in member.modifiers
+            or any(item.type != "method_declaration" for item in body)
+        ):
+            continue
+        member.name = f"{owner.name}.{name}"
+        member.supported = False
+        member.examinable = owner.examinable
+        member.outer = owner
+        member.shadowed_types |= owner.shadowed_types
+        owner.members[name] = member
+
+
 def index_sources(
     evidence: RepositoryEvidence,
 ) -> tuple[dict[str, Unit], dict[str, list[JavaClass]], dict[tuple[str, int], JavaMethod]]:
@@ -207,12 +239,16 @@ def index_sources(
             if node.type in _RECORDS:
                 owner = _index_class(unit, node)
                 classes.setdefault(owner.name, []).append(owner)
-                methods.update((method.key, method) for method in owner.methods)
+                _index_members(owner)
+                for item in (owner, *owner.members.values()):
+                    methods.update((method.key, method) for method in item.methods)
     # A reviewed name that the snapshot itself declares is not the reviewed library class.
     if _REVIEWED_SUPERCLASSES & classes.keys():
         for owners in classes.values():
             for owner in owners:
                 owner.examinable = owner.supported
+                for member in owner.members.values():
+                    member.examinable = owner.supported
     return units, classes, methods
 
 

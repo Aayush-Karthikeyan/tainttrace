@@ -23,9 +23,10 @@ from tainttrace.investigation_model import (
     VerdictProposal,
 )
 from tainttrace.java_resolution import find_candidates, resolve_call
-from tainttrace.verdict import snapshot_digest
+from tainttrace.method_evidence import review_methods
+from tainttrace.verdict import ScanBinding, _finding_hash, snapshot_digest, validate_verdict
 
-ARMS = ("B", "C", "D", "R")  # R is D-replay.
+ARMS = ("B", "C", "D", "R", "E")  # R is D-replay. E is one prompt over complete methods.
 SOURCE_BYTES = 8192
 _GUIDANCE = (
     " Decide when the shown source determines what reaches the query text. If data from the request "
@@ -58,8 +59,18 @@ SETTINGS = {
         "think": "medium",
         "guidance": _GUIDANCE + _CITATION_RULE,
     },
+    # Phase 3.2. The method prompt already holds its decision rule, so nothing is added.
+    "Q-methods": {**_SHARED, "model": baseline.MODEL, "guidance": ""},
+    "G-methods": {**_GPT_OSS, "think": "medium", "guidance": ""},
 }
-_TRANSPORT_FAILURES = {"local_server_error", "model_failure", "TimeoutError", "timeout"}
+_SUPPORTED = {"proposal_requires_review", "dismissal_requires_deterministic_guard"}
+_TRANSPORT_FAILURES = {
+    "model_timeout",
+    "local_server_error",
+    "model_failure",
+    "TimeoutError",
+    "timeout",
+}
 
 
 class Development:
@@ -276,6 +287,30 @@ def run_replay(data: Development, finding: Finding, transport, source_row: dict)
     return single_prompt(finding, _numbered(data.repository, spans), transport)
 
 
+def run_methods(data: Development, finding: Finding, transport) -> dict:
+    """Phase 3.2: complete methods, an attached scanner location and the real dismissal guard."""
+    request = MeasuredRequest(transport, "E")
+    state = review_methods(finding, data.repository, snapshot_id=data.snapshot, request=request)
+    binding = ScanBinding(
+        snapshot_sha256=data.snapshot,
+        finding_hashes=tuple(_finding_hash(item) for item in data.findings),
+    )
+    guard = validate_verdict(data.repository, state, data.snapshot, binding)
+    proposed = state.proposed_verdict.verdict if state.proposed_verdict else None
+    reason = state.termination_reason
+    supported = reason in _SUPPORTED
+    return {
+        "proposed": proposed,
+        "cited": proposed if supported or reason == "incomplete_evidence" else None,
+        "supported": proposed if supported else None,
+        "accepted": guard.verdict,
+        "guard_reason": guard.reason,
+        "reason": reason,
+        "calls": request.calls,
+        "state": state.model_dump(mode="json"),
+    }
+
+
 def configuration(data: Development, transport, name: str) -> dict:
     version = transport("/api/version", None, timeout=5)["version"]
     models = transport("/api/tags", None, timeout=5)["models"]
@@ -372,6 +407,8 @@ def run(
                 row = run_c(data, finding, request)
             elif arm == "D":
                 row = run_d(data, finding, request, follow_ups)
+            elif arm == "E":
+                row = run_methods(data, finding, request)
             else:
                 row = run_replay(data, finding, request, read_json(source))
             row.update(
@@ -409,7 +446,7 @@ def main() -> int:
     args = parser.parse_args()
     arms = tuple(args.arms)
     if not arms or set(arms) - set(ARMS):
-        parser.error("--arms uses the letters B, C, D and R.")
+        parser.error("--arms uses the letters B, C, D, R and E.")
     _keep_awake()
     missing = run(
         Development(args.dataset, args.scanner),

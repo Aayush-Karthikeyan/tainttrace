@@ -29,7 +29,26 @@ from tainttrace.java_syntax import (
 
 _NAME = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*")
 _PRIMITIVES = {"boolean", "byte", "short", "char", "int", "long", "float", "double"}
-_JAVA_LANG = {"String", "Object", "Boolean", "Integer", "Long", "Character", "Float", "Double"}
+_JAVA_LANG = set(
+    "String Object Boolean Integer Long Character Float Double StringBuilder StringBuffer Math".split()
+)
+_STRING = "java.lang.String"
+_BUILDERS = ("java.lang.StringBuilder", "java.lang.StringBuffer")
+# Reviewed return types, so that a chained library call can be told apart from project code.
+_LIBRARY_RETURNS = {
+    **{("javax.servlet.http.Cookie", name): _STRING for name in ("getName", "getValue")},
+    **{
+        ("javax.servlet.http.HttpServletRequest", name): _STRING
+        for name in ("getParameter", "getHeader", "getQueryString")
+    },
+    ("javax.servlet.http.HttpServletResponse", "getWriter"): "java.io.PrintWriter",
+    **{
+        (_STRING, name): _STRING
+        for name in ("substring", "trim", "replace", "concat", "toLowerCase", "toUpperCase")
+    },
+    **{(kind, name): kind for kind in _BUILDERS for name in ("append", "replace", "reverse")},
+    **{(kind, "toString"): _STRING for kind in (_STRING, *_BUILDERS)},
+}
 _TYPE_NODES = {
     "type_identifier",
     "scoped_type_identifier",
@@ -40,7 +59,6 @@ _TYPE_NODES = {
 _LOCAL_SCOPES = {"class_body", "class_declaration", "record_declaration", "lambda_expression"}
 _UNSUPPORTED_LOCALS = {
     "catch_formal_parameter",
-    "enhanced_for_statement",
     "resource",
     "instanceof_expression",
     "type_pattern",
@@ -150,16 +168,32 @@ class _Lookup:
 
     def is_library_call(self, call: Node, caller: JavaMethod) -> bool:
         """True only when the receiver type is known to be in a Java library package."""
-        variables = self.variables(caller, call)
-        receiver, _ = self.receiver(call, caller, variables)
+        receiver = self.library_receiver(call, caller, self.variables(caller, call, erase=True))
+        return receiver is not None and self.is_library_type(receiver)
+
+    def is_library_type(self, name: str) -> bool:
+        return name not in self.classes and name.startswith(_LIBRARY_PACKAGES)
+
+    def library_receiver(
+        self, call: Node, caller: JavaMethod, variables: dict[str, str | None]
+    ) -> str | None:
+        """The receiver type with generics erased. It classifies calls and never selects a method."""
         node = call.child_by_field_name("object")
+        while node is not None and node.type == "parenthesized_expression":
+            inner = children(node)
+            node = inner[0] if len(inner) == 1 else None
+        if node is not None and node.type == "method_invocation":
+            owner = self.library_receiver(node, caller, variables)
+            name = caller.owner.unit.text(node.child_by_field_name("name"))
+            return _LIBRARY_RETURNS.get((owner, name)) if owner else None
+        if node is not None and node.type == "object_creation_expression":
+            if any(child.type == "class_body" for child in node.named_children):
+                return None
+            return self.declared_type(node.child_by_field_name("type"), caller.owner, erase=True)
+        receiver, _ = self.receiver(call, caller, variables)
         if receiver is None and node is not None and node.type != "identifier":
             receiver = self.argument_type(node, caller.owner, variables)
-        return (
-            receiver is not None
-            and receiver not in self.classes
-            and receiver.startswith(_LIBRARY_PACKAGES)
-        )
+        return receiver
 
     def type_name(self, raw: str, owner: JavaClass) -> str | None:
         raw = "".join(raw.split())
@@ -181,14 +215,40 @@ class _Lookup:
             return same_package
         return f"java.lang.{raw}" if not owner.unit.wildcard_imports and raw in _JAVA_LANG else None
 
-    def declared_type(self, node: Node | None, owner: JavaClass) -> str | None:
+    def declared_type(
+        self, node: Node | None, owner: JavaClass, *, erase: bool = False
+    ) -> str | None:
+        if erase and node is not None and node.type == "generic_type":
+            node = node.named_children[0]
         return (
             self.type_name(owner.unit.text(node), owner)
             if node and node.type in _TYPE_NODES
             else None
         )
 
-    def variables(self, caller: JavaMethod, call: Node) -> dict[str, str | None]:
+    def created_member(self, node: Node | None, caller: JavaMethod) -> JavaClass | None:
+        """The member class of `new Name()`, whose exact runtime type is known at the call."""
+        if node is None or node.type != "object_creation_expression":
+            return None
+        parts = children(node)
+        kind = node.child_by_field_name("type")
+        arguments = node.child_by_field_name("arguments")
+        if kind is None or kind.type != "type_identifier" or parts != (kind, arguments):
+            return None  # Excludes an outer instance, type arguments and an anonymous body.
+        if children(arguments):
+            return None
+        name = caller.owner.unit.text(kind)
+        if any(
+            item.type in {"class_declaration", "record_declaration", "type_parameter"}
+            and name in caller.owner.unit.text(item).split("{", 1)[0].split()
+            for item in nodes(caller.node)
+        ):
+            return None
+        return caller.owner.members.get(name)
+
+    def variables(
+        self, caller: JavaMethod, call: Node, *, erase: bool = False
+    ) -> dict[str, str | None]:
         """Infer only simple declarations visible at the call site."""
         unit = caller.owner.unit
         types: dict[str, list[str | None]] = defaultdict(list)
@@ -200,12 +260,11 @@ class _Lookup:
                     if not param.child_by_field_name("dimensions")
                     else None
                 )
-                types[unit.text(name)].append(self.declared_type(declared, caller.owner))
-        for field in children(caller.owner.node.child_by_field_name("body")):
-            if field.type == "field_declaration":
-                for child in children(field):
-                    if child.type == "variable_declarator":
-                        types[unit.text(child.child_by_field_name("name"))].append(None)
+                types[unit.text(name)].append(
+                    self.declared_type(declared, caller.owner, erase=erase)
+                )
+        for name in self.field_names(caller):
+            types[name].append(None)
         if caller.body is not None:
             for node in nodes(caller.body, skip=_LOCAL_SCOPES):
                 if node.type in _UNSUPPORTED_LOCALS:
@@ -213,6 +272,16 @@ class _Lookup:
                     for child in nodes(node):
                         if child.type == "identifier":
                             types[unit.text(child)].append(None)
+                if node.type == "enhanced_for_statement":
+                    # Only the loop variable is declared here. The body is read like other code.
+                    name = node.child_by_field_name("name")
+                    loop = node.child_by_field_name("body")
+                    simple = not node.child_by_field_name("dimensions")
+                    inside = loop is not None and _contains(loop, call)
+                    kind = node.child_by_field_name("type") if inside and simple else None
+                    types[unit.text(name)].append(
+                        self.declared_type(kind, caller.owner, erase=erase)
+                    )
                 if node.type != "variable_declarator":
                     continue
                 declaration = node.parent
@@ -228,8 +297,24 @@ class _Lookup:
                     if visible and not node.child_by_field_name("dimensions")
                     else None
                 )
-                types[unit.text(name)].append(self.declared_type(kind, caller.owner))
+                types[unit.text(name)].append(self.declared_type(kind, caller.owner, erase=erase))
         return {name: kinds[0] if len(kinds) == 1 else None for name, kinds in types.items()}
+
+    @staticmethod
+    def field_names(caller: JavaMethod) -> set[str]:
+        """Fields visible in a method, including those of an enclosing class."""
+        names = set()
+        owner: JavaClass | None = caller.owner
+        while owner is not None:
+            for field in children(owner.node.child_by_field_name("body")):
+                if field.type == "field_declaration":
+                    names.update(
+                        owner.unit.text(child.child_by_field_name("name"))
+                        for child in children(field)
+                        if child.type == "variable_declarator"
+                    )
+            owner = owner.outer
+        return names
 
     def argument_type(
         self, node: Node, owner: JavaClass, variables: dict[str, str | None]
@@ -297,11 +382,14 @@ class _Lookup:
         caller: JavaMethod,
     ) -> tuple[JavaMethod, tuple[str, ...]] | tuple[Status, str]:
         variables = self.variables(caller, call)
-        receiver, mode = self.receiver(call, caller, variables)
         object_node = call.child_by_field_name("object")
+        created = self.created_member(object_node, caller)
+        receiver, mode = (
+            (created.name, "created") if created else self.receiver(call, caller, variables)
+        )
         if object_node is not None and object_node.type == "this" and "static" in caller.modifiers:
             return "unsupported", "A static caller has no this receiver."
-        owners = self.classes.get(receiver or "", [])
+        owners = [created] if created else self.classes.get(receiver or "", [])
         if not owners:
             return "unresolved", "Receiver is unknown or outside the authorized Java source index."
         if len(owners) != 1:
@@ -309,7 +397,7 @@ class _Lookup:
         owner = owners[0]
         # A class with a reviewed superclass is a target only for its own unqualified calls.
         own = owner is caller.owner and mode == "implicit" and owner.examinable
-        if not owner.supported and not own:
+        if not owner.supported and not own and not created:
             return "unsupported", "The receiver has unsupported class or inheritance semantics."
 
         arguments = children(call.child_by_field_name("arguments"))
@@ -341,7 +429,7 @@ class _Lookup:
         if "private" in method.modifiers and caller.owner is not owner:
             return "unsupported", "The target is private to another class."
         static = "static" in method.modifiers
-        if not owner.supported and not {"private", "static"} <= method.modifiers:
+        if own and not owner.supported and not {"private", "static"} <= method.modifiers:
             return "unsupported", "Only private static targets are supported in this class."
         if (
             mode == "static"
@@ -353,6 +441,7 @@ class _Lookup:
             return "unsupported", "The call does not have a supported static or instance receiver."
         if (
             not static
+            and not created
             and "final" not in owner.modifiers
             and not method.modifiers & {"final", "private"}
         ):
