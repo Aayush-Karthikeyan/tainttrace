@@ -311,6 +311,27 @@ as unavailable. A call whose argument is itself a call may stay unresolved becau
 unknown. One capture lists at most 16 candidates, nearest and most relevant first, and reports a gap
 beyond that.
 
+### Complete method evidence
+
+Phase 3.2 added a single-prompt review in `method_evidence.py`. It is used by the evaluation runner and does not replace
+the investigation graph.
+
+1. The application finds the method that holds the alert and the code before the reported call that can affect its
+   arguments. Statements are linked when they share a variable, which is wider than an exact data-flow analysis.
+2. It supplies the complete method and the complete body of each linked project helper, to two levels, 16 lookups and
+   8 KiB. It never supplies part of a method without saying so.
+3. Code that can affect the query but has no available body becomes a named gap. This covers unresolved calls,
+   constructors, fields, constants and anything over a limit. A gap always leads to review.
+4. The scanner location is stored in `scanner_location`, apart from the evidence and from the model's citations. The
+   citation check never reads it, so it cannot support a verdict.
+5. The model must quote its own evidence. The state then goes to the unchanged guard.
+
+The resolver now follows `new Name().method()` when `Name` is a member class that holds only methods, with no fields,
+constructor or supertype. In that case the runtime type is certain. Other member classes stay unresolved.
+
+A known defect: a quote must match both the redacted and the original text, so a quote that holds a redacted name is
+always rejected. It can only send more alerts to review.
+
 ## Trust boundaries
 
 Authorize the snapshot root outside the model. Resolve repository paths inside it and reject escapes through absolute paths, traversal, symlinks or Windows junctions. Treat source, comments and scanner messages as untrusted data. Use read-only tools with explicit input and output limits, no arbitrary shell or network actions, and local inference by default. Record tool outcomes and failures, sanitize logs and keep raw source and labels out of public artifacts. Ground-truth data belongs exclusively to the scorer.

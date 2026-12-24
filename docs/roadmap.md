@@ -14,7 +14,7 @@
 | 2E.1. Evidence request reliability | Parser-backed helper candidates and bounded recovery from incorrect lookups | Complete. Helper source is read when the graph requires it. The model did not request it and accuracy did not improve. |
 | 3. Evaluation | Held-out baseline comparisons, robustness tests, failure analysis and reproducible results | Development evaluation complete with a negative result. The agent read the target helper on 0 of 9 alerts. Held-out checkpoint blocked. |
 | 3.1. Evidence and model comparison | Fixed, model-directed and hybrid retrieval, and a stronger local model | [Approved](phase-3.1-proposal.md). Stopped at the model gate with a [negative result](evaluation.md#phase-31). `gpt-oss:20b` reasoned better than Qwen, and neither model met the citation check. |
-| 3.2. Complete evidence | Complete methods, explicit evidence gaps and an application-attached scanner location | In progress. `gpt-oss:20b` [passed the development gate](evaluation.md#phase-32) and Qwen did not. One validation run is next. |
+| 3.2. Complete evidence | Complete methods, explicit evidence gaps and an application-attached scanner location | Complete with a [negative result](evaluation.md#phase-32). `gpt-oss:20b` passed the development gate and failed validation, with 22 supported verdicts of the 26 needed. No vulnerable alert was dismissed in validation. |
 | 4. Application | FastAPI, Next.js, PostgreSQL, evidence views and review history | Planned |
 | 5. Delivery | Containers, CI quality and security checks, optional approved AWS deployment | Planned |
 | 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
@@ -32,9 +32,13 @@ Phases 2E and 2E.1 are published. The Phase 3 development evaluation is finished
 held-out cases stay closed. See the [results](evaluation.md#phase-3-development-evaluation).
 
 [Phase 3.1](evaluation.md#phase-31) stopped at its model gate. [Phase 3.2](evaluation.md#phase-32) fixed the two causes
-it found, and `gpt-oss:20b` passed the development gate. Next, run the 40 unused validation cases once under the
-[frozen protocol](phase-3.2-protocol.md) and report the result whatever it is. Held-out evaluation and Phase 4 each need
-separate approval.
+it found and then failed its single validation run on coverage. The phase is closed and the held-out cases stay closed.
+
+Nothing further is approved. The maintainer can choose between:
+
+1. **Close the evaluation** with this result and move to Phase 4, where every model verdict stays a proposal for a person.
+2. **Approve one more checkpoint.** It would fix the redacted-quote defect and decide how to treat reflection and
+   missing libraries. It needs new unseen cases, because the 40 validation cases have now been used.
 
 ## Cost and deployment
 

@@ -594,6 +594,9 @@ The other settings are `Q-guided`, `Q-cited` and `G-medium-cited`. The saved run
 
 ## Phase 3.2
 
+**Result: `gpt-oss:20b` passed the development gate and failed the validation gate.** It gave 22 supported verdicts
+and needed 26. Phase 3.2 stops here, as its protocol requires.
+
 Phase 3.2 tests two approved changes: complete methods as evidence, and a scanner location attached by the
 application. The [protocol](phase-3.2-protocol.md) was frozen before any inference. The gate counts **supported**
 verdicts: the model's own quotes are exact and relevant, and no evidence is missing. A supported verdict is still only
@@ -636,6 +639,75 @@ The guard accepted no dismissals at all, right or wrong, because it does not sup
 
 Free memory stayed above 3.8 GB and Windows reported no throttling. The sampler began about two minutes after the
 run.
+
+### Validation stage
+
+One run of `gpt-oss:20b` on the 40 unused cases, on December 24, 2026, with the code and protocol at commit
+`3c8c9c9`. The code hash matched the protocol before the run. Qwen was not run because it failed the development gate.
+
+| Supported view, 52 alerts | Needed | Result | |
+| --- | --- | --- | --- |
+| Every alert has a saved row | Yes | 52 of 52 | Met |
+| Decisive verdicts | 26 | 22 | **Not met** |
+| Safe alerts identified, of 24 | One third (8) | 13 | Met |
+| Vulnerable alerts wrongly proposed for dismissal, of 28 | One in ten (2) | 0 | Met |
+| **Gate** | | | **Fail** |
+
+Wrong dismissals, reported apart from accepted ones:
+
+| View | Decisive | Safe alerts identified, of 24 | Vulnerable alerts dismissed, of 28 |
+| --- | --- | --- | --- |
+| Proposed | 49 | 22 | 0 |
+| Cited | 29 | 17 | 0 |
+| Supported | 22 | 13 | 0 |
+| Accepted by the guard | 0 | 0 | 0 |
+
+- **The verdicts were better than the evidence behind them.** Of 49 decisive proposals, 48 matched the label. The one
+  error called a safe alert vulnerable, and it went to review because evidence was missing. All 22 supported verdicts
+  were correct.
+- **Zero wrong dismissals is not proof of safety.** With 0 of 28, the 95% Wilson interval reaches 12%. The same model
+  made one wrong dismissal in 12 on the development alerts, with complete evidence and exact quotes.
+- **The alerts are not independent.** Some cases have two alerts, and all cases come from the same synthetic benchmark,
+  which was written long before the model. The model may have seen it in training.
+
+### Why too few verdicts were supported
+
+| Outcome | Complete evidence, 31 alerts | Evidence gap, 21 alerts |
+| --- | --- | --- |
+| Supported | 22 | 0 |
+| A quote is not on its line | 8 | 10 |
+| No citation | 1 | 1 |
+| Valid citations, but evidence is missing | 0 | 7 |
+| The model asked for review | 0 | 3 |
+
+1. **Missing source.** 21 of 52 alerts (40%) had a gap, against 4 of 21 in development. Most were the same two kinds:
+   objects made by a factory through reflection, and a third-party Base64 library that is not in the snapshot. These
+   alerts could not count, whatever the model answered.
+2. **Quotes that fail the exact check.** 18 replies had one. In 11 of them, the first fault came from **the
+   application, not the model**. Source is redacted before the model sees it, so a benchmark file name becomes
+   `SourceCase`. The check asks for the quote in both the redacted and the original text, and a quote that holds a
+   redacted name can never match both. The other seven gave the wrong line number (5) or joined two lines (2).
+
+The second cause is a defect in the check, and development did not reveal it. As a diagnostic after the run, the saved
+replies were checked against only the text that the model saw. That gives 25 supported verdicts, all correct, which is
+still below 26. **The gate fails with or without the defect.** The recorded result was not changed.
+
+### Run conditions
+
+The median was 75 seconds per alert, the longest was 166 seconds, and the run took 70 minutes. There were no timeouts,
+output limits or invalid replies. Free memory stayed above 5.6 GB, page file use grew by 22 MB, and Windows reported no
+throttling. Processor temperature itself could not be read.
+
+### Reproduce Phase 3.2
+
+```
+python -m tainttrace.phase3 artifacts/phase3.2/dev-G-methods --setting G-methods --arms E
+python -m tainttrace.phase3_score artifacts/phase3.2/dev-G-methods
+python -m tainttrace.phase3_score artifacts/phase3.2/validation-G-methods --stage validation \
+  --dataset datasets/benchmarkjava-validation --scanner artifacts/phase3.1/validation-scanner.json
+```
+
+The 40 validation cases have now been used once. They can no longer serve as unseen data for a changed design.
 
 ## Proposed Phase 3 protocol
 
