@@ -58,13 +58,18 @@ class FakeOllama:
         self.reply = reply
         self.fail = fail
         self.chats = []
+        self.loaded = {"another-model"}
 
     def __call__(self, endpoint, payload, *, timeout):
         if endpoint == "/api/version":
             return {"version": "test"}
         if endpoint == "/api/tags":
             return {"models": [{"name": baseline.MODEL, "digest": "abc"}]}
+        if endpoint == "/api/ps":
+            return {"models": [{"name": name} for name in self.loaded]}
         if endpoint == "/api/generate":
+            if payload.get("keep_alive") == 0:
+                self.loaded.discard(payload["model"])
             return {}
         if self.fail:
             raise OSError("down")
@@ -182,3 +187,19 @@ def test_citation_faults_are_named_apart_from_the_verdict(data, tmp_path, citati
     assert (row["cited"] is None) == (problem is not None)
     table = phase3_score.reasoning_and_citations({0: row}, {row["finding_id"]: False})
     assert table == {f"wrong/{problem or 'valid_citation'}": 1}
+
+
+def test_other_loaded_models_are_freed_before_a_run(data, tmp_path, monkeypatch):
+    fake = FakeOllama()
+    _run(data, tmp_path / "run", fake, "C")
+    assert not fake.loaded
+    monkeypatch.setattr(phase3, "sleep", lambda seconds: None)
+    stuck = FakeOllama()
+    stuck.loaded = frozenset({"stuck"})
+    monkeypatch.setattr(
+        stuck.__class__,
+        "__call__",
+        lambda self, endpoint, payload, *, timeout: {"models": [{"name": "stuck"}]},
+    )
+    with pytest.raises(ValueError, match="could not be freed"):
+        phase3.unload_models(stuck)

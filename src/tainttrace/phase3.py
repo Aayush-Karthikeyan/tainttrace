@@ -5,7 +5,7 @@ import ctypes
 import http.client
 import sys
 from pathlib import Path
-from time import monotonic
+from time import monotonic, sleep
 
 from pydantic import ValidationError
 
@@ -299,6 +299,18 @@ def configuration(data: Development, transport, name: str) -> dict:
     }
 
 
+def unload_models(transport) -> None:
+    """Free every loaded model, so that two large models never share memory."""
+    for _ in range(20):
+        loaded = transport("/api/ps", None, timeout=5)["models"]
+        if not loaded:
+            return
+        for item in loaded:
+            transport("/api/generate", {"model": item["name"], "keep_alive": 0}, timeout=60)
+        sleep(0.5)
+    raise ValueError("A loaded model could not be freed. Check the local server.")
+
+
 def run(
     data: Development,
     directory: Path,
@@ -345,7 +357,7 @@ def run(
             if monotonic() - started > seconds:
                 return total - len(list(directory.glob(f"r{repeat}-*.json")))
             if fresh:
-                transport("/api/generate", {"model": model, "keep_alive": 0}, timeout=60)
+                unload_models(transport)
                 if "model" in SETTINGS[setting]:
                     # Load first, so that a timeout measures inference and not disk reads.
                     options = request_options(SETTINGS[setting])
