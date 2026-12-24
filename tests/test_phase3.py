@@ -135,3 +135,50 @@ def test_gate_counts_only_helpers_that_take_arguments(data):
     assert phase3_score.reachable_helpers(data, data.findings[0])
     assert phase3_score.takes_arguments("static String f(String a) {")
     assert not phase3_score.takes_arguments("public static java.sql.Statement get() {")
+
+
+def test_second_model_gets_the_same_budgets_and_prompt(data, tmp_path):
+    class TwoModels(FakeOllama):
+        def __call__(self, endpoint, payload, *, timeout):
+            if endpoint == "/api/tags":
+                names = (baseline.MODEL, "gpt-oss:20b")
+                return {"models": [{"name": name, "digest": name} for name in names]}
+            return super().__call__(endpoint, payload, timeout=timeout)
+
+    sent = {}
+    for setting in ("Q-guided", "G-low-guided"):
+        fake = TwoModels()
+        _run(data, tmp_path / setting, fake, "C", setting=setting, indexes=(0,))
+        sent[setting] = fake.chats[0]
+    qwen, gpt = sent.values()
+    assert (qwen["model"], gpt["model"]) == (baseline.MODEL, "gpt-oss:20b")
+    assert "think" not in qwen and gpt["think"] == "low"
+    for key in ("options", "messages", "format"):
+        assert qwen[key] == gpt[key]
+    assert qwen["options"] == {**baseline.OPTIONS, "num_ctx": 8192, "num_predict": 2048}
+
+
+@pytest.mark.parametrize(
+    "citation, problem",
+    [
+        ({"line": 10, "quote": "statement.executeQuery"}, None),
+        ({"line": 5, "quote": "shape(value)"}, "alert_line_not_cited"),
+        ({"line": 9, "quote": "statement.executeQuery"}, "quote_on_other_line"),
+        ({"line": 5, "quote": "shape(other)"}, "misquoted"),
+        ({"line": 4, "quote": "throws Exception { String part"}, "joined_lines"),
+        ({"evidence_id": "E9", "line": 10, "quote": "x"}, "unknown_evidence_id"),
+    ],
+)
+def test_citation_faults_are_named_apart_from_the_verdict(data, tmp_path, citation, problem):
+    reply = {
+        "kind": "propose_verdict",
+        "verdict": "TRUE_POSITIVE",
+        "explanation": "x",
+        "citations": [{"evidence_id": "E1", **citation}],
+    }
+    _run(data, tmp_path / "run", FakeOllama(json.dumps(reply)), "C")
+    row = read_json(tmp_path / "run" / "r1-C-00.json")
+    assert phase3_score.citation_problem(row) == problem
+    assert (row["cited"] is None) == (problem is not None)
+    table = phase3_score.reasoning_and_citations({0: row}, {row["finding_id"]: False})
+    assert table == {f"wrong/{problem or 'valid_citation'}": 1}

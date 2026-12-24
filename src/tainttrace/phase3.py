@@ -33,12 +33,31 @@ _GUIDANCE = (
     "contain request data, or the data is only passed as a bound parameter, use FALSE_POSITIVE. "
     "Use NEEDS_REVIEW only when an implementation or line needed for that decision is missing."
 )
-# Fixed before the first Phase 3 model run.
+# States the existing citation check in words. The check itself is the same for every setting.
+_CITATION_RULE = (
+    " At least one citation must quote text from a line numbered finding_start to finding_end. "
+    "Each quote must be copied exactly from the single line it names."
+)
+# Phase 3.1 gives both models the same context and output budget. Reasoning counts as output.
+_SHARED = {"num_ctx": 8192, "num_predict": 2048}
+_GPT_OSS = {**_SHARED, "model": "gpt-oss:20b"}
+# S0 to S3 were fixed before the first Phase 3 model run.
 SETTINGS = {
     "S0": {"num_predict": 180, "guidance": ""},
     "S1": {"num_predict": 400, "guidance": ""},
     "S2": {"num_predict": 180, "guidance": _GUIDANCE},
     "S3": {"num_predict": 400, "guidance": _GUIDANCE},
+    "Q-guided": {**_SHARED, "model": baseline.MODEL, "guidance": _GUIDANCE},
+    "Q-plain": {**_SHARED, "model": baseline.MODEL, "guidance": ""},
+    "G-low-guided": {**_GPT_OSS, "think": "low", "guidance": _GUIDANCE},
+    "G-low-plain": {**_GPT_OSS, "think": "low", "guidance": ""},
+    "G-medium-guided": {**_GPT_OSS, "think": "medium", "guidance": _GUIDANCE},
+    "Q-cited": {**_SHARED, "model": baseline.MODEL, "guidance": _GUIDANCE + _CITATION_RULE},
+    "G-medium-cited": {
+        **_GPT_OSS,
+        "think": "medium",
+        "guidance": _GUIDANCE + _CITATION_RULE,
+    },
 }
 _TRANSPORT_FAILURES = {"local_server_error", "model_failure", "TimeoutError", "timeout"}
 
@@ -60,20 +79,28 @@ class Development:
         )
 
 
+def request_options(setting: dict) -> dict:
+    changed = {key: setting[key] for key in ("num_ctx", "num_predict") if key in setting}
+    return {**baseline.OPTIONS, **changed}
+
+
 def apply_setting(transport, setting: dict):
-    """Change only the output limit and the decision guidance of a chat request."""
+    """Change only the model, its token budgets and the decision guidance of a chat request."""
 
     def request(endpoint, payload, *, timeout):
         if endpoint == "/api/chat":
             system, user = payload["messages"]
             payload = {
                 **payload,
-                "options": {**payload["options"], "num_predict": setting["num_predict"]},
+                "model": setting.get("model", payload["model"]),
+                "options": request_options(setting),
                 "messages": [
                     {**system, "content": system["content"] + setting["guidance"]},
                     user,
                 ],
             }
+            if "think" in setting:
+                payload["think"] = setting["think"]
         return transport(endpoint, payload, timeout=timeout)
 
     return request
@@ -252,7 +279,8 @@ def run_replay(data: Development, finding: Finding, transport, source_row: dict)
 def configuration(data: Development, transport, name: str) -> dict:
     version = transport("/api/version", None, timeout=5)["version"]
     models = transport("/api/tags", None, timeout=5)["models"]
-    model = next((item for item in models if item["name"] == baseline.MODEL), None)
+    wanted = SETTINGS[name].get("model", baseline.MODEL)
+    model = next((item for item in models if item["name"] == wanted), None)
     if model is None:
         raise ValueError("Required local model is unavailable.")
     root = Path(__file__).parent
@@ -262,7 +290,8 @@ def configuration(data: Development, transport, name: str) -> dict:
         "digest": model["digest"],
         "ollama": version,
         "setting": name,
-        "options": {**baseline.OPTIONS, "num_predict": SETTINGS[name]["num_predict"]},
+        "options": request_options(SETTINGS[name]),
+        "think": SETTINGS[name].get("think"),
         "guidance": SETTINGS[name]["guidance"],
         "snapshot": data.snapshot,
         "code_sha256": digest(code.encode()),
@@ -279,11 +308,15 @@ def run(
     repeat: int = 1,
     seconds: float = 3600,
     follow_ups: int = 1,
+    indexes: tuple[int, ...] | None = None,
     transport=baseline.local_request,
 ) -> int:
     """Fill in missing rows until done or out of time. Return the number still missing."""
     directory.mkdir(parents=True, exist_ok=True)
+    chosen = range(len(data.findings)) if indexes is None else indexes
     wanted = {**configuration(data, transport, setting), "follow_ups": follow_ups}
+    if indexes is not None:
+        wanted["indexes"] = list(indexes)
     saved = directory / "configuration.json"
     if saved.exists():
         if read_json(saved) != wanted:
@@ -295,10 +328,12 @@ def run(
     failures = 0
     shift = (repeat - 1) % len(arms)
     order = arms[shift:] + arms[:shift]
-    total = len(order) * len(data.findings)
+    total = len(order) * len(chosen)
+    model = wanted["model"]
     for arm in order:
         fresh = True
-        for index, finding in enumerate(data.findings):
+        for index in chosen:
+            finding = data.findings[index]
             path = directory / f"r{repeat}-{arm}-{index:02}.json"
             if path.exists():
                 if read_json(path)["finding_id"] != finding.id:
@@ -310,7 +345,11 @@ def run(
             if monotonic() - started > seconds:
                 return total - len(list(directory.glob(f"r{repeat}-*.json")))
             if fresh:
-                transport("/api/generate", {"model": baseline.MODEL, "keep_alive": 0}, timeout=60)
+                transport("/api/generate", {"model": model, "keep_alive": 0}, timeout=60)
+                if "model" in SETTINGS[setting]:
+                    # Load first, so that a timeout measures inference and not disk reads.
+                    options = request_options(SETTINGS[setting])
+                    transport("/api/generate", {"model": model, "options": options}, timeout=300)
                 fresh = False
             if snapshot_digest(data.repository) != data.snapshot:
                 raise ValueError("The snapshot changed during the run.")
@@ -352,6 +391,7 @@ def main() -> int:
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--seconds", type=float, default=3600)
     parser.add_argument("--follow-ups", type=int, default=1, choices=(0, 1))
+    parser.add_argument("--indexes", help="Comma-separated alert indexes. Default: all.")
     parser.add_argument("--dataset", type=Path, default=Path("datasets/benchmarkjava"))
     parser.add_argument("--scanner", type=Path, default=Path("artifacts/benchmark-scanner.json"))
     args = parser.parse_args()
@@ -367,6 +407,7 @@ def main() -> int:
         repeat=args.repeat,
         seconds=args.seconds,
         follow_ups=args.follow_ups,
+        indexes=tuple(map(int, args.indexes.split(","))) if args.indexes else None,
     )
     print(f"missing={missing}")
     return 0

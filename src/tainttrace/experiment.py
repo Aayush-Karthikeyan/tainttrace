@@ -222,10 +222,15 @@ class MeasuredRequest:
                         "eval_count",
                         "load_duration",
                         "total_duration",
+                        "prompt_eval_duration",
+                        "eval_duration",
                         "done_reason",
                     )
                 }
             )
+            message = reply.get("message") or {}
+            call["reply"] = message.get("content")
+            call["thinking_chars"] = len(message.get("thinking") or "")
             return reply
         finally:
             call["seconds"] = monotonic() - start

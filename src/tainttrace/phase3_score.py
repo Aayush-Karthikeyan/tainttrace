@@ -96,6 +96,45 @@ def read_helpers(row: dict) -> tuple[bool, bool]:
     return bool(texts), any(takes_arguments(text) for text in texts)
 
 
+def citation_problem(row: dict) -> str | None:
+    """Name the first citation fault of a single-prompt reply, separately from its verdict."""
+    if "proposal" not in row:
+        return row["reason"]
+    context = row["calls"][0]["context"]
+    sources = {item["evidence_id"]: item for item in context["evidence"]}
+    if not row["proposal"]["citations"]:
+        return "no_citations"
+    alert = False
+    for item in row["proposal"]["citations"]:
+        record = sources.get(item["evidence_id"])
+        if record is None:
+            return "unknown_evidence_id"
+        lines = {int(number): text for number, text in record["lines"].items()}
+        if item["quote"] not in lines.get(item["line"], ""):
+            if any(item["quote"] in text for text in lines.values()):
+                return "quote_on_other_line"
+            joined = " ".join(" ".join(lines[number] for number in sorted(lines)).split())
+            return "joined_lines" if " ".join(item["quote"].split()) in joined else "misquoted"
+        alert |= (
+            record["helper_level"] == 0
+            and context["finding_start"] <= item["line"] <= context["finding_end"]
+        )
+    return None if alert else "alert_line_not_cited"
+
+
+def reasoning_and_citations(rows: Mapping[int, dict], truth: Mapping[str, bool]) -> dict:
+    """Cross the correctness of each decisive verdict with its citation fault."""
+    table: Counter = Counter()
+    for row in rows.values():
+        if row["proposed"] in ("TRUE_POSITIVE", "FALSE_POSITIVE"):
+            right = (row["proposed"] == "TRUE_POSITIVE") == truth[row["finding_id"]]
+            answer = "correct" if right else "wrong"
+        else:
+            answer = "undecided" if row["proposed"] else "no_reply"
+        table[f"{answer}/{citation_problem(row) or 'valid_citation'}"] += 1
+    return dict(sorted(table.items()))
+
+
 def _dismissed(rows: Mapping[int, dict], view: str) -> set[str]:
     return {row["finding_id"] for row in rows.values() if row[view] == "FALSE_POSITIVE"}
 
@@ -177,6 +216,11 @@ def summarize(data: Development, directory: Path, labels: Mapping[str, bool], ma
     first = {arm: by_key.get((1, arm), {}) for arm in ARMS}
     truth = {
         finding.id: labels[case.case_id] for case in mapping.cases for finding in case.findings
+    }
+    summary["reasoning_and_citations"] = {
+        f"r{repeat}-{arm}": reasoning_and_citations(rows, truth)
+        for (repeat, arm), rows in sorted(by_key.items())
+        if arm in ("C", "R")
     }
     pairs = {}
     for left, right in (("B", "C"), ("C", "D"), ("D", "R")):

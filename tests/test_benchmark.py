@@ -134,3 +134,24 @@ def test_changed_helper_or_context_is_rejected(tmp_path, monkeypatch):
     (helpers / "Helper.java").write_text("changed")
     with pytest.raises(ValueError, match="Unexpected content digest"):
         benchmark.prepare_helpers(tmp_path)
+
+
+def test_validation_sample_is_balanced_and_avoids_used_and_held_out_cases():
+    ids = [f"BenchmarkTest{number:05}" for number in range(100)]
+    labels = {case_id: index % 2 == 0 for index, case_id in enumerate(ids)}
+    manifest = PilotManifest(
+        development=tuple(
+            PilotCase(case_id=case_id, source_hash="x", sql_lines=(), family="x")
+            for case_id in ids[:10]
+        ),
+        held_out=tuple(ids[10:30]),
+        unused_development_count=70,
+    )
+    chosen = benchmark.select_validation(manifest, labels)
+    assert chosen == benchmark.select_validation(manifest, labels)
+    assert len(set(chosen)) == 40 and not set(chosen) & set(ids[:30])
+    assert sum(labels[case_id] for case_id in chosen) == 20
+    with pytest.raises(ValueError, match="frozen split"):
+        benchmark.select_validation(
+            manifest.model_copy(update={"unused_development_count": 69}), labels
+        )

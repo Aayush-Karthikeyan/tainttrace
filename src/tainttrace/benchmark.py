@@ -41,6 +41,8 @@ HELPER_FILES = {
     "ThingInterface.java": ("7964f2910f892d646c855e1030de91b9a36dcfa4b14dee25a082fa8680d93ff8"),
 }
 SEED = 42
+MAX_CASES = 40
+VALIDATION_SEED = "phase-3.1"
 _CASE_DIRECTORY = "src/main/java/org/owasp/benchmark/testcode"
 CaseId = Annotated[str, Field(pattern=r"^BenchmarkTest[0-9]{5}$")]
 _CASE_ID = re.compile(r"\bBenchmarkTest[0-9]{5}\b")
@@ -77,13 +79,13 @@ class PilotManifest(BaseModel):
             raise ValueError("Pilot manifest does not match the pinned benchmark inputs.")
         development_ids = {case.case_id for case in self.development}
         if (
-            not 1 <= len(self.development) <= 20
+            not 1 <= len(self.development) <= MAX_CASES
             or len(development_ids) != len(self.development)
             or development_ids.intersection(self.held_out)
             or len(set(self.held_out)) != len(self.held_out)
         ):
             raise ValueError(
-                "Pilot manifest requires up to twenty unique cases and a disjoint split."
+                f"Pilot manifest requires up to {MAX_CASES} unique cases and a disjoint split."
             )
         return self
 
@@ -344,3 +346,50 @@ def prepare_context(root: Path, manifest: PilotManifest) -> Path:
     for name, content in wanted.items():
         verify_bytes((context / name).read_bytes(), digest(content), name)
     return context
+
+
+def select_validation(manifest: PilotManifest, labels: Mapping[str, bool]) -> tuple[str, ...]:
+    """Choose 20 vulnerable and 20 safe cases that no earlier experiment has used."""
+    used = {case.case_id for case in manifest.development} | set(manifest.held_out)
+    unused = sorted(labels.keys() - used)
+    if len(unused) != manifest.unused_development_count:
+        raise ValueError("The unused development cases do not match the frozen split.")
+    rng = random.Random(VALIDATION_SEED)
+    half = MAX_CASES // 2
+    chosen = [
+        case_id
+        for truth in (True, False)
+        for case_id in rng.sample([item for item in unused if labels[item] is truth], half)
+    ]
+    return tuple(sorted(chosen))
+
+
+def prepare_validation(root: Path, target: Path) -> PilotManifest:
+    """Freeze the Phase 3.1 sample in its own directory. The original split is only read."""
+    manifest_path = target / "scorer" / "manifest.json"
+    if manifest_path.exists():
+        manifest = PilotManifest.model_validate_json(manifest_path.read_bytes())
+        check_sources(manifest, target / "source")
+        return manifest
+    original = PilotManifest.model_validate_json((root / "scorer" / "manifest.json").read_bytes())
+    chosen = select_validation(original, load_labels(root))
+    for name in ("scorer", "source"):
+        (target / name).mkdir(parents=True, exist_ok=True)
+    (target / "scorer" / LABEL_PATH).write_bytes((root / "scorer" / LABEL_PATH).read_bytes())
+    upstream = f"{BENCHMARK_URL}/{BENCHMARK_REVISION}/{_CASE_DIRECTORY}"
+    cases = []
+    for case_id in chosen:
+        content = _download(f"{upstream}/{case_id}.java", 12 * 1024)
+        (target / "source" / f"{case_id}.java").write_bytes(content)
+        cases.append(describe_case(case_id, content))
+    manifest = PilotManifest(
+        development=tuple(cases),
+        held_out=original.held_out,
+        unused_development_count=original.unused_development_count - len(cases),
+    )
+    check_sources(manifest, target / "source")
+    prepare_helpers(target)
+    prepare_rules(target)
+    with manifest_path.open("x", encoding="utf-8") as output:
+        output.write(manifest.model_dump_json(indent=2) + "\n")
+    return manifest
