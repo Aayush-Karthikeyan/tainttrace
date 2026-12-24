@@ -306,3 +306,79 @@ def test_late_worker_holds_its_slot_until_exit(monkeypatch):
         release.set()
         assert slot.acquire(timeout=2)
         slot.release()
+
+
+def servlet_query(tmp_path, monkeypatch, argument, replies):
+    """A reported query inside a servlet class, whose calls the resolver can now examine."""
+    call = f"statement.executeQuery({argument})"
+    source = tmp_path / "Example.java"
+    source.write_text(
+        "import javax.servlet.http.HttpServlet;\n"
+        "class Example extends HttpServlet {\n"
+        "    void run(java.sql.Statement statement, String input) throws Exception {\n"
+        "        String part = constant(input);\n"
+        f"        {call};\n"
+        "    }\n"
+        '    private static String constant(String input) { return "accounts"; }\n'
+        "}\n",
+        encoding="utf-8",
+    )
+    alert = Finding(
+        rule_id="java-jdbc-query-concatenation",
+        path=source.name,
+        start=SourcePosition(line=5, col=9),
+        end=SourcePosition(line=5, col=9 + len(call)),
+        severity="WARNING",
+        message="Review constructed SQL.",
+        cwe_ids=("CWE-89",),
+    )
+    monkeypatch.setattr(
+        verdict,
+        "scan_directory",
+        lambda root, *, timeout_seconds: ScanReport(
+            findings=(alert,), scanned_paths=(source.name,), scanner_version="1.190.0"
+        ),
+    )
+    _, binding = verdict.scan_for_review(tmp_path)
+    return ReviewWorkflow(RepositoryEvidence(tmp_path)).start(
+        alert, snapshot_id="scan", scan_binding=binding, model=Scripted(*replies)
+    )
+
+
+SERVLET_DISMISSAL = proposal(
+    "FALSE_POSITIVE", [{"evidence_id": "E1", "line": 5, "quote": "statement.executeQuery"}]
+)
+
+
+def test_resolved_servlet_helper_never_supports_a_dismissal(tmp_path, monkeypatch):
+    select = json.dumps({"kind": "select_helper", "candidate_id": "C1"})
+    record = servlet_query(
+        tmp_path, monkeypatch, '"SELECT id FROM " + part', (select, SERVLET_DISMISSAL)
+    )
+    assert record.investigation.helper_calls[0].status == "resolved"
+    assert record.guard.reason == "helper_semantics_require_review"
+    assert record.disposition == "PENDING"
+
+
+def test_servlet_query_with_a_variable_stays_pending_without_a_lookup(tmp_path, monkeypatch):
+    record = servlet_query(
+        tmp_path,
+        monkeypatch,
+        '"SELECT id FROM " + part',
+        (SERVLET_DISMISSAL, SERVLET_DISMISSAL),
+    )
+    assert record.guard.reason == "unsupported_query_or_irrelevant_citation"
+    assert record.disposition == "PENDING"
+
+
+@pytest.mark.parametrize("examinable", [True, False])
+def test_guard_result_does_not_depend_on_the_servlet_rule(tmp_path, monkeypatch, examinable):
+    if not examinable:
+        monkeypatch.setattr("tainttrace.java_syntax._REVIEWED_SUPERCLASSES", frozenset())
+    record = servlet_query(
+        tmp_path,
+        monkeypatch,
+        '"SELECT id " + "FROM accounts"',
+        (SERVLET_DISMISSAL, SERVLET_DISMISSAL),
+    )
+    assert record.guard.reason == "scanner_matched_literal_only_query"
