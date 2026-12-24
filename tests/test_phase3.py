@@ -1,0 +1,137 @@
+import json
+
+import pytest
+
+from tainttrace import baseline, phase3, phase3_score
+from tainttrace.benchmark import PilotManifest
+from tainttrace.evidence import RepositoryEvidence
+from tainttrace.experiment import read_json
+from tainttrace.findings import Finding
+from tainttrace.verdict import snapshot_digest
+
+CASE = """import javax.servlet.http.HttpServlet;
+
+public class SourceCase extends HttpServlet {
+    void run(java.sql.Statement statement, String value) throws Exception {
+        String part = shape(value);
+
+        // one
+        // two
+        // three
+        statement.executeQuery("select " + part);
+    }
+
+    private static String shape(String value) {
+        return value;
+    }
+}
+"""
+
+
+@pytest.fixture
+def data(tmp_path):
+    root = tmp_path / "context"
+    root.mkdir()
+    (root / "Case.java").write_text(CASE, encoding="utf-8")
+    repository = RepositoryEvidence(root)
+    line = next(n for n, text in enumerate(CASE.splitlines(), 1) if "executeQuery" in text)
+    finding = Finding(
+        id="one",
+        rule_id="jdbc-sqli",
+        path="Case.java",
+        start={"line": line, "col": 9},
+        end={"line": line, "col": 52},
+        cwe_ids=["CWE-89"],
+        message="synthetic",
+        severity="WARNING",
+    )
+    value = object.__new__(phase3.Development)
+    value.repository = repository
+    value.snapshot = snapshot_digest(repository)
+    value.findings = [finding]
+    value.manifest = PilotManifest.model_construct(development=())
+    return value
+
+
+class FakeOllama:
+    def __init__(self, reply=None, fail=False):
+        self.reply = reply
+        self.fail = fail
+        self.chats = []
+
+    def __call__(self, endpoint, payload, *, timeout):
+        if endpoint == "/api/version":
+            return {"version": "test"}
+        if endpoint == "/api/tags":
+            return {"models": [{"name": baseline.MODEL, "digest": "abc"}]}
+        if endpoint == "/api/generate":
+            return {}
+        if self.fail:
+            raise OSError("down")
+        self.chats.append(payload)
+        content = self.reply or json.dumps(
+            {
+                "kind": "propose_verdict",
+                "verdict": "NEEDS_REVIEW",
+                "explanation": "x",
+                "citations": [],
+            }
+        )
+        return {"message": {"content": content}, "done": True, "done_reason": "stop"}
+
+
+def _run(data, directory, transport, arms="CDR", setting="S0", **kwargs):
+    return phase3.run(
+        data, directory, setting=setting, arms=tuple(arms), transport=transport, **kwargs
+    )
+
+
+def test_c_reads_the_relevant_helper_and_replay_uses_d_evidence(data, tmp_path):
+    fake = FakeOllama()
+    assert _run(data, tmp_path / "run", fake) == 0
+    c = read_json(tmp_path / "run" / "r1-C-00.json")
+    assert c["helpers"] == ["SourceCase.shape"] and not c["truncated"]
+    assert "return value;" in json.dumps(c["calls"][0]["context"])
+    assert read_json(tmp_path / "run" / "r1-R-00.json")["proposed"] == "NEEDS_REVIEW"
+
+
+def test_finished_rows_are_not_rerun_and_changed_inputs_stop(data, tmp_path):
+    fake = FakeOllama()
+    _run(data, tmp_path / "run", fake, "C")
+    count = len(fake.chats)
+    assert _run(data, tmp_path / "run", fake, "C") == 0
+    assert len(fake.chats) == count
+    with pytest.raises(ValueError, match="inputs changed"):
+        _run(data, tmp_path / "run", fake, "C", setting="S1")
+
+
+def test_setting_changes_only_output_limit_and_guidance(data, tmp_path):
+    fake = FakeOllama()
+    _run(data, tmp_path / "run", fake, "C", setting="S3")
+    payload = fake.chats[0]
+    assert payload["options"] == {**baseline.OPTIONS, "num_predict": 400}
+    assert payload["messages"][0]["content"].endswith(phase3.SETTINGS["S3"]["guidance"])
+
+
+def test_time_budget_leaves_rows_to_resume(data, tmp_path):
+    assert _run(data, tmp_path / "run", FakeOllama(), "C", seconds=-1) == 1
+
+
+def test_model_failures_are_recorded_as_review(data, tmp_path):
+    _run(data, tmp_path / "run", FakeOllama(fail=True), "C")
+    row = read_json(tmp_path / "run" / "r1-C-00.json")
+    assert row["reason"] == "local_server_error" and row["cited"] is None
+
+
+def test_statistics():
+    low, high = phase3_score.wilson(0, 62)
+    assert low == 0 and 0.05 < high < 0.06
+    assert phase3_score.mcnemar_exact(0, 0) == 1
+    assert phase3_score.mcnemar_exact(0, 6) == pytest.approx(0.03125)
+    assert phase3_score.family_bootstrap([("a", False), ("b", False)]) == (0, 0)
+
+
+def test_gate_counts_only_helpers_that_take_arguments(data):
+    assert phase3_score.reachable_helpers(data, data.findings[0])
+    assert phase3_score.takes_arguments("static String f(String a) {")
+    assert not phase3_score.takes_arguments("public static java.sql.Statement get() {")
