@@ -1,7 +1,7 @@
 # Phase 4 plan: a local review application
 
-**Status: checkpoint 4A is published. Checkpoint 4B is complete and waits for the maintainer's review. 4C to 4E are not
-started, and each needs approval.** The maintainer approved the plan's direction on December 25, 2026, with these decisions:
+**Status: checkpoints 4A, 4B and 4C are published. Checkpoint 4C.1, the corrections after an independent review of 4C, is
+complete and waits for the maintainer's review. 4D and 4E are not started, and each needs approval.** The maintainer approved the plan's direction on December 25, 2026, with these decisions:
 
 - A separate private PostgreSQL cluster in 4B. The existing PostgreSQL data is not touched.
 - A person confirms every final decision, including alerts that the guard accepts. The guard's code does not change.
@@ -238,7 +238,44 @@ Each one ends with the full test suite, updated documents and handbook, and a co
 
 Containers, hosted continuous integration and deployment stay in Phase 5.
 
-**4C result.** Complete. The API, the worker and the tests are in place, and the full suite passed on 26 December 2026. Differences from this plan: `/health` reports the model as `checking` until its background check finishes; the OpenAPI description does not yet include the error body as a schema; and the review walkthrough is verified by a scripted test over HTTP, not by a hand-run model review. The details are in the [architecture](architecture.md#local-api-and-worker) and the [API walkthrough](api-walkthrough.md).
+**4C result.** Complete. The API, the worker and the tests are in place, and the full suite passed on 26 December 2026. Differences from this plan: `/health` reports the model as `checking` until its background check finishes; the OpenAPI description did not include the error body as a schema until 4C.1; and the review walkthrough is verified by a scripted test over HTTP, not by a hand-run model review. The details are in the [architecture](architecture.md#local-api-and-worker) and the [API walkthrough](api-walkthrough.md).
+
+**4C.1 result.** Complete. An independent review of 4C found two high, eight medium and seven low defects, and gaps in the
+OpenAPI description. All are corrected, each with a regression test that failed first where the defect was in behavior. The
+work found four more defects, which are also corrected: a lone carriage return could move an alert to other code, the second page of
+every list failed, the worker could free a model while another review used it, and a case whose checkpoint was missing was
+shown as done. The [failure log](failure-log.md) has the details. Migration 0004 lets a new job continue an open case.
+
+### Mutation probes
+
+A mutation probe breaks one line of a scratch copy on purpose and runs the tests on that copy. The probe is caught when a
+test fails. In the review of 4C, the tests caught none of 12 probes. The same 12 are caught now.
+
+| Probes for 4C.1 | Result |
+| --- | --- |
+| 51 in total, of which 3 are controls that remove a whole protection | 50 caught, 1 not caught |
+| Removing the store's check of an import's binding | Not caught at first. The test now also requires that nothing is saved, and it is caught |
+| Removing the copier's check of the same rule | Not caught, because the store's check still holds. Removing both checks is caught |
+
+Some rules have two independent checks. For the fence and the owner of a lease, and for the two locks that keep a second
+model run away, the tests remove one check at a time and require that the other one holds alone.
+
+### Required at the start of 4D
+
+These are requirements and not options. None of them is built yet.
+
+1. **Worker health.** `/health` reports the database, the model and the queue. It does not say whether a worker is
+   running, so a queued job can wait with no explanation.
+2. **Redacted quotes.** When a hidden name was restored, the API says `matches_after_redaction`. The page also needs the
+   original text and its exact columns. The engine already stores both.
+3. **Findings lists.** The page needs filters and one group for each scan. A new scan of edited source adds its alerts
+   beside the older ones.
+4. **Status names.** An investigation says `awaiting_review`, while a finding and `next_step` say `await_review`. Choose
+   one set of names before the types are generated.
+5. **The real proxy.** The host and origin rules are tested with simulated proxy headers. Test them through a real Next.js
+   server on one origin, including the cookie.
+6. **Unusual characters.** The API returns source text exactly. The page must show control, invisible and right-to-left
+   characters as codes, as the command line does.
 
 ## Dependencies and cost
 

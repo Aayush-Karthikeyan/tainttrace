@@ -1,6 +1,6 @@
 # API walkthrough
 
-**Written for:** the maintainer, running TaintTrace on Windows for the first time after Checkpoint 4C.
+**Written for:** the maintainer, running the local API on Windows. It matches Checkpoint 4C.1.
 
 This walkthrough starts the private database, the API and the worker, makes authenticated calls, and checks that the
 history survives a restart. It uses a small demo folder that has no alerts, so no model runs here. The full review
@@ -18,7 +18,8 @@ described in [step 9](#9-review-a-case).
 - **Status codes.** A short number that says what happened. `200` is success, `202` means the work was accepted and
   will run later, `401` means no valid session, `403` means a rule was broken such as a wrong header, `404` means not
   found, `409` means a conflict with the current state, `413` means too large, `415` means the wrong content type,
-  `422` means the input did not match the schema, and `503` means the database is unavailable.
+  `422` means the input did not match the schema, `500` means an unexpected failure, and `503` means the database or the
+  project folder is not available.
 - **Pydantic.** A library that checks each request and response against a schema, which is a written description of its
   fields and types. A wrong field is refused before any code runs.
 - **Session cookie.** After you log in, the server gives your browser a small cookie. The cookie is HttpOnly, so page
@@ -35,6 +36,27 @@ described in [step 9](#9-review-a-case).
   returns the same job the second time.
 - **Crash recovery.** When a process stops in the middle, the next run continues from the last saved step. A saved model
   reply is reused and is never asked for again.
+
+## The routes
+
+Every address starts with `http://127.0.0.1:8000/api/v1`. All routes except the first need the session cookie. Every
+`POST` also needs the header `X-TaintTrace-Request: 1`.
+
+| Route | What it does |
+| --- | --- |
+| `POST /session` | Exchanges the startup token for a session cookie |
+| `GET /projects` | Lists the projects from your local file, without their folders |
+| `POST /projects/{key}/scans` | Queues a scan |
+| `POST /projects/{key}/imports` | Queues a Semgrep JSON report of at most 2 MiB |
+| `GET /projects/{key}/jobs` | Lists the jobs of a project, newest first |
+| `GET /findings?project={key}` | Lists the alerts of a project |
+| `POST /findings/{finding_id}/investigations` | Queues an investigation, or continues the open one |
+| `GET /investigations/{investigation_id}` | Shows a case |
+| `POST /investigations/{investigation_id}/reviews` | Records a person's decision |
+| `GET /jobs/{job_id}` | Shows one job |
+| `GET /health` | Shows the state of the database, the model and the queue |
+
+The [OpenAPI description](api/openapi.json) lists every field and every answer.
 
 ## Before you start
 
@@ -88,7 +110,8 @@ In a second window, in the same folder:
 ```
 
 Expected: the worker waits quietly. When a job runs, it prints one line with the job's first eight characters and its
-outcome, such as `scan 5192add2: done`. Stop either process with Ctrl+C.
+outcome, such as `scan 5192add2: done`. Stop either process with Ctrl+C. The worker finishes its current job first, which
+can take minutes when the model is answering. Press Ctrl+C again to stop it at once.
 
 ## 5. Read the token and log in
 
@@ -132,6 +155,9 @@ Expected: status `202` and `"created":true`, with a job in state `queued`. Send 
 `200`, `"created":false`, and the same job ID. That is idempotency. Within about ten seconds the worker window prints
 `done`.
 
+While this scan is active, an import of the same project is refused with `409 project_busy`. Nothing is queued, so send
+the import again later.
+
 Check the job:
 
 ```powershell
@@ -158,7 +184,9 @@ curl.exe -s -b "$env:TEMP\tt-cookies.txt" -H "X-TaintTrace-Request: 1" -X POST h
 ```
 
 Expected: status `202`. The job holds the investigation ID from the start. You can read the job and the investigation
-before the worker runs. A real investigation needs `gpt-oss:20b` running in Ollama, which takes minutes on this laptop.
+before the worker runs. Asking again while the case is open returns `200` with the same investigation, so nothing is asked
+twice. If you edited the project after the scan, the job fails with `source_changed`: scan again and use the new finding.
+A real investigation needs `gpt-oss:20b` running in Ollama, which takes minutes on this laptop.
 This walkthrough does not start it.
 
 ## 9. Review a case
@@ -194,7 +222,7 @@ and checks the history.
 
 ## 10. Restart and check the history
 
-Press Ctrl+C in the API and worker windows. Then start both again with steps 3 and 4.
+Press Ctrl+C in the API and worker windows, and wait for both to end. Then start both again with steps 3 and 4.
 
 Check that the old cookie is no longer accepted, because a restart ends every session:
 
@@ -223,9 +251,15 @@ Delete `$env:TEMP\tt-cookies.txt` when you finish. It holds a session cookie, an
 
 ## Troubleshooting
 
-- `database_unavailable` or `503`: run `db status`, then `db start`. The private cluster must be running.
+- `database_unavailable`: run `db status`, then `db start`. The private cluster must be running.
+- `does not fit this version of TaintTrace`: run `db migrate`. The program is newer than the tables.
+- `project_unavailable`: the project folder is missing or cannot be read. Restore it. Saved cases can still be read.
+- `project_busy`: another scan or import of the project is active. Try again when it has finished.
 - `403 host_not_allowed`: the request did not use `127.0.0.1` or `localhost`. Use the addresses in this walkthrough.
 - `403 request_header_missing`: a state-changing request needs `-H "X-TaintTrace-Request: 1"`.
 - A job shows `waiting` with `model_missing` or `model_server_unavailable`: the worker is waiting for Ollama. Nothing is
   lost, and the job runs when the model is ready.
-- A job shows `failed`: its `last_error` says why. It ran at most two times.
+- A job shows `failed`: its `last_error` says why. It ran at most two times. Ask for the investigation again to continue
+  from its last saved step.
+- An investigation shows `source_current: false`: the project changed after the case was opened, so the AI result is
+  hidden. Restore the files, or scan again and investigate the new alert.

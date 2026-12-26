@@ -343,6 +343,16 @@ Each result is stored in `citation_checks`. A failed quote has a reason and no l
 separate comparison with the original text, so a quote that holds a hidden name can support a proposal and can never
 support an automatic dismissal.
 
+### Line numbers
+
+The scanner's alert, the evidence, the model's quotes and both displays use one rule: a line ends at a line feed, at a
+carriage return with a line feed, or at a lone carriage return, as in Java. Other characters that some programs treat as
+line ends, such as U+2028, a form feed or U+0085, do not end a line.
+
+Semgrep counts line feeds only. In a file with a lone carriage return, its line number can name other code, even a
+harmless query above the reported one. TaintTrace does not guess. Such an alert stops with `ambiguous_lines`, shows no
+evidence, and goes to a person.
+
 ### Persistent review
 
 Checkpoint 4A connects complete methods, the citation check, `gpt-oss:20b`, the guard and the person in one saved
@@ -501,7 +511,9 @@ inside a web request.
 - `python -m tainttrace app openapi --out docs/api/openapi.json` writes the API description, so the Phase 4D frontend can
   generate its types from it.
 
-The routes are listed in the [API walkthrough](api-walkthrough.md#the-routes). Every route is under `/api/v1`.
+The routes are listed in the [API walkthrough](api-walkthrough.md#the-routes). Every route is under `/api/v1`. The
+published [OpenAPI description](api/openapi.json) names every success and failure answer, the session cookie and the
+required header. A test fails when that file differs from the code.
 
 **The words.** A *job* is one unit of queued work, stored as a row in the `jobs` table. A *lease* is a time-limited claim
 on a job: the worker that holds it must renew it, or another worker may take the job. A *fence* is a number that rises
@@ -515,19 +527,41 @@ each time a job is claimed. A *transaction* is a group of database changes that 
 - A heartbeat thread renews the lease every 20 seconds while the job runs.
 - Every write by a worker names the job, its fence, its lease owner and the state `running`. A worker whose lease expired
   is out of date: its writes match no row and are refused. The next claim takes the job and raises the fence.
-- A job may start at most two times. A job whose lease expired on its second start fails with `attempts_exhausted`
-  or `lease_expired`, and the failure is shown through the API.
+- The heartbeat tries again after a database error. If no renewal succeeds before the lease ends, the worker treats the
+  lease as lost and saves nothing more.
+- A job may start at most two times. An error or a crash during the first checks also uses up one of the two, so no job
+  can fail for ever. After that it fails, and the reason is shown through the API.
+- A process can die after a case is complete and before its job is. The next claim then marks the job `done`.
 - Waiting does not use an attempt. A job waits, with a visible reason, when the model is missing, the model server is
   down, free memory is below 16 GB, or another investigation holds the heavy lock. Lock contention returns the attempt it
   used.
 - An investigation's identifier is chosen when its job is queued. A crash between queueing and starting cannot create a
-  second investigation. A repeated request for the same finding returns the active job, because the database allows only
-  one active job for each project scan and one job for each investigation.
+  second investigation. An identifier that has a saved case can never be started again.
+- Asking for the same finding again returns the active job. If the case waits for a person, its job is returned and
+  nothing is queued. If an earlier job failed, a new job continues the same case with its saved steps. The failed job
+  stays as it was, so no job ever gets more than two attempts. Only a closed case allows a new investigation.
+- A project has one active scan or import. The same request again returns it. A different one is refused with
+  `409 project_busy` and is not queued.
+- The first Ctrl+C lets the worker finish its current job. Windows sends Ctrl+C to every program in a window, so a
+  worker starts Semgrep in a group of its own. A second Ctrl+C stops at once, and the job continues after its lease ends.
+
+### The scan that a case belongs to
+
+A case is opened with the facts of its saved scan row: the project snapshot, the source, the scanner version and the
+hashes. They are copied and never worked out again.
+
+- For a local scan the hashes are digests of its alerts. For an imported report the only hash is the digest of the report
+  itself, which can never match an alert. An import therefore never gets a trusted binding, and the fixed-text rule never
+  applies to it. The store refuses a case whose binding differs from its saved scan.
+- If the project differs from the snapshot of the scan, the alert may name other code. The job fails at once with
+  `source_changed`, no case is opened, and the model is not asked. Scan the project again and investigate the new alert.
 
 ### Model, memory and the heavy lock
 
 - Before a job starts an investigation, the worker checks the model. It needs the installed model with the pinned digest
   and 16 GB of free memory. A model that is already loaded needs no free memory and is not unloaded or loaded again.
+  This check can free other models, so it holds the heavy lock. A case whose reply is saved needs no model and does not
+  wait for one.
 - `/health` never waits for the model server. A background check runs at most every 10 seconds, and the first answer
   is `checking`.
 - Only one investigation runs at a time, across both storage modes. The worker and the command line take the same file
@@ -550,20 +584,33 @@ Checkpoints still decide the record. The worker copies the checkpoint into the t
   a session.
 - Project folders are read from `.local/app/projects.json`, which Git ignores. The API never accepts a path. Project names
   must be lowercase letters and digits.
-- An import is limited to 2 MiB. Its size is checked before it is read, and it is validated with the same schema as a
-  scan. An imported finding never gains a local binding.
-- Error bodies have a code and a message, and never contain the token, a path or the request text.
+- An import is limited to 2 MiB. Its size is counted while it arrives, because its header may be absent or wrong. It is
+  validated with the same schema as a scan. Text that PostgreSQL cannot store, such as a null character, is refused.
+- Every failure has the same body: `{"error": {"code": ..., "message": ...}}`. An unexpected error prints only the name
+  of its type. A token, a path, a query value or source text is never shown or printed.
+
+### What the page may show
+
+- A failed or waiting job is part of the investigation's `state`, with its reason, until the case can be decided.
+- When the project no longer matches the case, `source_current` is `false`. The evidence, the missing code, the
+  recommendation with its quotes, and the guard result are then `null`. The decisions stay. The complete record stays
+  in the database. The `review show` command follows the same rule.
+- When the project folder is missing, saved cases can still be read. A decision is refused and not recorded.
 
 ### Limits
 
 - Sessions and the startup token are lost when `serve` stops. The token stays valid until the next start.
 - Loopback HTTP has no `Secure` cookie flag. The planned Next.js proxy must keep the browser on one origin.
-- An investigation that failed before its checkpoint has no record. It can be queued again, but no decision is possible
-  for it yet.
+- An investigation that failed before its first step has no record. Ask for it again. No decision is possible for it yet.
+- If the model gives no usable answer, for example after a timeout, the case waits for a person without a recommendation.
+  The model can be asked again only after that case is closed.
+- An alert in a file with a lone carriage return cannot be reviewed with evidence.
+- Only the import route limits the size of a request while it arrives. The other routes trust programs on this computer.
+- A decision, a read and a worker each open their own database connections, and the server allows 30. About 30 reads of
+  cases at the same moment make some of them answer 503.
 - A worker that loses its lease may still finish one model step. Its later writes are refused, and the heavy lock keeps
   two investigations from running together.
 - Import payloads stay in the `jobs` table after the job is done. They are not yet removed.
-- The OpenAPI description does not yet declare the error body as a schema. Phase 4D will add it.
 - Only Windows with the private PostgreSQL cluster has been tested.
 
 ## Trust boundaries
