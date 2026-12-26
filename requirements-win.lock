@@ -1,6 +1,7 @@
-# CPython 3.13, Windows x86-64. Includes Semgrep CE, durable review, and development tools.
+# CPython 3.13, Windows x86-64. Includes Semgrep CE, durable review, PostgreSQL storage, and development tools.
 # Captured from the installed distributions in the isolated project environment.
 aiosqlite==0.22.1
+alembic==1.20.1
 annotated-types==0.8.0
 anyio==4.16.0
 attrs==26.1.0
@@ -34,11 +35,14 @@ langchain-core==1.9.6
 langchain-protocol==0.0.22
 langgraph==1.3.5
 langgraph-checkpoint==4.4.1
+langgraph-checkpoint-postgres==3.3.0
 langgraph-checkpoint-sqlite==3.2.0
 langgraph-prebuilt==1.2.0
 langgraph-sdk==0.4.17
 langsmith==0.18.2
+Mako==1.4.3
 markdown-it-py==4.4.0
+MarkupSafe==3.0.4
 mcp==1.29.0
 mdurl==0.1.2
 meteorjson==3.13.0
@@ -61,6 +65,9 @@ peewee==3.19.0
 pip==25.2
 pluggy==1.7.0
 protobuf==7.37.1
+psycopg==3.3.11
+psycopg-binary==3.3.11
+psycopg-pool==3.3.4
 pycparser==3.12
 pydantic==2.14.4
 pydantic-settings==2.16.4
@@ -83,6 +90,7 @@ semantic-version==2.10.0
 semgrep==1.190.0
 setuptools==84.2.1
 sniffio==1.3.1
+SQLAlchemy==2.1.10
 sqlite-vec==0.1.9
 sse-starlette==4.0.1
 starlette==1.11.2
@@ -94,6 +102,7 @@ tree-sitter-java==0.23.5
 truststore==0.10.5
 typing-inspection==0.4.5
 typing_extensions==4.16.0
+tzdata==2026.6
 urllib3==2.8.1
 uuid_utils==1.3.0
 uvicorn==0.58.0

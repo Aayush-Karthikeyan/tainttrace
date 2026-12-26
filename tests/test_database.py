@@ -1,0 +1,311 @@
+"""The private server, its schema versions and its permissions, on a real temporary server."""
+
+import json
+from subprocess import run
+from uuid import uuid4
+
+import pytest
+
+pytest.importorskip("alembic", reason="The database packages are not installed.")
+
+import sqlalchemy as sa
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from psycopg import errors
+
+from tainttrace.app import schema
+from tainttrace.app.cluster import ADMIN, APP, OWNER, Cluster, Database, DatabaseProblem
+from tainttrace.app.tables import SCHEMA, metadata
+
+TABLES = {"scans", "findings", "investigations", "review_events", "jobs"}
+
+
+def tables(database):
+    with database.connect(ADMIN) as admin:
+        rows = admin.execute(
+            "SELECT tablename FROM pg_tables WHERE schemaname = 'tainttrace'"
+        ).fetchall()
+    return {name for (name,) in rows}
+
+
+def add_case(connection, project="one", **changes):
+    """Insert one scan, finding, open investigation and decision directly."""
+    scan, finding, case = (str(uuid4()) for _ in range(3))
+    connection.execute(
+        "INSERT INTO tainttrace.scans (id, project_key, snapshot_sha256, source, finding_hashes) "
+        "VALUES (%s, %s, %s, 'local', '[]')",
+        (scan, project, "a" * 64),
+    )
+    connection.execute(
+        "INSERT INTO tainttrace.findings (id, scan_id, project_key, engine_finding_id, rule_id, "
+        "path, start_line, end_line, severity, message, finding) "
+        "VALUES (%s, %s, %s, 'f', 'r', 'A.java', 1, 1, 'WARNING', 'm', '{}')",
+        (finding, scan, changes.get("finding_project", project)),
+    )
+    connection.execute(
+        "INSERT INTO tainttrace.investigations (id, finding_id, project_key, status, disposition, "
+        "revision, gap_count, engine_version, record, checkpoint_id, created_at, updated_at) "
+        "VALUES (%s, %s, %s, 'await_review', %s, 0, 0, '0', '{}', 'c', now(), now())",
+        (case, finding, project, changes.get("disposition", "PENDING")),
+    )
+    connection.execute(
+        "INSERT INTO tainttrace.review_events VALUES (%s, 0, 'one', 'defer', 'r', NULL, "
+        "'deferred', now())",
+        (case,),
+    )
+    return scan, finding, case
+
+
+# The private server
+
+
+def test_the_server_is_local_private_and_needs_a_password(cluster, tmp_path):
+    with Database(cluster.home, cluster.port, "postgres").connect(ADMIN) as admin:
+        shown = {
+            name: admin.execute(f"SHOW {name}").fetchone()[0]
+            for name in ("listen_addresses", "cluster_name", "data_directory", "data_checksums")
+        }
+        hosts = admin.execute(
+            "SELECT DISTINCT auth_method FROM pg_hba_file_rules"
+        ).fetchall()  # fmt: skip
+    assert shown["listen_addresses"] == "127.0.0.1" and shown["cluster_name"] == "tainttrace"
+    assert shown["data_checksums"] == "on"
+    assert (cluster.home / "data").samefile(shown["data_directory"])
+    assert hosts == [("scram-sha-256",)]
+    password = cluster.database.password_file(APP).read_text("ascii").strip().rsplit(":", 1)[1]
+    assert password not in cluster.database.conninfo(APP)
+    wrong = tmp_path / f"{APP}.pgpass"
+    wrong.write_text(f"127.0.0.1:{cluster.port}:*:{APP}:wrong\n", encoding="ascii")
+    with pytest.raises(DatabaseProblem, match="did not accept"):
+        Database(tmp_path, cluster.port, "postgres").connect(APP)
+
+
+def test_other_windows_accounts_cannot_read_the_server_folder(cluster):
+    shown = run(["icacls", str(cluster.home)], capture_output=True, text=True).stdout
+    entries = [line for line in shown.replace(str(cluster.home), "").splitlines() if ":(" in line]
+    assert len(entries) == 3 and "(I)" not in shown  # This account, the system, administrators.
+    assert not any("Everyone" in line or "Users" in line for line in entries)
+
+
+def test_creating_a_server_never_overwrites_files_or_takes_a_used_port(cluster, tmp_path):
+    kept = tmp_path / "home" / "kept.txt"
+    kept.parent.mkdir()
+    kept.write_text("mine")
+    with pytest.raises(DatabaseProblem, match="not empty"):
+        Cluster(kept.parent, 1).create()
+    assert kept.read_text() == "mine" and len(list(kept.parent.iterdir())) == 1
+    with pytest.raises(DatabaseProblem, match="already in use"):
+        Cluster(tmp_path / "other", cluster.port).create()
+    assert not (tmp_path / "other").exists()
+    with pytest.raises(DatabaseProblem, match="does not exist"):
+        Cluster(tmp_path / "other", cluster.port).start()
+
+
+def test_server_log_never_contains_statements_or_values(cluster, database):
+    with database.connect(APP) as connection, pytest.raises(errors.CheckViolation):
+        connection.execute(
+            "INSERT INTO tainttrace.scans (id, project_key, snapshot_sha256, source, "
+            "finding_hashes) VALUES (%s, 'secret-project', 'secret-value', 'local', '[]')",
+            (str(uuid4()),),
+        )
+    log = cluster.log.read_text(encoding="utf-8", errors="replace")
+    assert "scans_snapshot" in log and "secret-" not in log and "INSERT" not in log
+
+
+# Migrations
+
+
+def test_migrations_go_up_down_and_up_again_and_can_be_repeated(empty_database):
+    schema.upgrade(empty_database, "0001")
+    assert TABLES < tables(empty_database)
+    with empty_database.connect(APP) as app, pytest.raises(errors.InsufficientPrivilege):
+        app.execute("SELECT 1 FROM tainttrace.scans")
+    schema.upgrade(empty_database)
+    schema.upgrade(empty_database)
+    with empty_database.connect(APP) as app:
+        add_case(app)
+    schema.upgrade(empty_database)  # A repeated upgrade keeps the rows.
+    with empty_database.connect(APP) as app:
+        assert app.execute("SELECT count(*) FROM tainttrace.review_events").fetchone() == (1,)
+    schema.downgrade(empty_database, "0001")
+    schema.downgrade(empty_database, "base")
+    assert tables(empty_database) == {"alembic_version"}
+    schema.upgrade(empty_database)
+    assert TABLES < tables(empty_database)
+
+
+def test_only_test_databases_can_be_downgraded(cluster):
+    with pytest.raises(DatabaseProblem, match="Only a test database"):
+        schema.downgrade(Database(cluster.home, cluster.port), "base")
+
+
+def test_a_failed_migration_changes_nothing(empty_database):
+    with empty_database.connect(OWNER, autocommit=True) as owner:
+        owner.execute("CREATE SCHEMA tainttrace")
+        owner.execute("CREATE TABLE tainttrace.jobs (id integer)")  # The last table fails.
+    with pytest.raises(sa.exc.ProgrammingError):
+        schema.upgrade(empty_database)
+    assert tables(empty_database) == {"jobs"}
+
+
+def test_the_migrated_tables_match_the_code(empty_database, cluster):
+    schema.upgrade(empty_database)
+    plain = cluster.create_database("tainttrace_test_plain")
+    described = []
+    for database in (empty_database, plain):
+        engine = schema.engine_for(database, OWNER)
+        with engine.begin() as connection:
+            if database is plain:
+                connection.execute(sa.text(f"CREATE SCHEMA {SCHEMA}"))
+                metadata.create_all(connection)
+            else:
+                context = MigrationContext.configure(
+                    connection,
+                    opts={
+                        "include_schemas": True,
+                        "version_table_schema": SCHEMA,
+                        "include_name": lambda name, kind, _: kind != "schema" or name == SCHEMA,
+                    },
+                )
+                assert compare_metadata(context, metadata) == []
+            described.append(
+                connection.execute(
+                    sa.text(
+                        "SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid) "
+                        "FROM pg_constraint WHERE connamespace = 'tainttrace'::regnamespace "
+                        "AND conrelid::regclass::text <> 'tainttrace.alembic_version' "
+                        "UNION ALL SELECT tablename, indexname, indexdef FROM pg_indexes "
+                        "WHERE schemaname = 'tainttrace' AND tablename <> 'alembic_version' "
+                        "ORDER BY 1, 2, 3"
+                    )
+                ).all()
+            )
+        engine.dispose()
+    assert described[0] == described[1] and len(described[0]) > 25
+
+
+def test_an_old_schema_is_refused(empty_database):
+    schema.upgrade(empty_database)
+    engine = schema.engine_for(empty_database, OWNER)
+    with engine.connect() as connection:
+        schema.check_versions(connection)
+        schema.downgrade(empty_database, "0001")
+        with pytest.raises(DatabaseProblem, match="db migrate"):
+            schema.check_versions(connection)
+    engine.dispose()
+
+
+# Permissions
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE tainttrace.review_events SET rationale = 'changed'",
+        "DELETE FROM tainttrace.review_events",
+        "TRUNCATE tainttrace.review_events",
+        "UPDATE tainttrace.findings SET message = 'changed'",
+        "DELETE FROM tainttrace.findings",
+        "UPDATE tainttrace.scans SET project_key = 'other'",
+        "UPDATE tainttrace.investigations SET project_key = 'other'",
+        "UPDATE tainttrace.investigations SET finding_id = id",
+        "DELETE FROM tainttrace.investigations",
+        "DELETE FROM langgraph.checkpoints",
+        "UPDATE tainttrace.alembic_version SET version_num = '0001'",
+        "ALTER TABLE tainttrace.review_events DISABLE TRIGGER ALL",
+        "DROP TABLE tainttrace.jobs",
+        "CREATE TABLE tainttrace.extra (id integer)",
+        "CREATE TABLE public.extra (id integer)",
+        "CREATE TEMPORARY TABLE extra (id integer)",
+        "SET ROLE tainttrace_owner",
+        "SET session_replication_role = 'replica'",
+    ],
+)
+def test_the_application_role_cannot_change_history_or_the_schema(database, statement):
+    with database.connect(APP) as app:
+        add_case(app)
+        with pytest.raises(errors.InsufficientPrivilege):
+            app.execute(statement)
+        app.rollback()
+
+
+@pytest.mark.parametrize("table", ["scans", "findings", "review_events"])
+def test_even_the_owner_role_cannot_rewrite_history_by_accident(database, table):
+    column = {"scans": "source", "findings": "message", "review_events": "rationale"}[table]
+    with database.connect(OWNER) as owner:
+        add_case(owner)
+        owner.execute("SAVEPOINT before")
+        for statement in (
+            f"UPDATE tainttrace.{table} SET {column} = 'local'",
+            f"DELETE FROM tainttrace.{table}",
+            f"TRUNCATE tainttrace.{table} CASCADE",
+        ):
+            with pytest.raises(errors.RaiseException, match="never changed or deleted"):
+                owner.execute(statement)
+            owner.execute("ROLLBACK TO before")
+        owner.rollback()
+
+
+def test_roles_have_no_extra_rights_and_other_roles_cannot_connect(cluster, database):
+    with database.connect(ADMIN) as admin:
+        rights = admin.execute(
+            "SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls "
+            "FROM pg_roles WHERE rolname IN (%s, %s)",
+            (OWNER, APP),
+        ).fetchall()
+        admin.execute("CREATE ROLE stranger")
+        allowed = admin.execute(
+            "SELECT has_database_privilege('stranger', current_database(), 'CONNECT')"
+        ).fetchone()
+        admin.rollback()
+    assert rights == [(False,), (False,)] and allowed == (False,)
+
+
+# Rules in the tables
+
+
+def test_rows_cannot_point_into_another_project(database):
+    with database.connect(APP) as app:
+        with pytest.raises(errors.ForeignKeyViolation, match="findings_scan"):
+            add_case(app, finding_project="two")
+
+
+def test_a_case_cannot_close_without_a_persons_decision(database):
+    with database.connect(APP) as app:
+        with pytest.raises(errors.CheckViolation, match="closed_by_person"):
+            add_case(app, disposition="DISMISSED")
+
+
+def test_job_rules(database):
+    insert = (
+        "INSERT INTO tainttrace.jobs (id, project_key, finding_id, state, attempts) "
+        "VALUES (%s, 'one', %s, %s, %s)"
+    )
+    with database.connect(APP) as app:
+        _, finding, _ = add_case(app)
+        app.execute(insert, (uuid4(), finding, "done", 1))
+        app.execute(insert, (uuid4(), finding, "queued", 0))
+        app.execute("SAVEPOINT before")
+        for state, attempts, error in (
+            ("waiting", 0, errors.UniqueViolation),  # One active job for each alert.
+            ("running", 0, errors.CheckViolation),  # Running needs a lease.
+            ("failed", 3, errors.CheckViolation),
+            ("lost", 0, errors.CheckViolation),
+        ):
+            with pytest.raises(error):
+                app.execute(insert, (uuid4(), finding, state, attempts))
+            app.execute("ROLLBACK TO before")
+        app.rollback()
+
+
+def test_unusual_text_is_kept_exactly(database):
+    text = 'quote " slash \\ null \0 hidden \u202e emoji \U0001f600'
+    with database.connect(APP) as app:
+        _, _, case = add_case(app)
+        app.execute(
+            "UPDATE tainttrace.investigations SET record = %s WHERE id = %s",
+            (json.dumps({"text": text}), case),
+        )
+        row = app.execute("SELECT record FROM tainttrace.investigations WHERE id = %s", (case,))
+        assert row.fetchone()[0] == {"text": text}
+        app.rollback()

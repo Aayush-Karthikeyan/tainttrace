@@ -23,6 +23,13 @@ review = [
     "langgraph-checkpoint-sqlite==3.2.0",
     "sqlite-vec==0.1.9",
 ]
+# The private PostgreSQL store. It uses an installed PostgreSQL 17.
+database = [
+    "alembic==1.20.1",
+    "langgraph-checkpoint-postgres==3.3.0",
+    "psycopg[binary]==3.3.11",
+    "sqlalchemy==2.1.10",
+]
 
 [dependency-groups]
 dev = ["pytest>=9,<10", "ruff>=0.15,<1"]

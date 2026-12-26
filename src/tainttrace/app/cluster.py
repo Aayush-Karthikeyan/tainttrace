@@ -1,0 +1,237 @@
+"""A private PostgreSQL server for this project, separate from any installed service.
+
+It uses the installed PostgreSQL programs with its own data directory, port and passwords. Every
+command names that directory, so no other server can be started, stopped or changed from here.
+"""
+
+import csv
+import os
+import secrets
+import shutil
+import socket
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import psycopg
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+
+HOST, PORT, NAME = "127.0.0.1", 54329, "tainttrace"
+HOME = Path(".local/postgres")
+MAJOR = "17"
+ADMIN, OWNER, APP = "tainttrace_admin", "tainttrace_owner", "tainttrace_app"
+_INSTALLED = Path(r"C:\Program Files\PostgreSQL") / MAJOR / "bin"
+_SYSTEM, _ADMINISTRATORS = "*S-1-5-18", "*S-1-5-32-544"
+
+# Errors are logged as short codes. Statements and row values could contain source text.
+_SETTINGS = """
+# TaintTrace private server
+listen_addresses = '127.0.0.1'
+port = {port}
+cluster_name = 'tainttrace'
+max_connections = 30
+shared_buffers = 32MB
+min_wal_size = 32MB
+max_wal_size = 256MB
+password_encryption = 'scram-sha-256'
+log_error_verbosity = terse
+log_min_error_statement = panic
+log_statement = 'none'
+"""
+
+
+class DatabaseProblem(ValueError):
+    """The private database cannot be used. The message never contains stored data."""
+
+
+@dataclass(frozen=True)
+class Database:
+    """Where one database is and which password files belong to it."""
+
+    home: Path
+    port: int = PORT
+    name: str = NAME
+
+    def conninfo(self, role: str, *, schema: str = "", read_only: bool = False) -> str:
+        """Build connection settings that name a password file and never hold a password."""
+        options = ["-c lock_timeout=15s", "-c statement_timeout=30s"]
+        if schema:
+            options.append(f"-c search_path={schema}")
+        if read_only:
+            options.append("-c default_transaction_read_only=on")
+        return make_conninfo(
+            host=HOST,
+            port=self.port,
+            dbname=self.name,
+            user=role,
+            passfile=str(self.password_file(role)),
+            require_auth="scram-sha-256",
+            sslmode="disable",
+            gssencmode="disable",
+            connect_timeout=5,
+            application_name="tainttrace",
+            options=" ".join(options),
+        )
+
+    def password_file(self, role: str) -> Path:
+        return self.home.resolve() / f"{role}.pgpass"
+
+    def connect(self, role: str, **options) -> psycopg.Connection:
+        if not self.password_file(role).is_file():
+            raise DatabaseProblem("The private database does not exist yet. Use `db init`.")
+        try:
+            return psycopg.connect(self.conninfo(role), **options)
+        except psycopg.OperationalError as error:
+            raise DatabaseProblem(
+                f"The private database on port {self.port} did not accept the connection. "
+                "Use `db status`, then `db start`."
+            ) from error
+
+
+def programs() -> Path:
+    """Find the installed PostgreSQL programs and check their major version."""
+    chosen = os.environ.get("TAINTTRACE_PG_BIN")
+    found = shutil.which("postgres")
+    folder = Path(chosen) if chosen else _INSTALLED
+    if not chosen and not folder.is_dir() and found:
+        folder = Path(found).parent
+    if not (folder / "initdb.exe").is_file() and not (folder / "initdb").is_file():
+        raise DatabaseProblem(f"PostgreSQL {MAJOR} was not found. Set TAINTTRACE_PG_BIN.")
+    if f" {MAJOR}." not in version(folder):
+        raise DatabaseProblem(f"PostgreSQL {MAJOR} is required. Found: {version(folder)}.")
+    return folder
+
+
+def version(folder: Path) -> str:
+    result = subprocess.run(
+        [folder / "postgres", "--version"], capture_output=True, text=True, timeout=20
+    )
+    return result.stdout.strip()
+
+
+def port_is_free(port: int) -> bool:
+    with socket.socket() as probe:
+        if os.name == "nt":
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            probe.bind((HOST, port))
+        except OSError:
+            return False
+        return True
+
+
+def _restrict(folder: Path) -> None:
+    """Allow only this Windows account, the system and administrators."""
+    if os.name != "nt":
+        folder.chmod(0o700)
+        return
+    who = subprocess.run(
+        ["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, check=True
+    )
+    user = f"*{next(csv.reader([who.stdout.strip()]))[1]}"
+    grants = [f"{name}:(OI)(CI)F" for name in (user, _SYSTEM, _ADMINISTRATORS)]
+    subprocess.run(
+        ["icacls", str(folder), "/inheritance:r", "/grant:r", *grants],
+        capture_output=True,
+        check=True,
+    )
+
+
+class Cluster:
+    """Create, start and stop the server that lives in one directory."""
+
+    def __init__(self, home: Path = HOME, port: int = PORT) -> None:
+        self.home, self.port = home, port
+        self.data, self.log = home / "data", home / "server.log"
+        self.tools = home / "last-command.log"
+        self.database = Database(home, port)
+
+    def _run(self, program: str, *arguments: str | Path, timeout: float = 90) -> int:
+        # The server would keep an output pipe open, so output goes to a file. A hidden console
+        # of its own keeps Ctrl+C and a closed terminal from stopping the server.
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        flags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        with self.tools.open("wb") as output:
+            return subprocess.run(
+                [programs() / program, *arguments],
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                creationflags=flags,
+                timeout=timeout,
+            ).returncode
+
+    def exists(self) -> bool:
+        return (self.data / "PG_VERSION").is_file()
+
+    def running(self) -> bool:
+        return self.exists() and self._run("pg_ctl", "status", "-D", self.data) == 0
+
+    def create(self, *, extra_settings: str = "") -> None:
+        """Create an empty server directory with random passwords. Nothing is overwritten."""
+        if self.home.exists() and any(self.home.iterdir()):
+            raise DatabaseProblem(f"{self.home} is not empty. Nothing was changed.")
+        if not port_is_free(self.port):
+            raise DatabaseProblem(f"Port {self.port} is already in use. Nothing was changed.")
+        programs()
+        self.home.mkdir(parents=True, exist_ok=True)
+        _restrict(self.home)
+        passwords = {role: secrets.token_urlsafe(32) for role in (ADMIN, OWNER, APP)}
+        for role, password in passwords.items():
+            line = f"{HOST}:{self.port}:*:{role}:{password}\n"
+            self.database.password_file(role).write_text(line, encoding="ascii", newline="\n")
+        first = self.home / "first-password"
+        first.write_text(passwords[ADMIN], encoding="ascii")
+        try:
+            code = self._run(
+                "initdb", "-D", self.data, "-U", ADMIN, f"--pwfile={first}",
+                "--auth=scram-sha-256", "--encoding=UTF8", "--locale-provider=builtin",
+                "--locale=C", "--builtin-locale=C.UTF-8", "--data-checksums",
+                "--no-instructions", timeout=180,
+            )  # fmt: skip
+        finally:
+            first.unlink()
+        if code:
+            raise DatabaseProblem(f"PostgreSQL could not create its files. Read {self.tools}.")
+        with (self.data / "postgresql.conf").open("a", encoding="utf-8", newline="\n") as settings:
+            settings.write(_SETTINGS.format(port=self.port) + extra_settings)
+
+    def start(self) -> None:
+        if not self.exists():
+            raise DatabaseProblem("The private database does not exist yet. Use `db init`.")
+        if self.running():
+            return
+        if not port_is_free(self.port):
+            raise DatabaseProblem(f"Port {self.port} is used by another program.")
+        if self._run("pg_ctl", "start", "-D", self.data, "-l", self.log, "-w", "-t", "60"):
+            raise DatabaseProblem(f"The server did not start. Read {self.log}.")
+
+    def stop(self) -> None:
+        if self.running() and self._run("pg_ctl", "stop", "-D", self.data, "-m", "fast", "-w"):
+            raise DatabaseProblem("The server did not stop.")
+
+    def create_roles(self) -> None:
+        """Add the migration owner and the restricted application role."""
+        with Database(self.home, self.port, "postgres").connect(ADMIN, autocommit=True) as admin:
+            for role in (OWNER, APP):
+                password = self.database.password_file(role).read_text("ascii").strip()
+                admin.execute(
+                    sql.SQL(
+                        "CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION "
+                        "NOBYPASSRLS PASSWORD {}"
+                    ).format(sql.Identifier(role), sql.Literal(password.rsplit(":", 1)[1]))
+                )
+
+    def create_database(self, name: str = NAME) -> Database:
+        """Add an empty database that only the two project roles can open."""
+        database = sql.Identifier(name)
+        with Database(self.home, self.port, "postgres").connect(ADMIN, autocommit=True) as admin:
+            admin.execute(
+                sql.SQL("CREATE DATABASE {} OWNER {}").format(database, sql.Identifier(OWNER))
+            )
+            admin.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(database))
+            admin.execute(
+                sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(database, sql.Identifier(APP))
+            )
+        return Database(self.home, self.port, name)
