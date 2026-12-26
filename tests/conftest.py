@@ -47,3 +47,13 @@ def database(cluster):
     shared = cluster.create_database("tainttrace_test")
     upgrade(shared)
     return shared
+
+
+@pytest.fixture(autouse=True)
+def private_heavy_lock(tmp_path, monkeypatch):
+    """Every test gets its own lock file, so parallel test runs never wait for each other."""
+    from tainttrace import review_store
+
+    lock = tmp_path / "heavy-lock.sqlite"
+    monkeypatch.setenv("TAINTTRACE_HEAVY_LOCK", str(lock))
+    monkeypatch.setattr(review_store, "HEAVY_LOCK", lock)

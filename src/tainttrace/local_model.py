@@ -77,18 +77,29 @@ class LocalModel:
         free = self._memory()
         return free is None or free >= FREE_MEMORY_NEEDED
 
-    def prepare(self) -> None:
-        """Load the model if there is room for it. Other models are freed only when needed."""
+    def capacity(self) -> str | None:
+        """Why the model cannot run now, or None. A model that is already loaded needs no room."""
         problem = self.problem()
         if problem:
-            raise ModelUnavailable(problem)
+            return problem
         loaded = self._request("/api/ps", None, timeout=5)["models"]
         if any(item["name"] == NAME for item in loaded):
-            return
+            return None
         if not self._enough_memory():
             unload_models(self._request)
             if not self._enough_memory():
-                raise ModelUnavailable("insufficient_memory")
+                return "insufficient_memory"
+        return None
+
+    def prepare(self) -> None:
+        """Load the model if there is room for it. Other models are freed only when needed."""
+        problem = self.capacity()
+        if problem:
+            raise ModelUnavailable(problem)
+        if any(
+            item["name"] == NAME for item in self._request("/api/ps", None, timeout=5)["models"]
+        ):
+            return
         # Loading first keeps slow disk reads out of the time allowed for the reply.
         self._request("/api/generate", {"model": NAME, "options": SETTINGS}, timeout=_LOAD_SECONDS)
 

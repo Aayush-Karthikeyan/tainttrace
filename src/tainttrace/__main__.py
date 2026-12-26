@@ -19,6 +19,10 @@ def main() -> int:
         commands.add_parser("review", help="investigate alerts and record your decisions")
     )
     commands.add_parser("db", help="manage the private PostgreSQL database")
+    if sys.argv[1:2] == ["app"]:
+        from tainttrace.app import cli
+
+        return cli.main(sys.argv[2:])
     if sys.argv[1:2] == ["db"]:
         try:
             from tainttrace.app import database_cli

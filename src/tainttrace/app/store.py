@@ -14,6 +14,7 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from psycopg.rows import dict_row
 
+from tainttrace import review_store
 from tainttrace.app.cluster import APP, HOME, Database, DatabaseProblem
 from tainttrace.app.records import (
     RecordConflict,
@@ -29,7 +30,7 @@ from tainttrace.evidence import RepositoryEvidence
 from tainttrace.method_review import MethodReviewWorkflow, Recommender
 from tainttrace.review import ReviewConflict, ReviewRecord, ReviewSubmission, _thread_config
 from tainttrace.semgrep import ScanReport
-from tainttrace.verdict import ScanBinding, _finding_hash
+from tainttrace.verdict import ScanBinding, _finding_hash, snapshot_digest
 
 _RUN = "investigation"
 _WAIT_SECONDS = 15
@@ -80,6 +81,7 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
         model: Recommender | None = None,
     ) -> None:
         self.project = project
+        self._scan_for: str | None = None
         self._engine, self._checkpoints = engine, checkpoints
         self._copier = checkpoints.copier = RecordCopier(engine, checkpoints)
         # Database locks belong to a connection, so threads that share it need their own.
@@ -88,14 +90,17 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
 
     @contextmanager
     def _running(self) -> Iterator[None]:
-        busy = ReviewConflict("Another investigation is running.")
+        """One model investigation at a time, across processes and across both stores."""
+        busy = "Another investigation is running."
         if not self._threads["run"].acquire(blocking=False):
-            raise busy
+            raise ReviewConflict(busy)
         try:
             if not self._checkpoints.try_lock(_RUN):
-                raise busy
+                raise ReviewConflict(busy)
             try:
-                yield
+                shared = review_store._file_lock(review_store.HEAVY_LOCK, wait=0, busy=busy)
+                with shared():
+                    yield
             finally:
                 self._checkpoints.unlock(_RUN)
         finally:
@@ -115,10 +120,17 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
             finally:
                 self._checkpoints.unlock(key)
 
-    def record_scan(self, report: ScanReport, binding: ScanBinding) -> None:
-        """Save every alert of a scan. The same scan of unchanged source is saved once."""
-        snapshot, hashes = binding.snapshot_sha256, list(binding.finding_hashes)
-        scan = scan_id(self.project, snapshot, "local", hashes)
+    def record_scan(self, report: ScanReport, binding: ScanBinding) -> str:
+        """Save every alert of a local scan. The same scan of unchanged source is saved once."""
+        return self._save(report, binding.snapshot_sha256, "local", list(binding.finding_hashes))
+
+    def record_import(self, report: ScanReport, digest: str) -> str:
+        """Save an imported report. Its digest identifies it; it never becomes a local binding."""
+        snapshot = snapshot_digest(self._repository)
+        return self._save(report, snapshot, "imported", [digest])
+
+    def _save(self, report: ScanReport, snapshot: str, source: str, hashes: list[str]) -> str:
+        scan = scan_id(self.project, snapshot, source, hashes)
         with self._engine.begin() as connection:
             save_once(
                 connection,
@@ -127,7 +139,7 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
                     "id": scan,
                     "project_key": self.project,
                     "snapshot_sha256": snapshot,
-                    "source": "local",
+                    "source": source,
                     "scanner_version": report.scanner_version,
                     "finding_hashes": hashes,
                 },
@@ -135,14 +147,22 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
             for finding in report.findings:
                 row = finding_row(scan, self.project, finding.model_dump(mode="json"))
                 save_once(connection, findings, row)
+        return scan
+
+    def has_case(self, investigation_id: str) -> bool:
+        """Whether a checkpoint exists for this investigation, so that it must be resumed."""
+        values = self._graph.get_state(_thread_config(investigation_id)).values
+        return "record" in values
 
     def _origin(self, record: ReviewRecord) -> dict:
         """Facts that a checkpoint needs so that its rows can be built again from it alone."""
         binding = record.scan_binding
-        source = "local" if binding else "imported"
-        finding = record.investigation.finding
-        hashes = list(binding.finding_hashes) if binding else [_finding_hash(finding)]
-        scan = scan_id(self.project, record.snapshot_sha256, source, hashes)
+        scan = self._scan_for
+        if scan is None:  # Older callers name no scan. Their scan is found by its contents.
+            source = "local" if binding else "imported"
+            finding = record.investigation.finding
+            hashes = list(binding.finding_hashes) if binding else [_finding_hash(finding)]
+            scan = scan_id(self.project, record.snapshot_sha256, source, hashes)
         with self._engine.connect() as connection:
             query = sa.select(scans.c.scanner_version).where(scans.c.id == scan)
             scanner = connection.execute(query).scalar()
@@ -204,8 +224,13 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
                 found.append(self.get(key))
         return found
 
-    def start(self, finding, **options) -> ReviewRecord:
-        record = super().start(finding, **options)
+    def start(self, finding, *, scan_id: str | None = None, **options) -> ReviewRecord:
+        """Open a case for a finding that a saved scan holds. The scan is recorded in the case."""
+        self._scan_for = scan_id
+        try:
+            record = super().start(finding, **options)
+        finally:
+            self._scan_for = None
         self._finish_copy(record.investigation.investigation_id)
         return record
 
@@ -254,6 +279,7 @@ def open_database_review(
     database: Database | None = None,
     project: str | None = None,
     model: Recommender | None = None,
+    catch_up: bool = True,
 ) -> Iterator[DatabaseReviewWorkflow]:
     """Connect with the restricted role, check the schema and copy cases that are behind."""
     database = database or Database(HOME)
@@ -269,7 +295,8 @@ def open_database_review(
                 checkpoints=checkpoints,
                 model=model,
             )
-            workflow._copier.catch_up()
+            if catch_up:
+                workflow._copier.catch_up()
             yield workflow
     except (psycopg.Error, sa.exc.SQLAlchemyError) as error:
         raise DatabaseProblem(

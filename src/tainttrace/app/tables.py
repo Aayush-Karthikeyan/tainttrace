@@ -124,9 +124,16 @@ jobs = sa.Table(
     metadata,
     sa.Column("id", UUID, primary_key=True),
     sa.Column("project_key", sa.Text, nullable=False),
-    sa.Column("finding_id", UUID, nullable=False),
+    sa.Column("kind", sa.Text, nullable=False, server_default="investigation"),
+    sa.Column("finding_id", UUID),
+    # Created with the job, so a crash cannot leave an investigation without its job.
     sa.Column("investigation_id", UUID),
+    sa.Column("scan_id", UUID),
+    sa.Column("payload", sa.JSON(none_as_null=True)),
     sa.Column("state", sa.Text, nullable=False, server_default="queued"),
+    sa.Column("wait_reason", sa.Text),
+    sa.Column("not_before", _time, nullable=False, server_default=sa.func.now()),
+    sa.Column("fence", sa.Integer, nullable=False, server_default="0"),
     sa.Column("lease_owner", sa.Text),
     sa.Column("lease_expires_at", _time),
     sa.Column("attempts", sa.Integer, nullable=False, server_default="0"),
@@ -138,15 +145,16 @@ jobs = sa.Table(
         [findings.c.id, findings.c.project_key],
         name="jobs_finding",
     ),
-    sa.ForeignKeyConstraint(
-        ["investigation_id", "finding_id"],
-        [investigations.c.id, investigations.c.finding_id],
-        name="jobs_investigation",
-    ),
     sa.CheckConstraint(
         "state IN ('queued', 'running', 'waiting', 'done', 'failed')", name="jobs_state"
     ),
     sa.CheckConstraint("attempts BETWEEN 0 AND 2", name="jobs_attempts"),
+    sa.CheckConstraint("kind IN ('investigation', 'scan', 'import')", name="jobs_kind"),
+    sa.CheckConstraint("fence >= 0", name="jobs_fence"),
+    sa.CheckConstraint(
+        "(kind = 'investigation') = (finding_id IS NOT NULL)", name="jobs_kind_target"
+    ),
+    sa.CheckConstraint("(kind = 'import') = (payload IS NOT NULL)", name="jobs_payload"),
     sa.CheckConstraint(
         "state <> 'running' OR (lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)",
         name="jobs_running_has_lease",
@@ -157,4 +165,19 @@ jobs = sa.Table(
         unique=True,
         postgresql_where=sa.text(ACTIVE_JOB),
     ),
+    sa.Index(
+        "jobs_one_active_project_job",
+        "project_key",
+        unique=True,
+        postgresql_where=sa.text(
+            "kind <> 'investigation' AND state IN ('queued', 'running', 'waiting')"
+        ),
+    ),
+    sa.Index(
+        "jobs_one_per_investigation",
+        "investigation_id",
+        unique=True,
+        postgresql_where=sa.text("investigation_id IS NOT NULL"),
+    ),
+    sa.Index("jobs_due", "state", "not_before"),
 )

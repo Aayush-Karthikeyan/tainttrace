@@ -218,11 +218,12 @@ class MethodReviewWorkflow(ReviewWorkflow):
         scan_binding: ScanBinding | None = None,
         pause_after: Pause | None = None,
         progress: Progress | None = None,
+        investigation_id: str | None = None,
     ) -> ReviewRecord:
         """Open a new case and run it until it needs a person."""
         with self._run_lock():
             snapshot = _check_source(lambda: snapshot_digest(self._repository))
-            key = str(uuid4())
+            key = investigation_id or str(uuid4())
             record = ReviewRecord(
                 investigation=InvestigationState(
                     investigation_id=key,
