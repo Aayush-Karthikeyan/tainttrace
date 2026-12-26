@@ -71,6 +71,20 @@ target because too few answers had complete proof. Treat a recommendation as a s
 
 Follow the [review walkthrough](docs/review-walkthrough.md) to try each part, including a killed run.
 
+### Optional: save reviews in PostgreSQL
+
+The planned web application needs a database server. TaintTrace can run its own private one with an installed PostgreSQL
+17. It uses a separate folder and port and does not touch any other PostgreSQL on the computer.
+
+```bash
+python -m tainttrace db init                                   # once
+python -m tainttrace db status                                 # also: start, stop, verify, shell
+python -m tainttrace review start path/to/project --alert 1 --postgres
+```
+
+Decisions cannot be changed or deleted by the application, and the tables can be rebuilt after a crash. Try it with the
+[database walkthrough](docs/database-walkthrough.md).
+
 ## Investigation workflow
 
 This is the earlier, model-directed agent. It is kept for experiments and tests.
@@ -131,6 +145,7 @@ improve: the agent sent all 14 alerts to review, and no arm dismissed an alert. 
 
 - [Review walkthrough](docs/review-walkthrough.md): scan, investigate, recover and decide
 - [Manual walkthrough](docs/walkthrough.md): the scanner, the resolver and the first agent, step by step
+- [Database walkthrough](docs/database-walkthrough.md): the private PostgreSQL server and its tables
 - [Phase 4 plan](docs/phase-4-plan.md)
 - [Architecture and MVP scope](docs/architecture.md)
 - [Roadmap and prerequisites](docs/roadmap.md)

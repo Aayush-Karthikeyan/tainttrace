@@ -1,7 +1,7 @@
 # Phase 4 plan: a local review application
 
-**Status: checkpoint 4A is complete and waits for the maintainer's review. 4B to 4E are not started, and each needs
-approval.** The maintainer approved the plan's direction on December 25, 2026, with these decisions:
+**Status: checkpoint 4A is published. Checkpoint 4B is complete and waits for the maintainer's review. 4C to 4E are not
+started, and each needs approval.** The maintainer approved the plan's direction on December 25, 2026, with these decisions:
 
 - A separate private PostgreSQL cluster in 4B. The existing PostgreSQL data is not touched.
 - A person confirms every final decision, including alerts that the guard accepts. The guard's code does not change.
@@ -15,6 +15,18 @@ Delivered: the [persistent review](architecture.md#persistent-review), the `revi
 - When the reported method itself cannot be read, the model is not asked. No answer could have been supported.
 - A run lock allows one investigation at a time, ahead of the worker planned for 4C.
 - `review_events` in 4B should include the reviewer name, which decisions now store.
+
+### Result of 4B
+
+Delivered: the [PostgreSQL store](architecture.md#postgresql-store), the `db` command, `review --postgres` and a
+[walkthrough](database-walkthrough.md). Differences from the text below:
+
+- `record` is `json` and not `jsonb`, which refuses some characters that a model can produce.
+- `request_id` is unique within a case, as in the engine, and not across all cases.
+- A job names its finding. The case is added when the investigation starts, because the workflow creates its identifier.
+- The start-up check also compares old rows with the checkpoint that they came from before it moves them forward.
+- `scans` cannot be changed either.
+- Importing Semgrep reports stays in 4C.
 
 ## Objective
 
@@ -254,7 +266,8 @@ Cost is CAD $0. No package is installed until the plan is approved.
 
 ## Decisions for the maintainer
 
-Decisions 1, 2 and 4 were made on December 25, 2026, as recommended. Decision 3 is still open.
+Decisions 1, 2 and 4 were made on December 25, 2026, as recommended. For decision 3, the database packages were approved
+and installed in 4B (6.4 MB). FastAPI and the web packages are still open.
 
 1. **Database.** Recommended: a separate private PostgreSQL cluster in `.local/`, on port 54329, made with the installed
    17.9 programs. Your existing `postgresql-x64-17` service and its data are not touched. The other choice is a Docker

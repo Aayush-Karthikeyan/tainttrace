@@ -381,6 +381,91 @@ the time and the token counts.
 right-to-left marks from source or model text are shown as codes, so they cannot change the terminal. Evidence is hidden
 when the project no longer matches its snapshot.
 
+### PostgreSQL store
+
+Checkpoint 4B adds a second place to save reviews, for the planned application. `review --postgres` uses it. The SQLite
+store stays the default and did not change. Both run the same workflow, and the same tests run on both.
+
+**The words.** PostgreSQL is a database server: a program that keeps tables and answers questions about them. A *schema*
+is a named group of tables. A *migration* is a numbered step that changes the tables, so every database can be brought
+to the same version. A *transaction* is a group of changes that happens completely or not at all. A *role* is a database
+account with its own permissions.
+
+#### A private server
+
+`python -m tainttrace db init` creates a server in `.local/postgres/` with the installed PostgreSQL 17 programs. It
+listens on `127.0.0.1:54329` only. Every start, stop and status command names that folder, and no command addresses a
+Windows service, so another PostgreSQL on the computer cannot be changed from here. The folder can be opened by the
+current Windows account, the system and administrators.
+
+Passwords are random and stay in files in that folder. Addresses and error messages never contain them. The server log
+holds error codes and rule names, without SQL statements or stored values. Page checksums are on, so PostgreSQL notices
+damaged files.
+
+| Role | Used for | Can do |
+| --- | --- | --- |
+| `tainttrace_admin` | Creating the server, roles and database | Everything on this private server |
+| `tainttrace_owner` | Migrations | Change the two schemas |
+| `tainttrace_app` | Every review | Read and add rows. Change progress columns of `investigations` and `jobs`. It cannot delete, and it cannot change scans, findings or decisions |
+
+A trigger also refuses changes to scans, findings and decisions by the owner role.
+
+#### Two schemas
+
+| Schema | Tables | Managed by |
+| --- | --- | --- |
+| `langgraph` | The saved state after each step (checkpoints) | LangGraph's `PostgresSaver` |
+| `tainttrace` | `scans`, `findings`, `investigations`, `review_events`, `jobs` | Alembic migrations in `app/migrations/` |
+
+`investigations.record` holds the complete engine record: source hashes, scan binding, evidence, gaps, citation results,
+model identity and decisions. Its other columns are for lists and filters. The record is stored as `json` and not as
+`jsonb`, because `jsonb` refuses some characters that a model can produce. `jobs` has rules and tests, and no worker
+uses it until 4C.
+
+#### Checkpoints decide, tables follow
+
+LangGraph writes its checkpoint through its own connection, so a checkpoint and the table rows cannot share one
+transaction. The checkpoint therefore decides what is true, and the rows are a copy of it:
+
+| Situation | What happens |
+| --- | --- |
+| Rows are missing | They are built again from the checkpoint |
+| Rows are behind | They are checked against the older checkpoint that they came from, and then moved forward |
+| Rows are current | Nothing is written |
+| Anything else: a changed row, a missing decision, a missing or unreadable checkpoint | The case is **blocked**. No decision is accepted and nothing is repaired |
+
+The copy runs after each step in one transaction, when a project is opened, and before each decision. Repeating it
+changes nothing. If the program stops between the checkpoint and the copy, the next start finishes the copy without
+asking the model again. If only the copy fails, the message says that the step is saved, and sending the same decision
+again is safe. All rows can be rebuilt from the checkpoints, except alerts that were scanned and never investigated. A
+new scan of the same source gives those the same identifiers.
+
+#### Several processes
+
+One investigation at a time can use the model, and one process at a time can change a case. Both rules use PostgreSQL
+locks that belong to the connection that writes the checkpoints. If that connection is lost, the lock is released **and**
+the process can no longer write, so a process cannot continue without its lock. Two decisions on the same revision give
+one success and one refusal. A unique key on case and revision is the second barrier.
+
+#### Projects
+
+A project key is the folder name and a hash of the full path. It is stored in the checkpoint and in every row, and
+foreign keys include it, so a row cannot point into another project. A case of another project is reported as not found.
+Moving a project folder gives it a new key.
+
+#### Limits
+
+- The SQLite and PostgreSQL stores have separate locks. Do not investigate with both at the same time.
+- Cases are not moved from SQLite to PostgreSQL.
+- There is no automatic backup. The server must be started again after Windows restarts.
+- LangGraph needs permission to update its own checkpoint rows, so those are not append-only. A changed checkpoint is
+  found by comparison with the rows.
+- The roles prevent mistakes and limit the application. They do not protect against another program that runs under the
+  same Windows account, because it could read the password files.
+- A blocked case stays blocked. There is no repair command. Start a new case.
+
+The [database walkthrough](database-walkthrough.md) shows each of these parts.
+
 ### One unreadable file
 
 The resolver must know every class in the project to be sure which method a call reaches. If one Java file cannot be
@@ -410,5 +495,5 @@ Authorize the snapshot root outside the model. Resolve repository paths inside i
 
 ## Planned application
 
-The [Phase 4 plan](phase-4-plan.md) describes the proposed local application: FastAPI, one background worker, Next.js and
-PostgreSQL. It is not implemented and needs approval.
+The [Phase 4 plan](phase-4-plan.md) describes the local application. The [PostgreSQL store](#postgresql-store) exists.
+FastAPI, the background worker and Next.js are not implemented and need approval.

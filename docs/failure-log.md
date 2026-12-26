@@ -35,5 +35,7 @@
 | Checkpoint 4A lost replies | The earlier review workflow saved its first state only after the whole investigation, so a crash lost a finished model reply. | Fixed in the new workflow. Tests kill a real process during and after the model step. |
 | Checkpoint 4A unreadable files | One Java file that cannot be parsed makes every alert in the project incomplete: 6 of 8 fixture alerts were complete before, 0 of 8 after. | Known limitation, [measured](architecture.md#one-unreadable-file). `review check` names the files. Alerts go to review. |
 | Checkpoint 4A cautious gaps | On the fixtures, a counter in an unrelated logging helper is reported as missing code, because the helper receives the same variable as the query. | Accepted. It can only send more alerts to review. |
+| Checkpoint 4B weak test | The first test of two simultaneous decisions also passed with the lock removed, because the decisions rarely overlapped. | Fixed. The test forces the overlap, and it fails without the lock. |
+| Checkpoint 4B two stores | SQLite and PostgreSQL have separate locks, so two investigations could load the model at the same time if both stores are used at once. | Known limitation. The application will use PostgreSQL only. |
 
 Benchmark evaluation begins in Phase 1B. For each verified failure, record the run and case IDs, expected and observed outcomes, affected evidence or tools, cause, remediation and regression check. Record unresolved failures alongside fixes and redact private references.

@@ -16,7 +16,8 @@
 | 3.1. Evidence and model comparison | Fixed, model-directed and hybrid retrieval, and a stronger local model | [Approved](phase-3.1-proposal.md). Stopped at the model gate with a [negative result](evaluation.md#phase-31). `gpt-oss:20b` reasoned better than Qwen, and neither model met the citation check. |
 | 3.2. Complete evidence | Complete methods, explicit evidence gaps and an application-attached scanner location | Complete with a [negative result](evaluation.md#phase-32). `gpt-oss:20b` passed the development gate and failed validation, with 22 supported verdicts of the 26 needed. No vulnerable alert was dismissed in validation. The evaluation is closed. |
 | 4A. Engine workflow | Complete methods, `gpt-oss:20b`, crash recovery and human decisions in one saved workflow, with a command line | Complete. [Design](architecture.md#persistent-review) and [walkthrough](review-walkthrough.md). |
-| 4B to 4E. Application | PostgreSQL, FastAPI and a worker, Next.js, hardening | [Planned](phase-4-plan.md#checkpoints). Not started. Each needs approval. |
+| 4B. PostgreSQL | A private database with migrations, restricted roles, append-only history and recovery from checkpoints | Complete. [Design](architecture.md#postgresql-store) and [walkthrough](database-walkthrough.md). |
+| 4C to 4E. Application | FastAPI and a worker, Next.js, hardening | [Planned](phase-4-plan.md#checkpoints). Not started. Each needs approval. |
 | 5. Delivery | Containers, CI quality and security checks, optional approved AWS deployment | Planned |
 | 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
 | 7. Release | Measured results, limitations, demonstration and licensing review | Planned |
@@ -39,9 +40,9 @@ The maintainer closed the Phase 3 evaluation on December 24, 2026. One correctio
 [citation check](architecture.md#citation-check) now accepts a quote that holds a hidden name. It changed no official
 result.
 
-Checkpoint 4A is complete. The next step is the maintainer's own run of the
-[review walkthrough](review-walkthrough.md). Checkpoint 4B, a private PostgreSQL database, then needs approval and a
-download of about 6 MB of Python packages.
+Checkpoint 4B is complete. The next step is the maintainer's own run of the
+[database walkthrough](database-walkthrough.md). Checkpoint 4C, the FastAPI service and the background worker, then needs
+approval.
 
 ## Cost and deployment
 
