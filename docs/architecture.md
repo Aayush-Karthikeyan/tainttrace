@@ -455,7 +455,7 @@ Moving a project folder gives it a new key.
 
 #### Limits
 
-- The SQLite and PostgreSQL stores have separate locks. Do not investigate with both at the same time.
+- The SQLite and PostgreSQL stores have separate locks for command-line runs. Checkpoint 4C makes the worker and the command line share one heavy lock, so run one investigation at a time.
 - Cases are not moved from SQLite to PostgreSQL.
 - There is no automatic backup. The server must be started again after Windows restarts.
 - LangGraph needs permission to update its own checkpoint rows, so those are not append-only. A changed checkpoint is
@@ -489,11 +489,88 @@ This is safe, because it only sends alerts to review. It also makes the tool muc
 `review check` names the files in advance. A narrower rule, for example one that ignores a broken file when no reachable
 name could come from it, could hide a real override. It needs its own design and tests and was not attempted.
 
+## Local API and worker
+
+Checkpoint 4C adds two processes. Both use the [PostgreSQL store](#postgresql-store) and neither runs an investigation
+inside a web request.
+
+- `python -m tainttrace app serve` runs the FastAPI application under Uvicorn, on `127.0.0.1:8000` only. It reads and
+  queues work. It never calls the model.
+- `python -m tainttrace app worker` claims queued jobs and runs them: scans, imports and investigations. It can run
+  several times at once, and each job is run by one worker at a time.
+- `python -m tainttrace app openapi --out docs/api/openapi.json` writes the API description, so the Phase 4D frontend can
+  generate its types from it.
+
+The routes are listed in the [API walkthrough](api-walkthrough.md#the-routes). Every route is under `/api/v1`.
+
+**The words.** A *job* is one unit of queued work, stored as a row in the `jobs` table. A *lease* is a time-limited claim
+on a job: the worker that holds it must renew it, or another worker may take the job. A *fence* is a number that rises
+each time a job is claimed. A *transaction* is a group of database changes that happen together or not at all.
+
+### Jobs, leases and fences
+
+- A job moves through `queued`, `running`, `waiting`, `done` and `failed`. A worker claims the oldest due job with
+  `FOR UPDATE SKIP LOCKED`, so two workers never wait for the same row. A claim sets a 60-second lease and adds one to the
+  fence.
+- A heartbeat thread renews the lease every 20 seconds while the job runs.
+- Every write by a worker names the job, its fence, its lease owner and the state `running`. A worker whose lease expired
+  is out of date: its writes match no row and are refused. The next claim takes the job and raises the fence.
+- A job may start at most two times. A job whose lease expired on its second start fails with `attempts_exhausted`
+  or `lease_expired`, and the failure is shown through the API.
+- Waiting does not use an attempt. A job waits, with a visible reason, when the model is missing, the model server is
+  down, free memory is below 16 GB, or another investigation holds the heavy lock. Lock contention returns the attempt it
+  used.
+- An investigation's identifier is chosen when its job is queued. A crash between queueing and starting cannot create a
+  second investigation. A repeated request for the same finding returns the active job, because the database allows only
+  one active job for each project scan and one job for each investigation.
+
+### Model, memory and the heavy lock
+
+- Before a job starts an investigation, the worker checks the model. It needs the installed model with the pinned digest
+  and 16 GB of free memory. A model that is already loaded needs no free memory and is not unloaded or loaded again.
+- `/health` never waits for the model server. A background check runs at most every 10 seconds, and the first answer
+  is `checking`.
+- Only one investigation runs at a time, across both storage modes. The worker and the command line take the same file
+  lock, and PostgreSQL also holds an advisory lock for the duration of a run. The file path can be changed with
+  `TAINTTRACE_HEAVY_LOCK`, which tests use.
+
+### Resume without asking again
+
+The worker resumes the LangGraph checkpoint for the investigation. A model reply that was saved is reused, and it is never
+requested again. The killed-worker test confirms this with a scripted model: the resumed run asks the model zero times.
+Checkpoints still decide the record. The worker copies the checkpoint into the tables, and a mismatch blocks the case.
+
+### Security boundary
+
+- The server binds to loopback only, and it allows only the `127.0.0.1` and `localhost` hosts, on ports 8000 and 3000. Other
+  hosts and origins are refused with 403. There is no CORS, and forwarded headers are not trusted.
+- `serve` writes a random startup token to `.local/app/startup-token.txt`. `POST /session` exchanges it for an HttpOnly,
+  SameSite=Strict cookie that lasts 8 hours. Sessions are kept in memory.
+- Every state-changing route needs a session and the header `X-TaintTrace-Request: 1`. Every other protected route needs
+  a session.
+- Project folders are read from `.local/app/projects.json`, which Git ignores. The API never accepts a path. Project names
+  must be lowercase letters and digits.
+- An import is limited to 2 MiB. Its size is checked before it is read, and it is validated with the same schema as a
+  scan. An imported finding never gains a local binding.
+- Error bodies have a code and a message, and never contain the token, a path or the request text.
+
+### Limits
+
+- Sessions and the startup token are lost when `serve` stops. The token stays valid until the next start.
+- Loopback HTTP has no `Secure` cookie flag. The planned Next.js proxy must keep the browser on one origin.
+- An investigation that failed before its checkpoint has no record. It can be queued again, but no decision is possible
+  for it yet.
+- A worker that loses its lease may still finish one model step. Its later writes are refused, and the heavy lock keeps
+  two investigations from running together.
+- Import payloads stay in the `jobs` table after the job is done. They are not yet removed.
+- The OpenAPI description does not yet declare the error body as a schema. Phase 4D will add it.
+- Only Windows with the private PostgreSQL cluster has been tested.
+
 ## Trust boundaries
 
 Authorize the snapshot root outside the model. Resolve repository paths inside it and reject escapes through absolute paths, traversal, symlinks or Windows junctions. Treat source, comments and scanner messages as untrusted data. Use read-only tools with explicit input and output limits, no arbitrary shell or network actions, and local inference by default. Record tool outcomes and failures, sanitize logs and keep raw source and labels out of public artifacts. Ground-truth data belongs exclusively to the scorer.
 
 ## Planned application
 
-The [Phase 4 plan](phase-4-plan.md) describes the local application. The [PostgreSQL store](#postgresql-store) exists.
-FastAPI, the background worker and Next.js are not implemented and need approval.
+The [Phase 4 plan](phase-4-plan.md) describes the local application. The [PostgreSQL store](#postgresql-store) and the [local API and worker](#local-api-and-worker) exist.
+Next.js is not implemented and needs approval.

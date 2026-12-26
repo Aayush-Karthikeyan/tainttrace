@@ -85,6 +85,23 @@ python -m tainttrace review start path/to/project --alert 1 --postgres
 Decisions cannot be changed or deleted by the application, and the tables can be rebuilt after a crash. Try it with the
 [database walkthrough](docs/database-walkthrough.md).
 
+## Local API and background worker
+
+The planned web application talks to a local API. It runs on `127.0.0.1:8000` only and needs the PostgreSQL store.
+A separate worker runs the scans and investigations, so the API always answers quickly.
+
+```bash
+python -m tainttrace db migrate                                # after an update
+python -m tainttrace app serve                                 # window 1: the API
+python -m tainttrace app worker                                # window 2: the worker
+python -m tainttrace app openapi --out docs/api/openapi.json   # writes the API description
+```
+
+Projects are listed in `.local/app/projects.json`, which Git ignores. The API never accepts a path. Each request needs a
+session from the startup token that `serve` writes to `.local/app/startup-token.txt`. Follow the
+[API walkthrough](docs/api-walkthrough.md) for each step. The design is in the
+[architecture](docs/architecture.md#local-api-and-worker).
+
 ## Investigation workflow
 
 This is the earlier, model-directed agent. It is kept for experiments and tests.

@@ -17,7 +17,8 @@
 | 3.2. Complete evidence | Complete methods, explicit evidence gaps and an application-attached scanner location | Complete with a [negative result](evaluation.md#phase-32). `gpt-oss:20b` passed the development gate and failed validation, with 22 supported verdicts of the 26 needed. No vulnerable alert was dismissed in validation. The evaluation is closed. |
 | 4A. Engine workflow | Complete methods, `gpt-oss:20b`, crash recovery and human decisions in one saved workflow, with a command line | Complete. [Design](architecture.md#persistent-review) and [walkthrough](review-walkthrough.md). |
 | 4B. PostgreSQL | A private database with migrations, restricted roles, append-only history and recovery from checkpoints | Complete. [Design](architecture.md#postgresql-store) and [walkthrough](database-walkthrough.md). |
-| 4C to 4E. Application | FastAPI and a worker, Next.js, hardening | [Planned](phase-4-plan.md#checkpoints). Not started. Each needs approval. |
+| 4C. Local API and worker | FastAPI routes, PostgreSQL job queue with leases and fences, session security, OpenAPI | Complete. [Design](architecture.md#local-api-and-worker) and [walkthrough](api-walkthrough.md). Verified with 48 application tests and a live smoke run. |
+| 4D to 4E. Application | Next.js pages, then hardening | [Planned](phase-4-plan.md#checkpoints). Not started. Each needs approval. |
 | 5. Delivery | Containers, CI quality and security checks, optional approved AWS deployment | Planned |
 | 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
 | 7. Release | Measured results, limitations, demonstration and licensing review | Planned |
@@ -40,9 +41,10 @@ The maintainer closed the Phase 3 evaluation on December 24, 2026. One correctio
 [citation check](architecture.md#citation-check) now accepts a quote that holds a hidden name. It changed no official
 result.
 
-Checkpoint 4B is complete. The next step is the maintainer's own run of the
-[database walkthrough](database-walkthrough.md). Checkpoint 4C, the FastAPI service and the background worker, then needs
-approval.
+Checkpoint 4B is complete. Checkpoint 4C is complete: the local API and the background worker, tested on the private
+PostgreSQL database with scripted model replies. The next step is the maintainer's review of 4C, including the
+[API walkthrough](api-walkthrough.md). Checkpoint 4D, the Next.js application, needs approval. No Git commit was made by
+the assistant.
 
 ## Cost and deployment
 

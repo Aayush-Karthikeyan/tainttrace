@@ -238,6 +238,8 @@ Each one ends with the full test suite, updated documents and handbook, and a co
 
 Containers, hosted continuous integration and deployment stay in Phase 5.
 
+**4C result.** Complete. The API, the worker and the tests are in place, and the full suite passed on 26 December 2026. Differences from this plan: `/health` reports the model as `checking` until its background check finishes; the OpenAPI description does not yet include the error body as a schema; and the review walkthrough is verified by a scripted test over HTTP, not by a hand-run model review. The details are in the [architecture](architecture.md#local-api-and-worker) and the [API walkthrough](api-walkthrough.md).
+
 ## Dependencies and cost
 
 Versions were checked on December 24, 2026. A dry run showed that the Python packages fit the current lock file.
