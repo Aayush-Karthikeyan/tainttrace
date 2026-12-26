@@ -42,6 +42,7 @@ from tainttrace.review import (
     _serialized,
     _thread_config,
 )
+from tainttrace.semgrep import ScanReport
 from tainttrace.verdict import ScanBinding, snapshot_digest, verify_source
 
 Pause = Literal["collect_evidence", "recommend"]
@@ -56,6 +57,7 @@ class Recommender(Protocol):
 
 class _MethodState(_ReviewState):
     collected: dict | None
+    origin: dict | None  # Where the case came from, for a store that serves several projects.
 
 
 @contextmanager
@@ -95,6 +97,16 @@ class MethodReviewWorkflow(ReviewWorkflow):
         self._model = model if model is not None else LocalModel()
         self._run_lock = run_lock or _local_run_lock
         super().__init__(repository, **options)
+
+    def record_scan(self, report: ScanReport, binding: ScanBinding) -> None:
+        """A store that keeps a list of alerts saves it here."""
+
+    def _origin(self, record: ReviewRecord) -> dict | None:
+        return None
+
+    def problem(self, investigation_id: str) -> str | None:
+        """Why decisions on this case are blocked, for a store that keeps a second copy."""
+        return None
 
     def _add_first_steps(self, workflow: StateGraph) -> None:
         workflow.add_node("collect_evidence", self._collect)
@@ -232,7 +244,7 @@ class MethodReviewWorkflow(ReviewWorkflow):
             if progress:
                 progress(key, "started")
             return self._advance(
-                {**_serialized(record), "collected": None},
+                {**_serialized(record), "collected": None, "origin": self._origin(record)},
                 _thread_config(key),
                 pause_after,
                 progress,
@@ -270,6 +282,10 @@ class MethodReviewWorkflow(ReviewWorkflow):
         except _SOURCE_ERRORS:
             return False
         return True
+
+    def case_ids(self) -> list[str]:
+        """Every case that can be named, newest first."""
+        return [record.investigation.investigation_id for record in self.records()]
 
     def records(self) -> list[ReviewRecord]:
         """Every saved case, newest first."""

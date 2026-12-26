@@ -18,6 +18,14 @@ def main() -> int:
     review_cli.add_arguments(
         commands.add_parser("review", help="investigate alerts and record your decisions")
     )
+    commands.add_parser("db", help="manage the private PostgreSQL database")
+    if sys.argv[1:2] == ["db"]:
+        try:
+            from tainttrace.app import database_cli
+        except ImportError:
+            print(f"tainttrace: {review_cli.DATABASE_MISSING}", file=sys.stderr)
+            return 1
+        return database_cli.main(sys.argv[2:])
     arguments = parser.parse_args()
     if arguments.command == "review":
         return review_cli.run(arguments)

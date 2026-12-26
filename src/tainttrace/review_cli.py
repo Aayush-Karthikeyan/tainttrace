@@ -52,6 +52,7 @@ GUARD = {
     "source_integrity_unverified": "The source could not be verified.",
     "source_verification_timeout": "Checking the source took too long.",
 }
+DATABASE_MISSING = "The database packages are not installed. See docs/database-walkthrough.md."
 OUTCOMES = {
     "retained": "Kept open",
     "dismissed": "Dismissed",
@@ -210,8 +211,7 @@ def _progress(key: str, step: str) -> None:
 
 
 def _find(workflow: MethodReviewWorkflow, prefix: str) -> str:
-    keys = [item.investigation.investigation_id for item in workflow.records()]
-    matches = [key for key in keys if key.startswith(prefix)]
+    matches = [key for key in workflow.case_ids() if key.startswith(prefix)]
     if len(matches) != 1:
         problem = "No case starts" if not matches else "More than one case starts"
         raise ReviewConflict(f"{problem} with {visible(prefix)!r}.")
@@ -224,7 +224,10 @@ def _announce(pause_after: str | None) -> None:
 
 
 def _show(workflow: MethodReviewWorkflow, record: ReviewRecord) -> None:
-    step = workflow.next_step(record.investigation.investigation_id)
+    key = record.investigation.investigation_id
+    step, problem = workflow.next_step(key), workflow.problem(key)
+    if problem:
+        print(f"WARNING: {problem} No decision will be accepted.")
     print(render(record, step, current=workflow.source_is_current(record)))
 
 
@@ -250,15 +253,31 @@ def _alerts(directory: Path, repository: RepositoryEvidence) -> int:
     return 0
 
 
+def _store(args: argparse.Namespace, repository: RepositoryEvidence, model: LocalModel):
+    if not args.postgres:
+        return open_method_review(repository, directory=args.store, model=model)
+    try:
+        from tainttrace.app.store import open_database_review
+    except ImportError as error:
+        raise ReviewConflict(DATABASE_MISSING) from error
+
+    return open_database_review(repository, model=model)
+
+
 def _run(args: argparse.Namespace, model: LocalModel) -> int:
     repository = RepositoryEvidence(args.directory)
     if args.action == "check":
         return _check(repository, model)
     if args.action == "alerts":
         return _alerts(args.directory, repository)
-    with open_method_review(repository, directory=args.store, model=model) as workflow:
+    with _store(args, repository, model) as workflow:
         if args.action == "list":
-            for record in workflow.records():
+            for key in workflow.case_ids():
+                problem = workflow.problem(key)
+                if problem:
+                    print(problem)
+                    continue
+                record = workflow.get(key)
                 trace = record.investigation
                 place = f"{visible(trace.finding.path)}:{trace.finding.start.line}"
                 step = workflow.next_step(trace.investigation_id)
@@ -269,6 +288,7 @@ def _run(args: argparse.Namespace, model: LocalModel) -> int:
             if not 1 <= args.alert <= len(report.findings):
                 raise ReviewConflict(f"Choose an alert from 1 to {len(report.findings)}.")
             finding = report.findings[args.alert - 1]
+            workflow.record_scan(report, binding)
             _announce(args.pause_after)
             record = _interruptible(
                 lambda: workflow.start(
@@ -319,6 +339,9 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         command.add_argument("directory", type=Path, help="your authorized Java project")
         command.add_argument(
             "--store", type=Path, default=METHOD_REVIEWS, help="where cases are saved"
+        )
+        command.add_argument(
+            "--postgres", action="store_true", help="use the private database instead of --store"
         )
         return command
 
