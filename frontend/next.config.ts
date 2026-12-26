@@ -2,6 +2,7 @@ import type { NextConfig } from 'next';
 
 const config: NextConfig = {
   poweredByHeader: false,
+  distDir: process.env.TAINTTRACE_BROWSER_TEST === 'isolated' ? '.next-e2e' : '.next',
   devIndicators: false,
   experimental: { cpus: 2 },
   async headers() {

@@ -2,7 +2,17 @@
 
 import threading
 
-from app_support import API, WRITE, login, queued_investigation, scanned, serving
+from app_support import (
+    API,
+    JSON,
+    TOKEN,
+    WRITE,
+    admin,
+    login,
+    queued_investigation,
+    scanned,
+    serving,
+)
 from test_method_review import Ollama
 
 
@@ -85,3 +95,76 @@ def test_empty_authorized_project_configuration(tmp_path):
     path = tmp_path / "projects.json"
     path.write_text('{"projects": {}}', encoding="utf-8")
     assert load(path).projects == {}
+
+
+def test_small_json_routes_cap_direct_request_bodies(migrated_database, tmp_path, monkeypatch):
+    token = b'{"token":"' + TOKEN.encode() + b'"}'
+    with serving(migrated_database, tmp_path, monkeypatch) as app:
+        assert app.client.post(f"{API}/session", content=token, headers=JSON).status_code == 200
+        for path in ("/session", "/investigations/00000000-0000-0000-0000-000000000000/reviews"):
+            result = app.client.post(
+                API + path, content=iter([b" " * 16384, b" " * 16384, token]), headers=JSON
+            )
+            assert result.status_code == 413
+            assert result.json()["error"]["code"] == "request_too_large"
+
+
+def test_a_blocked_checkpoint_still_shows_recorded_reviews(
+    migrated_database, tmp_path, monkeypatch
+):
+    with serving(migrated_database, tmp_path, monkeypatch) as app:
+        finding = scanned(app)
+        job = queued_investigation(app, finding)
+        assert app.worker.run_once()
+        path = f"{API}/investigations/{job['investigation_id']}"
+        payload = {
+            "action": "defer",
+            "rationale": "Read the fixture.",
+            "revision": 0,
+            "request_id": "blocked-history",
+        }
+        assert app.client.post(path + "/reviews", json=payload, headers=WRITE).status_code == 200
+        admin(app.database, "TRUNCATE langgraph.checkpoints")
+        report = app.client.get(path).json()
+        assert report["state"] == "blocked"
+        assert report["evidence"] is report["recommendation"] is None
+        assert [event["request_id"] for event in report["history"]] == ["blocked-history"]
+
+
+def test_request_size_middleware_stops_at_the_first_oversized_chunk():
+    import asyncio
+
+    from tainttrace.app.security import MAX_JSON_BYTES, LimitReviewJson
+
+    async def run():
+        chunks = iter((b" " * (MAX_JSON_BYTES // 2), b" " * (MAX_JSON_BYTES // 2), b" "))
+        sent = []
+
+        async def receive():
+            return {"type": "http.request", "body": next(chunks), "more_body": True}
+
+        async def send(message):
+            sent.append(message)
+
+        async def denied_app(*args):
+            raise AssertionError("The over-limit body must not reach the parser")
+
+        scope = {"type": "http", "method": "POST", "path": "/api/v1/session"}
+        await LimitReviewJson(denied_app)(scope, receive, send)
+        assert sent[0]["status"] == 413
+
+    asyncio.run(run())
+
+
+def test_sessions_expire_and_restart_without_accepting_unissued_values(monkeypatch):
+    from tainttrace.app import security
+
+    now = 0.0
+    monkeypatch.setattr(security, "monotonic", lambda: now)
+    session = security.Sessions()
+    token = session.issue()
+    assert session.valid(token)
+    assert not session.valid("unissued-fixture-cookie")
+    assert not security.Sessions().valid(token)
+    now = security.SESSION_SECONDS
+    assert not session.valid(token)

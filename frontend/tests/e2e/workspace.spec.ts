@@ -80,7 +80,7 @@ test('production workflow through the real loopback proxy and isolated PostgreSQ
     data: { token }, headers: { Origin: 'https://example.invalid', 'X-TaintTrace-Request': '1' },
   })).status()).toBe(403);
   const forwarded = await request.post(loginPath, {
-    data: { token }, headers: { Origin: 'http://127.0.0.1:3000', 'X-TaintTrace-Request': '1', 'X-Forwarded-Host': 'example.invalid' },
+    data: { token }, headers: { Origin: 'http://127.0.0.1:13000', 'X-TaintTrace-Request': '1', 'X-Forwarded-Host': 'example.invalid' },
   });
   expect(forwarded.status()).toBe(200);
   expect(forwarded.headers()['set-cookie']).toMatch(/HttpOnly.*SameSite=strict/i);
@@ -150,28 +150,53 @@ test('production workflow through the real loopback proxy and isolated PostgreSQ
   await page.getByRole('button', { name: 'Record decision' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await checkAccessibility(page);
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Record decision' })).toBeFocused();
   await page.getByRole('radio', { name: 'Defer' }).check();
   await page.getByLabel('Rationale').fill('Preserve the scanner alert while reviewing fixture context.');
   await page.getByLabel('Reviewer label').fill('Fixture reviewer');
   let firstDecision: Schema['ReviewIn'] | undefined;
   await page.route('**/reviews', async (route) => {
     firstDecision = route.request().postDataJSON();
-    expect((await route.fetch()).status()).toBe(200);
     await route.abort('failed');
   }, { times: 1 });
   await page.getByRole('button', { name: 'Record decision' }).click();
   await expect(page.getByText(/earlier submission has an uncertain outcome/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/To retry, enter the same action/)).toBeVisible();
+  const stored = await page.evaluate(() => Object.values(sessionStorage));
+  expect(stored).toHaveLength(1);
+  expect(stored[0]).not.toContain('Preserve the scanner alert');
+  expect(stored[0]).not.toContain('Fixture reviewer');
+  await page.getByRole('radio', { name: 'Defer' }).check();
+  await page.getByLabel('Rationale').fill('Different decision.');
+  await page.getByLabel('Reviewer label').fill('Fixture reviewer');
+  await page.getByRole('button', { name: 'Retry same decision' }).click();
+  await expect(page.getByText(/differs from the earlier submission/)).toBeVisible();
+  await page.getByLabel('Rationale').fill('Preserve the scanner alert while reviewing fixture context.');
   const retried = page.waitForRequest((candidate) => candidate.url().endsWith('/reviews'));
   await page.getByRole('button', { name: 'Retry same decision' }).click();
   expect((await retried).postDataJSON()).toEqual(firstDecision);
   await expect(page.getByText('Deferral recorded.')).toBeVisible();
+  const duplicate = await page.request.post('/api/v1/investigations/' + result.job.investigation_id + '/reviews', {
+    data: firstDecision,
+    headers: { 'X-TaintTrace-Request': '1' },
+  });
+  expect(duplicate.status()).toBe(200);
+  expect((await duplicate.json()).history).toHaveLength(1);
   await expect(page.getByText('Reviewer label: Fixture reviewer')).toBeVisible();
   await checkAccessibility(page);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.mouse.move(0, 0);
   await page.screenshot({ path: testInfo.outputPath('investigation.png'), fullPage: true });
+  await page.getByRole('region', { name: 'Source evidence viewer' }).screenshot({ path: testInfo.outputPath('evidence.png') });
+  await page.getByRole('region', { name: 'Review history' }).screenshot({ path: testInfo.outputPath('history.png') });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await checkAccessibility(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.setViewportSize({ width: 1440, height: 960 });
 
   const stale = await page.request.post('/api/v1/investigations/' + result.job.investigation_id + '/reviews', {
     data: { request_id: 'stale-browser-request', revision: 0, action: 'retain', rationale: 'Old revision.' },
@@ -184,6 +209,7 @@ test('production workflow through the real loopback proxy and isolated PostgreSQ
   await expect(page.getByRole('button', { name: 'Record decision' })).toBeDisabled();
   await control('start-api');
   await expect(page.getByRole('heading', { name: 'Open your local workspace' })).toBeVisible();
+  await expect(page.getByLabel('Startup token')).toBeFocused();
   await signIn(page);
   await expect(page).toHaveURL(investigationUrl);
   await expect(page.getByText('Reviewer label: Fixture reviewer')).toBeVisible();
@@ -240,6 +266,38 @@ test('production workflow through the real loopback proxy and isolated PostgreSQ
   await expect(page.getByRole('status', { name: 'Tracked job' })).toContainText('Completed');
   await expect(page.getByRole('table')).toContainText('Imported report');
 
+  await page.getByLabel('Authorized project').selectOption('crossfile');
+  await expect(page).toHaveURL(/project=crossfile/);
+  await page.getByRole('button', { name: 'Scan project' }).click();
+  await expect(page.getByRole('table')).toContainText('Orders.java');
+  await control('slow-model');
+  const crossQueued = page.waitForResponse((response) =>
+    response.request().method() === 'POST' && response.url().endsWith('/investigations'));
+  await page.getByRole('row').filter({ hasText: 'Lines 12' })
+    .getByRole('button', { name: /Start investigation/ }).click();
+  const crossJob = (await (await crossQueued).json()).job as Schema['JobOut'];
+  await expect.poll(async () => {
+    const response = await page.request.get('/api/v1/jobs/' + crossJob.id);
+    return (await response.json()).state;
+  }).toBe('running');
+  await control('interrupt-worker');
+  await control('start-worker');
+  const helper = page.getByRole('option', { name: /Helper method.*support\/Keys.java/ }).first();
+  await expect(helper).toBeAttached({ timeout: 35000 });
+  await page.getByLabel('Evidence record').selectOption((await helper.getAttribute('value'))!);
+  await expect(page.getByRole('region', { name: 'Source code with original line numbers' })).toContainText('static String');
+  await expect(page.getByText('Awaiting review', { exact: true })).toBeVisible();
+  const recovered = await page.request.get('/api/v1/jobs/' + crossJob.id);
+  expect(await recovered.json()).toMatchObject({ id: crossJob.id, state: 'done' });
+  await page.getByRole('link', { name: 'Findings queue' }).click();
+  await page.getByRole('row').filter({ hasText: 'Lines 41' })
+    .getByRole('button', { name: /Start investigation/ }).click();
+  await expect(page.getByRole('region', { name: 'Missing evidence' }).getByRole('list')).toBeVisible();
+  await checkAccessibility(page);
+  await page.getByRole('link', { name: 'Findings queue' }).click();
+  await page.getByLabel('Authorized project').selectOption('demo');
+  await expect(page).toHaveURL(/project=demo/);
+
   await control('stop-worker');
   const all = await page.request.get('/api/v1/findings?project=demo&limit=100');
   const latest = await all.json() as Schema['FindingPage'];
@@ -259,6 +317,12 @@ test('production workflow through the real loopback proxy and isolated PostgreSQ
   await page.getByRole('link', { name: 'System status' }).click();
   await expect(page.getByRole('heading', { name: 'System status' })).toBeVisible();
   await expect(page.getByText('Model ready', { exact: true })).toBeVisible();
+  await control('stop-database');
+  await page.getByRole('button', { name: 'Refresh status' }).click();
+  await expect(page.getByText(/Job counts are unavailable/)).toBeVisible();
+  await checkAccessibility(page);
+  await control('start-database');
+  await expect(page.getByRole('region', { name: 'Job queue' }).getByText('15', { exact: true })).toBeVisible();
   await checkAccessibility(page);
   await page.screenshot({ path: testInfo.outputPath('system-status.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 840 });

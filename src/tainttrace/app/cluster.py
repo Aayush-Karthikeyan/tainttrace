@@ -197,15 +197,16 @@ class Cluster:
         with (self.data / "postgresql.conf").open("a", encoding="utf-8", newline="\n") as settings:
             settings.write(_SETTINGS.format(port=self.port) + extra_settings)
 
-    def start(self) -> None:
+    def start(self) -> bool:
         if not self.exists():
             raise DatabaseProblem("The private database does not exist yet. Use `db init`.")
         if self.running():
-            return
+            return False
         if not port_is_free(self.port):
             raise DatabaseProblem(f"Port {self.port} is used by another program.")
         if self._run("pg_ctl", "start", "-D", self.data, "-l", self.log, "-w", "-t", "60"):
             raise DatabaseProblem(f"The server did not start. Read {self.log}.")
+        return True
 
     def stop(self) -> None:
         if self.running() and self._run("pg_ctl", "stop", "-D", self.data, "-m", "fast", "-w"):

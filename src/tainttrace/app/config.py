@@ -29,13 +29,14 @@ class Project:
 @dataclass(frozen=True)
 class AppConfig:
     projects: dict[str, Project]
+    ports: tuple[int, int] = PORTS
 
     def by_database_key(self) -> dict[str, Project]:
         return {project.database_key: project for project in self.projects.values()}
 
     @property
     def hosts(self) -> frozenset[str]:
-        return frozenset(f"{host}:{port}" for host in HOSTS for port in PORTS)
+        return frozenset(f"{host}:{port}" for host in HOSTS for port in self.ports)
 
     @property
     def origins(self) -> frozenset[str]:

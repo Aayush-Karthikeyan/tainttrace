@@ -28,7 +28,7 @@ export function SystemStatus() {
         <div><dt>Private PostgreSQL</dt><dd>{health.error || !info ? 'Status unavailable'
           : info.database === 'ok' ? 'Available' : info.database === 'out_of_date' ? 'Migration required' : 'Unavailable'}</dd></div>
         <div><dt>Background worker</dt><dd>{health.error || !info || info.worker === 'unknown' ? 'Status unavailable'
-          : info.worker === 'connected' ? 'Connected' : 'No worker connected'}</dd></div>
+          : info.worker === 'connected' ? 'Connected to PostgreSQL' : 'No worker connected'}</dd></div>
         <div><dt>Available memory</dt><dd>{health.error || info?.free_memory_gb == null ? 'Status unavailable'
           : info.free_memory_gb.toLocaleString() + ' GiB'}</dd></div>
       </dl>

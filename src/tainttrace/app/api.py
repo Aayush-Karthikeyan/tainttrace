@@ -18,6 +18,7 @@ from tainttrace.app.errors import ApiError, install
 from tainttrace.app.presence import worker_connected
 from tainttrace.app.schema import check_versions, engine_for
 from tainttrace.app.schemas import (
+    DecisionOut,
     ErrorOut,
     FindingPage,
     HealthOut,
@@ -35,6 +36,7 @@ from tainttrace.app.security import (
     HEADER_PARAMETER,
     SESSION_COOKIE,
     SESSION_SECONDS,
+    LimitReviewJson,
     Sessions,
     check_host_and_origin,
     require_request_header,
@@ -43,7 +45,7 @@ from tainttrace.app.security import (
     same_token,
 )
 from tainttrace.app.store import open_database_review
-from tainttrace.app.tables import findings, investigations
+from tainttrace.app.tables import findings, investigations, review_events
 from tainttrace.app.tables import jobs as job_table
 from tainttrace.evidence import RepositoryEvidence
 from tainttrace.local_model import DIGEST, NAME, LocalModel, free_memory
@@ -59,7 +61,7 @@ ERRORS = {
     404: "No configured project has this item.",
     409: "The request does not fit the current state. Nothing was changed, except that a decision "
     "on changed source is recorded as refused.",
-    413: "The report is larger than 2 MiB.",
+    413: "The request exceeds the body size limit for this route.",
     415: "The report is not sent as application/json.",
     422: "The request does not match the API.",
     500: "An unexpected failure. No private detail is included.",
@@ -159,6 +161,7 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
     app.state.sessions = Sessions()
     app.state.token = token
     app.state.model_status = ModelStatus(lambda: LocalModel().problem())
+    app.add_middleware(LimitReviewJson)
     app.middleware("http")(check_host_and_origin)
     install(app)
     router_prefix = PREFIX
@@ -190,7 +193,7 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
         )
 
     @app.post(f"{router_prefix}/session", response_model=Session, tags=["session"],
-              responses=errors(422), openapi_extra=WRITE_HEADER,
+              responses=errors(413, 422), openapi_extra=WRITE_HEADER,
               dependencies=[Depends(require_request_header)])  # fmt: skip
     def start_session(body: SessionIn, response: Response) -> Session:
         """Exchange the startup token for a session cookie. The token is in a local file."""
@@ -307,8 +310,19 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
             query = sa.select(findings).where(findings.c.id == (case or job)["finding_id"])
             finding = connection.execute(query).mappings().first()
             summary = views.summaries(connection, config, [finding])[0] if finding else None
+            history = []
+            if record is None and case is not None:
+                events = (
+                    sa.select(review_events)
+                    .where(review_events.c.investigation_id == investigation_id)
+                    .order_by(review_events.c.revision)
+                )
+                history = [
+                    DecisionOut.model_validate({key: row[key] for key in DecisionOut.model_fields})
+                    for row in connection.execute(events).mappings()
+                ]
         if record is None:
-            return views.without_case(investigation_id, project, summary, job, blocked)
+            return views.without_case(investigation_id, project, summary, job, blocked, history)
         return views.build_investigation(
             investigation_id, project, record, step, summary, job,
             current=views.source_is_current(project, record),
@@ -316,7 +330,7 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
 
     @app.post(f"{router_prefix}/investigations/{{investigation_id}}/reviews",
               response_model=InvestigationOut, tags=["investigations"],
-              responses=errors(404, 409, 422, 503), openapi_extra=WRITE_HEADER,
+              responses=errors(404, 409, 413, 422, 503), openapi_extra=WRITE_HEADER,
               dependencies=[Depends(require_write)])  # fmt: skip
     def submit_review(investigation_id: UUID, body: ReviewIn) -> InvestigationOut:
         """Record a person's decision. It needs the revision that was shown and a reason."""

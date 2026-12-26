@@ -2,32 +2,34 @@
 
 import json
 import os
+import shutil
 import socket
-import subprocess
 import sys
 import tempfile
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
-from urllib.error import HTTPError, URLError
-from urllib.request import urlopen
 
 import uvicorn
 
 from tainttrace.app.api import ModelStatus, create_app
-from tainttrace.app.cluster import Cluster, Database
+from tainttrace.app.cli import watch_parent
+from tainttrace.app.cluster import ADMIN, Cluster, Database
 from tainttrace.app.config import load
-from tainttrace.app.schema import upgrade
 from tainttrace.app.security import new_token
 from tainttrace.app.worker import Worker
 from tainttrace.local_model import LocalModel
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests"))
+sys.path.insert(0, str(ROOT / "scripts"))
 
+from local import launch_child, prepare_database, stop_child, wait_ready  # noqa: E402
 from test_method_review import Ollama  # noqa: E402
 
 ADDRESS = "127.0.0.1"
+API_PORT, FRONTEND_PORT = 18000, 13000
 FIXTURE = ROOT / "tests/fixtures/java/ConcatenatedQuery.java"
 REDACTED_LINE = 'String SourceCase = "<source-fixture>";'
 EXACT_LINE = 'statement.executeQuery("SELECT id FROM accounts WHERE name = " + account)'
@@ -52,7 +54,18 @@ def make_project(root):
         (project / f"{name}.java").write_text(
             source.replace("ConcatenatedQuery", name), encoding="utf-8"
         )
-    config = {"projects": {"demo": {"label": "Example Java project", "path": str(project)}}}
+    crossfile = root / "crossfile"
+    shutil.copytree(
+        ROOT / "tests/fixtures/evidence_requests",
+        crossfile,
+        ignore=shutil.ignore_patterns("*.json"),
+    )
+    config = {
+        "projects": {
+            "demo": {"label": "Example Java project", "path": str(project)},
+            "crossfile": {"label": "Cross-file Java fixtures", "path": str(crossfile)},
+        }
+    }
     (root / "projects.json").write_text(json.dumps(config), encoding="utf-8")
     (root / "mode").write_text("waiting", encoding="utf-8")
 
@@ -69,7 +82,7 @@ def model_for(root):
 
     def scripted(endpoint, payload, *, timeout):
         if endpoint == "/api/chat":
-            time.sleep(4)
+            time.sleep(12 if (root / "mode").read_text() == "slow" else 4)
         return server(endpoint, payload, timeout=timeout)
 
     return LocalModel(
@@ -81,41 +94,37 @@ def child(role, root, port):
     if not root.name.startswith("tainttrace-4d-browser-") or not (root / "projects.json").is_file():
         raise SystemExit("The browser test requires its temporary fixture directory.")
     database = Database(root / "postgres", port)
-    config = load(root / "projects.json")
+    config = replace(load(root / "projects.json"), ports=(API_PORT, FRONTEND_PORT))
     if role == "api":
         token = new_token()
         (root / "startup-token").write_text(token, encoding="ascii")
         app = create_app(config, database, token=token)
         app.state.model_status = ModelStatus(model_for(root).problem)
-        uvicorn.run(
-            app, host=ADDRESS, port=8000, access_log=False, log_level="error", proxy_headers=False
+        server = uvicorn.Server(
+            uvicorn.Config(
+                app,
+                host=ADDRESS,
+                port=API_PORT,
+                access_log=False,
+                log_level="error",
+                proxy_headers=False,
+            )
         )
+        watch_parent(lambda: setattr(server, "should_exit", True))
+        server.run()
     else:
         worker = Worker(config, database, model=lambda: model_for(root), poll=0.3)
+        stop = threading.Event()
+        watch_parent(stop.set)
         try:
-            worker.run_forever(threading.Event())
+            worker.run_forever(stop)
         finally:
             worker.close()
 
 
-def wait_api(process):
-    deadline = time.monotonic() + 25
-    while time.monotonic() < deadline and process.poll() is None:
-        try:
-            with urlopen(f"http://{ADDRESS}:8000/api/v1/projects", timeout=1):
-                pass
-        except HTTPError as error:
-            if error.code == 401:
-                return
-        except (URLError, TimeoutError):
-            pass
-        time.sleep(0.15)
-    raise RuntimeError("The isolated FastAPI server did not become ready.")
-
-
 def run(root):
     with socket.socket() as socket_to_check:
-        socket_to_check.bind((ADDRESS, 8000))
+        socket_to_check.bind((ADDRESS, API_PORT))
     with socket.socket() as socket_to_allocate:
         socket_to_allocate.bind((ADDRESS, 0))
         port = socket_to_allocate.getsockname()[1]
@@ -125,27 +134,21 @@ def run(root):
     def stop(role):
         if role in children:
             process = children.pop(role)
-            if process.poll() is None:
-                process.terminate()
-                process.wait(timeout=15)
+            if not stop_child(process, role, 20):
+                raise RuntimeError(f"{role} did not shut down cleanly")
 
     def start(role):
-        children[role] = subprocess.Popen(
-            [sys.executable, "-B", __file__, role, str(root), str(port)],
-            cwd=ROOT,
-            stdin=subprocess.DEVNULL,
-            stdout=sys.stderr,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        if role in children:
+            raise RuntimeError(f"{role} is already running")
+        children[role] = launch_child(
+            [sys.executable, "-B", __file__, role, str(root), str(port)], ROOT, stdout=sys.stderr
         )
         if role == "api":
-            wait_api(children[role])
+            wait_ready(children[role], API_PORT, "/api/v1/projects", 401)
 
     try:
         make_project(root)
-        cluster.create(extra_settings="fsync = off\nfull_page_writes = off\n")
-        cluster.start()
-        cluster.create_roles()
-        upgrade(cluster.create_database(cluster.database.name))
+        prepare_database(cluster, initialize=True)
         start("api")
         emit(event="ready", token_file=str(root / "startup-token"))
         for raw in sys.stdin:
@@ -158,10 +161,24 @@ def run(root):
                 stop("api")
             elif command == "start-api":
                 start("api")
+            elif command == "interrupt-worker":
+                process = children.pop("worker")
+                process.terminate()
+                process.wait(timeout=15)
+                process.stdin.close()
+                (root / "mode").write_text("ready", encoding="utf-8")
+                with cluster.database.connect(ADMIN, autocommit=True) as connection:
+                    connection.execute(
+                        "UPDATE tainttrace.jobs SET lease_expires_at = now() WHERE state = 'running'"
+                    )
+            elif command == "slow-model":
+                (root / "mode").write_text("slow", encoding="utf-8")
+            elif command == "stop-database":
+                cluster.stop()
+            elif command == "start-database":
+                cluster.start()
             elif command == "model-ready":
                 (root / "mode").write_text("ready", encoding="utf-8")
-                from tainttrace.app.cluster import ADMIN
-
                 with cluster.database.connect(ADMIN, autocommit=True) as connection:
                     connection.execute(
                         "UPDATE tainttrace.jobs SET not_before = now() WHERE state = 'waiting'"
@@ -180,9 +197,13 @@ def run(root):
                 raise ValueError("Unknown browser test command.")
             emit(event=command)
     finally:
-        stop("worker")
-        stop("api")
-        cluster.stop()
+        try:
+            stop("worker")
+        finally:
+            try:
+                stop("api")
+            finally:
+                cluster.stop()
 
 
 if __name__ == "__main__":

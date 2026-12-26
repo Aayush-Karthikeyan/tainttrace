@@ -7,6 +7,7 @@
   --surface: #151e29;
   --surface-raised: #1b2836;
   --line: #344357;
+  --control-line: #687d94;
   --text: #edf3fa;
   --muted: #aebcd0;
   --accent: #79d8db;
@@ -28,7 +29,7 @@
   a:hover { color: var(--accent-strong); }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
   code { font-family: var(--mono); overflow-wrap: anywhere; }
-  input, select, textarea { min-width: 0; max-width: 100%; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; min-height: 2.5rem; padding: .55rem .7rem; }
+  input, select, textarea { min-width: 0; max-width: 100%; color: var(--text); background: var(--bg); border: 1px solid var(--control-line); border-radius: 6px; min-height: 2.5rem; padding: .55rem .7rem; }
   input[type="radio"] { min-height: 0; accent-color: var(--accent); }
   input[type="file"] { padding: .45rem; }
   input[type="file"]::file-selector-button { margin-right: .5rem; padding: .15rem .5rem; background: var(--surface-raised); border-radius: 3px; }
@@ -67,7 +68,7 @@
 .button:disabled { opacity: .58; cursor: default; }
 .button.primary { background: var(--accent); color: #092126; }
 .button.primary:hover:not(:disabled) { background: var(--accent-strong); }
-.button.secondary { background: var(--surface-raised); color: var(--text); border-color: var(--line); }
+.button.secondary { background: var(--surface-raised); color: var(--text); border-color: var(--control-line); }
 .button.secondary:hover:not(:disabled) { background: #25394a; }
 .button svg, .notice svg, .loading svg { flex: none; }
 .notice { border: 1px solid #455c70; border-left-width: 3px; background: #192b3a; color: var(--text); border-radius: 6px; padding: .65rem .8rem; display: grid; gap: .55rem; }
@@ -144,7 +145,7 @@ ol.history, ol.citations { padding: 0; }
 .review-form fieldset { border: 0; padding: 0; min-width: 0; }
 .review-form legend { margin-bottom: .3rem; }
 .review-form label.radio { display: flex; align-items: center; gap: .45rem; min-height: 2.5rem; border: 1px solid var(--line); padding: .35rem .55rem; border-radius: 6px; cursor: pointer; }
-dialog { color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 1.25rem; width: min(28rem, calc(100% - 2rem)); margin: auto; }
+dialog { color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 1.25rem; width: min(28rem, calc(100% - 2rem)); margin: auto; max-height: calc(100dvh - 2rem); overflow: auto; }
 dialog::backdrop { background: rgb(0 0 0 / .72); }
 dialog p { color: var(--muted); margin: .7rem 0; }
 @media (max-width: 760px) {

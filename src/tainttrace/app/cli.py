@@ -6,7 +6,7 @@ import os
 import signal
 import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -56,17 +56,32 @@ def serve(config_path: Path) -> int:
     print(f"API on http://127.0.0.1:8000 (projects: {', '.join(config.projects)}).")
     print(f"Startup token: {TOKEN_FILE.resolve()}")
     print("Stop with Ctrl+C. Restarting creates a new token and ends every session.")
-    uvicorn.run(
-        app,
-        host="127.0.0.1",
-        port=8000,
-        log_level="error",
-        access_log=False,
-        proxy_headers=False,
-        server_header=False,
-        date_header=False,
+    server = uvicorn.Server(
+        uvicorn.Config(
+            app,
+            host="127.0.0.1",
+            port=8000,
+            log_level="error",
+            access_log=False,
+            proxy_headers=False,
+            server_header=False,
+            date_header=False,
+        )
     )
+    if os.environ.get("TAINTTRACE_MANAGED") == "1":
+        watch_parent(lambda: setattr(server, "should_exit", True))
+    server.run()
     return 0
+
+
+def watch_parent(stop: Callable[[], None]) -> None:
+    """A launcher's dedicated stdin pipe closes when it requests shutdown."""
+
+    def wait_for_close() -> None:
+        sys.stdin.read()
+        stop()
+
+    threading.Thread(target=wait_for_close, daemon=True).start()
 
 
 @contextmanager
@@ -98,6 +113,8 @@ def work(config_path: Path) -> int:
     _check_database(database)
     worker = Worker(config, database)
     stop = threading.Event()
+    if os.environ.get("TAINTTRACE_MANAGED") == "1":
+        watch_parent(stop.set)
     print(
         f"Worker {worker.owner} is waiting for jobs. Ctrl+C finishes the current job, then stops."
     )

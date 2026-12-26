@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReviewForm } from '@/components/review-form';
 import { ApiError, api, type Schema } from '@/lib/api';
@@ -22,6 +22,7 @@ function fillForm() {
 describe('human decisions', () => {
   beforeEach(() => {
     pending.clear();
+    sessionStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -43,13 +44,13 @@ describe('human decisions', () => {
     render(<ReviewForm report={report} available refresh={refresh} />);
     fillForm();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Record decision' })));
-    expect(screen.getByRole('alert')).toHaveTextContent('Lost connection.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Lost connection.');
     const first = submit.mock.calls[0]?.[1];
     expect(first).toMatchObject({ request_id: expect.any(String), revision: 4, action: 'retain',
       rationale: 'Examined the source.', reviewer: 'Fixture reviewer' });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry same decision' })));
-    expect(submit.mock.calls[1]?.[1]).toEqual(first);
-    expect(refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(submit.mock.calls[1]?.[1]).toEqual(first));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(pending.size).toBe(0);
   });
 
@@ -59,7 +60,7 @@ describe('human decisions', () => {
     render(<ReviewForm report={report} available refresh={refresh} />);
     fillForm();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Record decision' })));
-    expect(refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(submit).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: 'Retry same decision' })).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Revision expired.');

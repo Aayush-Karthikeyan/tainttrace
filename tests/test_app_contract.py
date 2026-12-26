@@ -169,6 +169,8 @@ def test_every_operation_describes_its_answers(method, path, operation):
         expected -= {"503"}
     if "{" in path or path.endswith("/findings"):
         expected |= {"404"}
+    if path.endswith(("/session", "/reviews")):
+        expected.add("413")
     if path.endswith("/imports"):
         expected |= {"409", "413", "415"}
     if path.endswith(("/scans", "/reviews", "/{investigation_id}")):

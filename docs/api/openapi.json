@@ -1601,6 +1601,16 @@
             },
             "description": "The request does not fit the current state. Nothing was changed, except that a decision on changed source is recorded as refused."
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request exceeds the body size limit for this route."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -1911,7 +1921,7 @@
                 }
               }
             },
-            "description": "The report is larger than 2 MiB."
+            "description": "The request exceeds the body size limit for this route."
           },
           "415": {
             "content": {
@@ -2278,6 +2288,16 @@
               }
             },
             "description": "The host, the website or the X-TaintTrace-Request header is not accepted."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request exceeds the body size limit for this route."
           },
           "422": {
             "content": {

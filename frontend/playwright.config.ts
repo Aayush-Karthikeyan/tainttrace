@@ -2,12 +2,12 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests/e2e',
-  timeout: 150000,
+  timeout: 200000,
   expect: { timeout: 20000 },
   workers: 1,
   fullyParallel: false,
   use: {
-    baseURL: 'http://127.0.0.1:3000',
+    baseURL: 'http://127.0.0.1:13000',
     channel: 'msedge',
     viewport: { width: 1440, height: 960 },
     reducedMotion: 'reduce',
@@ -16,10 +16,10 @@ export default defineConfig({
     video: 'off',
   },
   webServer: {
-    command: 'npm.cmd run start',
-    url: 'http://127.0.0.1:3000',
+    command: 'node scripts/next.mjs build && node scripts/next.mjs start --hostname 127.0.0.1 --port 13000',
+    url: 'http://127.0.0.1:13000',
     reuseExistingServer: false,
-    timeout: 30000,
-    env: { NEXT_TELEMETRY_DISABLED: '1' },
+    timeout: 60000,
+    env: { TAINTTRACE_BROWSER_TEST: 'isolated' },
   },
 });

@@ -932,6 +932,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
+            /** @description The request exceeds the body size limit for this route. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
             /** @description The request does not match the API. */
             422: {
                 headers: {
@@ -1157,7 +1166,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description The report is larger than 2 MiB. */
+            /** @description The request exceeds the body size limit for this route. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -1416,6 +1425,15 @@ export interface operations {
             };
             /** @description The host, the website or the X-TaintTrace-Request header is not accepted. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description The request exceeds the body size limit for this route. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -292,6 +292,7 @@ def without_case(
     finding: FindingSummary | None,
     job=None,
     blocked: str | None = None,
+    history: list[DecisionOut] | None = None,
 ) -> InvestigationOut:
     """An investigation that has no saved step yet, or one whose saved steps cannot be trusted."""
     state = job["state"] if job is not None and blocked is None else "blocked"
@@ -302,7 +303,7 @@ def without_case(
         revision=0, wait_reason=job["wait_reason"] if state == "waiting" else None,
         failure_reason=job["last_error"] if state == "failed" else None, blocked_reason=blocked,
         finding=finding, source_current=None, missing_code=None, evidence=None,
-        recommendation=None, guard=None, model=None, history=[],
+        recommendation=None, guard=None, model=None, history=history or [],
     )  # fmt: skip
 
 

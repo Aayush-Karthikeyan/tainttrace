@@ -13,11 +13,13 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 from fastapi.security import APIKeyCookie
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from tainttrace.app.errors import SECURITY_HEADERS, ApiError, body, unexpected
 
 SESSION_COOKIE = "tainttrace_session"
 SESSION_SECONDS = 8 * 3600
+MAX_JSON_BYTES = 32 * 1024
 REQUEST_HEADER = "X-TaintTrace-Request"  # A browser must send this; it forces a preflight check.
 # These describe the two checks in the OpenAPI schema. The functions below enforce them.
 _cookie = APIKeyCookie(
@@ -71,6 +73,49 @@ class Sessions:
     def _prune(self) -> None:
         now = monotonic()
         self._until = {key: until for key, until in self._until.items() if until > now}
+
+
+class LimitReviewJson:
+    """Bound the small JSON bodies before FastAPI parses them."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if scope.get("method") != "POST" or not (
+            path.rstrip("/") == "/api/v1/session"
+            or (
+                path.startswith("/api/v1/investigations/") and path.rstrip("/").endswith("/reviews")
+            )
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        data = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            if len(data) + len(chunk) > MAX_JSON_BYTES:
+                response = body(413, "request_too_large", "The request is larger than 32 KiB.")
+                await response(scope, receive, send)
+                return
+            data.extend(chunk)
+            if not message.get("more_body"):
+                break
+
+        replayed = False
+
+        async def replay():
+            nonlocal replayed
+            if replayed:
+                return await receive()
+            replayed = True
+            return {"type": "http.request", "body": bytes(data), "more_body": False}
+
+        await self.app(scope, replay, send)
 
 
 async def check_host_and_origin(request: Request, call_next):

@@ -23,6 +23,12 @@ export function Investigation({ id }: { id: string }) {
     : lastReport;
   const back = report ? '/?' + new URLSearchParams({ project: report.project }).toString() : '/';
   const [target, setTarget] = useState<Target>();
+  const refresh = investigation.refresh;
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refresh]);
 
   return <>
     <div className="breadcrumb">
@@ -172,6 +178,10 @@ const outcomes: Record<Schema['RecommendationOut']['verdict'], string> = {
 const supportedReasons = new Set(['supported', 'proposal_requires_review', 'dismissal_requires_deterministic_guard']);
 const supportMessages: Record<string, string> = {
   invalid_citation: 'At least one quotation failed source validation.',
+  unknown_evidence_id: 'The model cited an evidence record that was not collected.',
+  quote_not_on_line: 'At least one quotation does not appear on the cited line.',
+  no_supporting_citation: 'The model did not supply a supporting quotation.',
+  no_relevant_citation: 'The quotations do not support the recommendation at a relevant location.',
   insufficient_citation: 'The recommendation lacks a supporting quotation at the scanner location.',
   incomplete_evidence: 'Evidence that could affect the recommendation is missing.',
   model_requested_review: 'The model requested human review.',
@@ -190,7 +200,7 @@ export function Recommendation({ report, select }: { report: Case; select: (targ
         <p className="explanation">{visibleText(recommendation.explanation)}</p>
         <p className={supported ? 'notice' : 'notice warning'}>
           {supported ? 'Evidence checks passed. The conclusion still requires human review.'
-            : support ? 'Evidence support: ' + (supportMessages[support] ?? label(support))
+            : support ? (supportMessages[support] ?? 'The recommendation did not pass the evidence checks.')
             : 'Evidence support checks have yet to finish.'}
         </p>
       </> : <p>{activeCase(report.state) ? 'No recommendation is available yet.' : 'No decisive AI recommendation.'}</p>}
