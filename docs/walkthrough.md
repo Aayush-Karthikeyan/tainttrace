@@ -1,5 +1,8 @@
 # Manual walkthrough
 
+This covers the parts underneath: the scanner, the resolver, the first agent and the guard. To use the complete workflow,
+follow the [review walkthrough](review-walkthrough.md) instead.
+
 Run TaintTrace by hand, one feature at a time. Allow about 30 minutes. Steps 5 and 7 use the local model.
 All other steps finish in seconds. The Java files are test fixtures. Nothing compiles or runs them.
 

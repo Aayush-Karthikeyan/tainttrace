@@ -313,8 +313,8 @@ beyond that.
 
 ### Complete method evidence
 
-Phase 3.2 added a single-prompt review in `method_evidence.py`. It is used by the evaluation runner and does not replace
-the investigation graph.
+Phase 3.2 added a single-prompt review in `method_evidence.py`. The evaluation runner and the
+[persistent review](#persistent-review) both use it.
 
 1. The application finds the method that holds the alert and the code before the reported call that can affect its
    arguments. Statements are linked when they share a variable, which is wider than an exact data-flow analysis.
@@ -342,6 +342,67 @@ constructor or supertype. In that case the runtime type is certain. Other member
 Each result is stored in `citation_checks`. A failed quote has a reason and no location. The verdict guard keeps its own
 separate comparison with the original text, so a quote that holds a hidden name can support a proposal and can never
 support an automatic dismissal.
+
+### Persistent review
+
+Checkpoint 4A connects complete methods, the citation check, `gpt-oss:20b`, the guard and the person in one saved
+LangGraph workflow. `MethodReviewWorkflow` extends `ReviewWorkflow`, so decisions, history and locking are shared.
+
+```
+collect_evidence ──> recommend ──> check_citations ──> validate_verdict ──> await_review ──> closed
+        │                │                                    ▲
+        └── cannot read ─┴── no usable reply ─────────────────┘
+```
+
+| Step | What it does | If it fails |
+| --- | --- | --- |
+| `collect_evidence` | Saves complete methods and named gaps | Goes to review. The model is not asked if the reported method is unavailable |
+| `recommend` | Checks that the project is unchanged, then asks the model once | Goes to review without a recommendation and with the reason |
+| `check_citations` | Compares each quote with the source | The recommendation is marked unsupported |
+| `validate_verdict` | Runs the unchanged guard | The reason is recorded |
+| `await_review` | Waits for a person | A decision against changed source is recorded as rejected |
+
+**Recovery.** SQLite saves the state after every step, before the next one starts. `resume` continues with the first step
+that has no saved result. If the process stops after the reply is saved, the model is not asked again. If it stops while
+the model is answering, or in the moment before the reply is saved, that one question is repeated.
+
+**Decisions.** The guard can recognize a query made only of fixed text. In this workflow that is information for the
+reviewer and closes nothing. The earlier `ReviewWorkflow` still closes such a case itself, and its behavior and the guard
+are unchanged. A decision on an unfinished case is refused and never starts the model.
+
+**The model.** `local_model.py` accepts only the evaluated `gpt-oss:20b`, by digest, with the evaluated settings and
+prompt. A test compares the request with the evaluated one. Loading needs 16 GB of free memory. Other models are freed
+only when memory is short, and another model is never used instead. Each record holds the model digest, the prompt hash,
+the time and the token counts.
+
+**One at a time.** A lock file allows one investigation for each case directory. Windows releases it if the process stops.
+
+**Display.** The command line shows missing code and evidence before the recommendation. Control characters and
+right-to-left marks from source or model text are shown as codes, so they cannot change the terminal. Evidence is hidden
+when the project no longer matches its snapshot.
+
+### One unreadable file
+
+The resolver must know every class in the project to be sure which method a call reaches. If one Java file cannot be
+parsed safely, that certainty is lost, so **every** alert in the project is marked incomplete and the model is not
+asked. Measured on the eight fixture alerts without a model:
+
+| Project | Alerts with complete evidence |
+| --- | --- |
+| Fixture as it is | 6 of 8 |
+| Plus one unrelated file with a syntax error | 0 of 8 |
+| Plus one valid file with a Unicode escape such as `\u00e9` | 0 of 8 |
+| Plus one file that is not UTF-8 | 0 of 8 |
+| Plus 250 small files (254 in total) | 6 of 8 |
+| Plus 260 small files, above the limit of 256 | 0 of 8 |
+
+The pinned parser read valid examples of text blocks, records, sealed types, pattern matching and `module-info.java`.
+It could not read two features of Java 25: statements before `super(...)` and `import module`. How often real projects
+contain such files was not measured.
+
+This is safe, because it only sends alerts to review. It also makes the tool much less useful on such a project, so
+`review check` names the files in advance. A narrower rule, for example one that ignores a broken file when no reachable
+name could come from it, could hide a real override. It needs its own design and tests and was not attempted.
 
 ## Trust boundaries
 

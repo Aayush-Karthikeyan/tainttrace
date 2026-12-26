@@ -1,7 +1,20 @@
 # Phase 4 plan: a local review application
 
-**Status: proposed on December 24, 2026. Nothing here is implemented. Work starts only after the maintainer approves
-this plan and the [decisions](#decisions-for-the-maintainer) below.**
+**Status: checkpoint 4A is complete and waits for the maintainer's review. 4B to 4E are not started, and each needs
+approval.** The maintainer approved the plan's direction on December 25, 2026, with these decisions:
+
+- A separate private PostgreSQL cluster in 4B. The existing PostgreSQL data is not touched.
+- A person confirms every final decision, including alerts that the guard accepts. The guard's code does not change.
+- No downloads in 4A.
+
+### Result of 4A
+
+Delivered: the [persistent review](architecture.md#persistent-review), the `review` command and a
+[walkthrough](review-walkthrough.md). Differences from the text below:
+
+- When the reported method itself cannot be read, the model is not asked. No answer could have been supported.
+- A run lock allows one investigation at a time, ahead of the worker planned for 4C.
+- `review_events` in 4B should include the reviewer name, which decisions now store.
 
 ## Objective
 
@@ -240,6 +253,8 @@ Cost is CAD $0. No package is installed until the plan is approved.
 - **The bundled rule is narrow.** It finds concatenation inside `executeQuery` only. Imported reports cover more.
 
 ## Decisions for the maintainer
+
+Decisions 1, 2 and 4 were made on December 25, 2026, as recommended. Decision 3 is still open.
 
 1. **Database.** Recommended: a separate private PostgreSQL cluster in `.local/`, on port 54329, made with the installed
    17.9 programs. Your existing `postgresql-x64-17` service and its data are not touched. The other choice is a Docker

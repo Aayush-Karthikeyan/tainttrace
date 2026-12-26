@@ -48,7 +48,32 @@ The benchmark runs as source-only static analysis. Results and Ollama traces sta
 `artifacts/`. The comparison resumes the smoke trace, and a fresh run can use a new `--trace`
 path. The [evaluation plan](docs/evaluation.md) documents the sample and scoring limits.
 
+## Review alerts
+
+The `review` command is the main way to use TaintTrace. It collects the complete methods behind an alert, asks a local
+model for a recommendation, checks the model's quotes against the source, and saves your decision.
+
+```bash
+python -m tainttrace review check path/to/project      # is the project and the model ready?
+python -m tainttrace review alerts path/to/project     # scan and number the alerts
+python -m tainttrace review start path/to/project --alert 1
+python -m tainttrace review show path/to/project CASE
+python -m tainttrace review decide path/to/project CASE retain --reason "Request data reaches the query."
+```
+
+- **The model only recommends.** A person decides every case, and each decision needs a reason.
+- **Missing code is shown first.** If code that may matter could not be read, the recommendation is marked unsupported.
+- **Nothing is lost if it stops.** Each step is saved. `resume` continues, and a saved model reply is not asked for again.
+- **Everything is local.** It needs [Ollama](https://ollama.com) with `gpt-oss:20b` and about 16 GB of free memory.
+
+In the last [evaluation](docs/evaluation.md#phase-32) 48 of 49 answers were correct, and the design still failed its own
+target because too few answers had complete proof. Treat a recommendation as a second opinion.
+
+Follow the [review walkthrough](docs/review-walkthrough.md) to try each part, including a killed run.
+
 ## Investigation workflow
+
+This is the earlier, model-directed agent. It is kept for experiments and tests.
 
 Call `investigate` with a normalized CWE-89 finding, an authorized `RepositoryEvidence` instance,
 and a caller-supplied snapshot ID. The default model is the installed `qwen2.5:7b` through loopback
@@ -104,7 +129,9 @@ only the missing helper, source was read on 7 of 9 alerts that listed a relevant
 improve: the agent sent all 14 alerts to review, and no arm dismissed an alert. The
 [results](docs/evaluation.md#checkpoint-2e1-evidence-requests) include every run and the failure analysis.
 
-- [Manual walkthrough](docs/walkthrough.md): operate each feature yourself, step by step
+- [Review walkthrough](docs/review-walkthrough.md): scan, investigate, recover and decide
+- [Manual walkthrough](docs/walkthrough.md): the scanner, the resolver and the first agent, step by step
+- [Phase 4 plan](docs/phase-4-plan.md)
 - [Architecture and MVP scope](docs/architecture.md)
 - [Roadmap and prerequisites](docs/roadmap.md)
 - [Evaluation and feasibility pilot](docs/evaluation.md)
