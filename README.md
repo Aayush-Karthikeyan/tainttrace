@@ -1,13 +1,53 @@
 # TaintTrace
 
-**Evidence-Driven Agentic Security Investigator**
+**An evidence-first workspace for investigating Java SQL injection alerts.**
 
-Don't dismiss a vulnerability until you understand it.
+A Semgrep match points to a line worth reading. It cannot explain how the query was assembled, which helper methods matter, or whether relevant code is missing. TaintTrace traces an alert to the surrounding Java methods, checks the local model's quotations against the original source, and records the reviewer's decision and rationale.
 
-TaintTrace runs Semgrep Community Edition on authorized local Java source and normalizes JSON
-reports into validated findings. A source-only OWASP BenchmarkJava pilot compares Semgrep with a
-single-prompt Ollama baseline. A local LangGraph workflow gathers bounded source evidence and
-retrieves supported Java helper implementations. It preserves model proposals for review.
+## How a review works
+
+1. Scan an authorized Java directory or import a Semgrep JSON report. The queue groups alerts by scan.
+2. Open an alert to read its complete method, available helpers, and missing-evidence warnings. The source viewer separates scanner lines from model citations.
+3. Read the local GPT-OSS recommendation and the deterministic guard result. Quotation checks establish whether evidence supports the recommendation. The reviewer decides what to do with the alert.
+4. Retain, dismiss, or defer with a rationale. The decision and its history survive a restart.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser["Browser · findings and review"] --> Next["Next.js · 127.0.0.1:3000"]
+    Next --> API["FastAPI · 127.0.0.1:8000"]
+    API --> DB[("Private PostgreSQL · jobs, checkpoints, history")]
+    DB <--> Worker["Worker · Semgrep and LangGraph"]
+    Worker --> Java["Authorized Java source · read-only"]
+    Worker --> Ollama["Ollama · GPT-OSS 20B"]
+```
+
+The browser uses one origin. A fixed local proxy forwards approved API requests, and FastAPI checks the session and creates jobs. The worker reads authorized source, gathers evidence, and asks the local model. LangGraph saves progress between steps. PostgreSQL also records review events and coordinates jobs through leases, so another worker can continue interrupted work. [Architecture details](docs/architecture.md)
+
+| Layer | Technology |
+| --- | --- |
+| Workspace | Next.js App Router, React, strict TypeScript, Tailwind CSS, Lucide |
+| API and background work | FastAPI, OpenAPI, Python, Semgrep CE, Tree-sitter Java |
+| Investigation and storage | LangGraph, SQLAlchemy, PostgreSQL, Ollama with GPT-OSS 20B |
+| Verification | pytest, Ruff, Vitest, React Testing Library, Playwright in Edge, axe |
+
+## Run locally on Windows
+
+Install the pinned dependencies and configure an authorized local project as described in the setup guide. From the repository root, run the launcher in PowerShell.
+
+```powershell
+.\scripts\local.ps1 check
+.\scripts\local.ps1 start
+```
+
+For a fresh private database, use `.\scripts\local.ps1 start -Initialize` once. Open `http://127.0.0.1:3000` and sign in with the token from `.local/app/startup-token.txt`. Press Ctrl+C in the launcher's terminal to stop the services it started. [Setup guide](docs/setup.md) · [Manual startup and review walkthrough](docs/frontend-walkthrough.md)
+
+## Evaluation and live demonstration
+
+The Phase 3.2 validation run produced 48 correct answers among 49 decisive answers on the evaluated sample. It met the evidence-support requirement on 22 alerts, below the target of 26, so it failed the gate. In the development sample, one incorrect dismissal had complete evidence and exact quotations. These results describe that sample and configuration. Broader accuracy and safe automatic closure remain unestablished. [Phase 3.2 results](docs/evaluation.md#phase-32)
+
+The separate Phase 4E live demonstration reviewed one fixture in the production local browser application. A human retained the alert after reviewing the evidence, and the recorded decision agreed with its PostgreSQL and LangGraph checkpoint records. [Functional demonstration and hardening report](docs/phase-4e-review.md)
 
 ## Windows development
 

@@ -1,5 +1,7 @@
 # Use the TaintTrace web application
 
+Use the [one-terminal launcher](setup.md) for normal use. The manual sequence below remains available for troubleshooting and learning.
+
 ## Start the four local processes
 
 Use PowerShell in the TaintTrace repository. Install the Python environment from the [README](../README.md) first. This application uses its private PostgreSQL cluster at `127.0.0.1:54329`.
@@ -77,7 +79,7 @@ Press Ctrl+C in the frontend and FastAPI terminals. Press Ctrl+C in the worker t
 
 ## Run the checks
 
-Run the backend checks from the repository root, then change to `frontend` for the frontend checks. Stop the manual API and frontend first so their ports are free for the isolated browser test. Edge is already installed and the test does not download another browser.
+Run the backend checks from the repository root, then change to `frontend` for the frontend checks. The browser suite builds into the ignored .next-e2e directory and uses ports 13000 and 18000. Use the launcher to rebuild the regular production app after stopping its existing frontend process. Edge is already installed and the test does not download another browser.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q -rs

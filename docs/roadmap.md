@@ -20,7 +20,7 @@
 | 4C. Local API and worker | FastAPI routes, PostgreSQL job queue with leases and fences, session security, OpenAPI | Complete. [Design](architecture.md#local-api-and-worker) and [walkthrough](api-walkthrough.md). Verified with 48 application tests and a live smoke run. |
 | 4C.1. Reliability and security corrections | Corrections after an independent review of 4C, stronger tests, a complete API description | Complete. [Result](phase-4-plan.md#checkpoints). Every finding is corrected and the tests were checked with mutation probes. |
 | 4D. Local frontend | Findings, investigation and status pages, tested through the local API | Implemented for maintainer review. [Walkthrough](frontend-walkthrough.md). |
-| 4E. Hardening | Setup, further accessibility review and a manual model run | Awaiting approval. |
+| 4E. Hardening | Local setup, accessibility, defensive corrections and live fixture verification | [Implemented for maintainer review](phase-4e-review.md). Platform and dependency advisories remain open. |
 | 5. Delivery | Containers, CI quality and security checks, optional approved AWS deployment | Planned |
 | 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
 | 7. Release | Measured results, limitations, demonstration and licensing review | Planned |
@@ -43,8 +43,7 @@ The maintainer closed the Phase 3 evaluation on December 24, 2026. One correctio
 [citation check](architecture.md#citation-check) now accepts a quote that holds a hidden name. It changed no official
 result.
 
-Checkpoints 4A through 4C.1 are published. Checkpoint 4D is ready for the maintainer to review locally.
-Use the [frontend walkthrough](frontend-walkthrough.md) to reproduce the browser checks. Checkpoint 4E needs separate approval.
+Checkpoints 4A through 4D are published. Checkpoint 4E is ready for maintainer review. The [4E report](phase-4e-review.md) records the saved live demonstration, corrections and remaining advisory findings. Phase 4 closure is a maintainer decision after reviewing those findings.
 
 ## Cost and deployment
 

@@ -1,7 +1,6 @@
 # Phase 4 plan: a local review application
 
-**Status. Checkpoints 4A through 4C.1 are published. Checkpoint 4D is implemented for maintainer review.
-Checkpoint 4E awaits approval.** The maintainer approved the plan's direction on December 25, 2026 with these decisions:
+**Status. Checkpoints 4A through 4D are published. Checkpoint 4E is implemented for maintainer review. The [hardening report](phase-4e-review.md) records open runtime and dependency findings.** The maintainer approved the plan's direction on December 25, 2026 with these decisions:
 
 - A separate private PostgreSQL cluster in 4B. The existing PostgreSQL data is not touched.
 - A person confirms every final decision, including alerts that the guard accepts. The guard's code does not change.
@@ -285,7 +284,7 @@ These were the integration requirements agreed before 4D. The implementation det
 - Findings include scan origin and use the same investigation status labels as the detail response. The dashboard applies filters to the current cursor page and shows the scope next to the count.
 - Health reports worker database presence and the model digest when the configured model matches. The frontend shows the API's actual queue counts, available memory and waiting reasons.
 - The real proxy forwards a fixed allowlist, preserves cookies and status codes, and caps imported reports at 2 MiB. Production execution uses the nonce-based policy.
-- Browser checks use installed Edge, a temporary PostgreSQL cluster, the real worker, and scripted model replies. The [walkthrough](frontend-walkthrough.md) provides local commands. The real model run remains in 4E.
+- Browser checks use installed Edge, a temporary PostgreSQL cluster, the real worker, and scripted model replies. The [walkthrough](frontend-walkthrough.md) provides local commands. The maintainer completed the live fixture demonstration during 4E.
 
 ### Verification
 
@@ -294,6 +293,14 @@ Eleven Vitest tests passed. The production Edge workflow passed through a real s
 citation review, idempotent retry, deferral, final retain decision and API and worker restart recovery.
 Axe found no violations in the checked browser states. This is coverage of the tested interactions.
 Ruff, ESLint, strict TypeScript, generated OpenAPI consistency, the production build and the dependency checks passed.
+
+### Result of 4E
+
+The maintainer's live browser demonstration recorded a retained finding using GPT-OSS 20B. PostgreSQL and the
+LangGraph checkpoint agreed. The case is documented separately from the official evaluation results.
+The final hardening adds reload-safe review receipts, a bounded direct API body, visibility for recorded decisions
+on blocked cases, and a managed Windows launcher. Automated verification uses scripted replies and temporary
+database data. See the [hardening report](phase-4e-review.md) and [setup guide](setup.md).
 
 ## Dependencies and cost
 

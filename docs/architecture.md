@@ -626,17 +626,17 @@ consistent controls, code typography and visible focus.
 
 The browser talks only to 127.0.0.1:3000. The route handler forwards a fixed set of paths to 127.0.0.1:8000.
 It bounds request bodies, forwards the session cookie and required write header, and checks the frontend Host and
-Origin. FastAPI applies its own security checks, returns the same error envelope and sets the HttpOnly,
+Origin. Direct FastAPI login and review requests also have a 32 KiB limit before parsing. FastAPI applies its own security checks, returns the same error envelope and sets the HttpOnly,
 SameSite=Strict cookie. API responses and dynamic pages use no-store. Production scripts use per-response nonces.
 
 The queue groups each loaded page by scan provenance. The investigation shows current evidence and citation
 ranges before the model or guard result. Source and model strings are React text and unusual controls are visible.
 If the source changes, FastAPI omits evidence, quotations, recommendation and guard while returning the recorded
-history. Citation validation and the HTTP viewer share the same source line splitter.
+history. If a checkpoint is blocked, the API can still return recorded events from the append-only table. Citation validation and the HTTP viewer share the same source line splitter.
 
 The worker holds a shared PostgreSQL session lock on a dedicated connection. The health endpoint observes that
 lock on the private database. Job states and reasons come from the queue. Pages poll active work sequentially and
 back off after request failures. A decision submits the displayed revision and a stable request ID. An uncertain
-decision can retry the same payload while the workspace is open. A conflict triggers a fresh case read.
+decision can retry after a full tab reload. The receipt stores the request ID, revision and a digest of the chosen fields. The browser compares the re-entered fields and reuses the ID. A conflict triggers a fresh case read.
 
-The [frontend walkthrough](frontend-walkthrough.md) covers setup, development and testing.
+The Windows launcher starts processes with private shutdown pipes so it can ask its own children to stop. An already-running private database is left under its original owner. The [setup guide](setup.md) and [frontend walkthrough](frontend-walkthrough.md) cover setup, development and testing.

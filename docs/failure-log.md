@@ -70,3 +70,15 @@ Benchmark evaluation begins in Phase 1B. For each verified failure, record the r
 | npm lint dependency resolution | The Next.js ESLint convenience config still included plugins with ESLint 9 peer ranges. ESLint 9 then reported that it was unsupported. | Use ESLint 10 with the Next.js rules, React Hooks rules and TypeScript rules directly. The audited lockfile resolves with strict peer checks. |
 | Pytest preflight | The managed session denied access to pytest's default temporary directory. | Run pytest with a fresh isolated temporary directory and permission to launch its private test cluster. |
 | Health and current evidence | The earlier API had no worker presence, scan origin or exact quotation columns for the browser. | Read worker presence from PostgreSQL, return scan origin, and expose only validated source columns. Source changes continue to suppress stale results. |
+
+## Checkpoint 4E
+
+| Observation | Result | Change |
+| --- | --- | --- |
+| Reload after an uncertain review | The pending request ID was lost with the page. | Keep a tab receipt and reconcile against recorded events before retrying with the same ID and fields. |
+| Direct API request limit | A benign oversized login request was already parsed before field validation. | Cap small JSON bodies before parsing and document HTTP 413. |
+| Blocked checkpoint | The browser showed empty history despite recorded review events. | Show the scoped, append-only PostgreSQL history with the blocked decision state. |
+| Occupied production ports | The live site used ports 3000 and 8000. | The launcher refuses conflicts, and scripted verification has separate test ports. |
+| Real model thermal behavior | The maintainer reported 98 degrees C and throttling in the saved live demonstration. | Record the demonstrated result and use scripted replies for all remaining verification. |
+| Dependency advisory review | PostgreSQL 17.9, pip, MCP and wcmatch have applicable version advisories. | Document the pending maintenance, version constraints and relevant code paths. |
+| Build and live frontend overlap | The existing Next.js process held the prior asset index while a build replaced the output directory. Two requests returned HTTP 500. | Browser verification now builds into its own ignored directory. Regular startup checks occupied ports before rebuilding. |
