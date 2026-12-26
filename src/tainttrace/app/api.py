@@ -15,6 +15,7 @@ from tainttrace.app import jobs, views
 from tainttrace.app.cluster import APP, Database, DatabaseProblem
 from tainttrace.app.config import AppConfig
 from tainttrace.app.errors import ApiError, install
+from tainttrace.app.presence import worker_connected
 from tainttrace.app.schema import check_versions, engine_for
 from tainttrace.app.schemas import (
     ErrorOut,
@@ -45,7 +46,7 @@ from tainttrace.app.store import open_database_review
 from tainttrace.app.tables import findings, investigations
 from tainttrace.app.tables import jobs as job_table
 from tainttrace.evidence import RepositoryEvidence
-from tainttrace.local_model import NAME, LocalModel, free_memory
+from tainttrace.local_model import DIGEST, NAME, LocalModel, free_memory
 from tainttrace.review import ReviewSubmission
 from tainttrace.semgrep import ScanError, ScanReport, parse_semgrep_json
 
@@ -363,22 +364,27 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
     def health() -> HealthOut:
         """Database, model and queue state. It never changes anything."""
         database_state = "ok"
+        worker = "unknown"
         try:
             with engine().connect() as connection:
                 check_versions(connection)
                 counts = connection.execute(
                     sa.select(job_table.c.state, sa.func.count()).group_by(job_table.c.state)
                 ).all()
+                worker = "connected" if worker_connected(connection) else "not_connected"
         except DatabaseProblem as error:
             database_state = "out_of_date" if "does not fit" in str(error) else "unavailable"
             counts = []
         except (sa.exc.SQLAlchemyError, psycopg.Error):
             database_state, counts = "unavailable", []
         free = free_memory()
+        model_status = app.state.model_status.value()
         return HealthOut(
             database=database_state,
-            model=app.state.model_status.value(),
+            model=model_status,
             model_name=NAME,
+            model_digest=DIGEST if model_status == "ready" else None,
+            worker=worker,
             free_memory_gb=round(free / 1024**3, 1) if free is not None else None,
             jobs=[LineCount(state=state, count=count) for state, count in counts],
         )

@@ -80,7 +80,8 @@ class FindingSummary(Out):
     message: str
     scan_id: UUID
     latest_investigation_id: UUID | None
-    latest_state: Step | Literal["failed", "closed"] | None
+    scan_source: Literal["local", "imported"]
+    latest_state: InvestigationState | None
     active_job: JobOut | None
 
 
@@ -112,6 +113,9 @@ class CitationOut(Out):
     evidence_id: str
     line: int
     quote: str
+    original_text: str | None
+    start_column: int | None
+    end_column: int | None
     state: Literal["matches_source", "matches_after_redaction", "does_not_match"]
 
 
@@ -189,5 +193,7 @@ class HealthOut(Out):
     database: Literal["ok", "unavailable", "out_of_date"]
     model: str  # "ready", or a short reason such as model_missing.
     model_name: str
+    model_digest: str | None
+    worker: Literal["connected", "not_connected", "unknown"]
     free_memory_gb: float | None
     jobs: list[LineCount]

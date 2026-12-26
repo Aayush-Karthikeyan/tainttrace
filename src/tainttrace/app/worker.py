@@ -17,6 +17,7 @@ import sqlalchemy as sa
 from tainttrace.app import jobs
 from tainttrace.app.cluster import APP, Database, DatabaseProblem
 from tainttrace.app.config import AppConfig, Project
+from tainttrace.app.presence import register_worker
 from tainttrace.app.records import RecordConflict
 from tainttrace.app.schema import engine_for
 from tainttrace.app.store import DatabaseReviewWorkflow, SourceChanged, open_database_review
@@ -125,13 +126,15 @@ class Worker:
         """Run jobs until `stop` is set. The job that is running then is finished first."""
         while not stop.is_set():
             try:
-                busy = self.run_once()
+                with self.database.connect(APP, autocommit=True) as registration:
+                    register_worker(registration)
+                    while not stop.is_set():
+                        registration.execute("SELECT 1")
+                        if not self.run_once():
+                            stop.wait(self._poll)
             except DATABASE_ERRORS:
                 self._report(None, "database_unavailable_retrying")
                 stop.wait(RETRY)
-                continue
-            if not busy:
-                stop.wait(self._poll)
 
     def _report(self, job: jobs.Claim | None, outcome: str) -> None:
         name = f"{job.kind} {job.id[:8]}" if job else "worker"

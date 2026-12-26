@@ -1,0 +1,48 @@
+{
+  "name": "tainttrace-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.13.1 <25"
+  },
+  "scripts": {
+    "dev": "node scripts/next.mjs dev --hostname 127.0.0.1 --port 3000",
+    "build": "node scripts/next.mjs build",
+    "start": "node scripts/next.mjs start --hostname 127.0.0.1 --port 3000",
+    "lint": "eslint .",
+    "check:types": "node scripts/next.mjs typegen && tsc --noEmit",
+    "generate:api": "openapi-typescript ../docs/api/openapi.json -o src/lib/api-schema.d.ts",
+    "check:api": "npm run generate:api -- --check",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "lucide-react": "1.96.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/postcss": "4.3.5",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "eslint": "10.17.0",
+    "jsdom": "29.1.1",
+    "openapi-typescript": "7.13.0",
+    "postcss": "8.5.35",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "@eslint/js": "10.0.1",
+    "@next/eslint-plugin-next": "16.5.3",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "typescript-eslint": "8.77.0"
+  }
+}

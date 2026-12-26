@@ -1,7 +1,7 @@
 # Phase 4 plan: a local review application
 
-**Status: checkpoints 4A, 4B and 4C are published. Checkpoint 4C.1, the corrections after an independent review of 4C, is
-complete and waits for the maintainer's review. 4D and 4E are not started, and each needs approval.** The maintainer approved the plan's direction on December 25, 2026, with these decisions:
+**Status. Checkpoints 4A through 4C.1 are published. Checkpoint 4D is implemented for maintainer review.
+Checkpoint 4E awaits approval.** The maintainer approved the plan's direction on December 25, 2026 with these decisions:
 
 - A separate private PostgreSQL cluster in 4B. The existing PostgreSQL data is not touched.
 - A person confirms every final decision, including alerts that the guard accepts. The guard's code does not change.
@@ -262,7 +262,7 @@ model run away, the tests remove one check at a time and require that the other 
 
 ### Required at the start of 4D
 
-These are requirements and not options. None of them is built yet.
+These were the integration requirements agreed before 4D. The implementation details follow below.
 
 1. **Worker health.** `/health` reports the database, the model and the queue. It does not say whether a worker is
    running, so a queued job can wait with no explanation.
@@ -277,6 +277,24 @@ These are requirements and not options. None of them is built yet.
 6. **Unusual characters.** The API returns source text exactly. The page must show control, invisible and right-to-left
    characters as codes, as the command line does.
 
+### Result of 4D
+
+- The Next.js findings queue, investigation page and system status page share a loopback session and an accessible component system.
+- The published OpenAPI error envelope and server-side stale-source suppression were retained and covered by regression tests.
+- Validated citations now return original quotation text and one-based inclusive source columns. Source line numbers use the same splitter as citation validation.
+- Findings include scan origin and use the same investigation status labels as the detail response. The dashboard applies filters to the current cursor page and shows the scope next to the count.
+- Health reports worker database presence and the model digest when the configured model matches. The frontend shows the API's actual queue counts, available memory and waiting reasons.
+- The real proxy forwards a fixed allowlist, preserves cookies and status codes, and caps imported reports at 2 MiB. Production execution uses the nonce-based policy.
+- Browser checks use installed Edge, a temporary PostgreSQL cluster, the real worker, and scripted model replies. The [walkthrough](frontend-walkthrough.md) provides local commands. The real model run remains in 4E.
+
+### Verification
+
+The Python suite passed 654 tests. One test was skipped because this Windows account cannot create symlinks.
+Eleven Vitest tests passed. The production Edge workflow passed through a real scan, import, cursor pagination,
+citation review, idempotent retry, deferral, final retain decision and API and worker restart recovery.
+Axe found no violations in the checked browser states. This is coverage of the tested interactions.
+Ruff, ESLint, strict TypeScript, generated OpenAPI consistency, the production build and the dependency checks passed.
+
 ## Dependencies and cost
 
 Versions were checked on December 24, 2026. A dry run showed that the Python packages fit the current lock file.
@@ -288,9 +306,13 @@ Versions were checked on December 24, 2026. A dry run showed that the Python pac
 | PostgreSQL | 17.9 | Already installed. No download |
 | Node.js | 24.13.1 | Already installed |
 | Next.js, React | 16.5.3, 19.3.1 | MIT. Next.js alone unpacks to about 200 MB, so expect several hundred MB on `D:` |
-| TypeScript, Vitest, Playwright | To be pinned in 4D | Playwright uses the installed Microsoft Edge, so no browser download |
+| TypeScript, Vitest, Playwright | 5.9.3, 5.1.2, 1.66.1 | The OpenAPI generator uses TypeScript 5. Playwright uses the installed Edge. |
+| Locked frontend dependency archives | About 143 MiB compressed | Measured from the local cache for the installed packages. |
+| Installed frontend dependencies and production build | About 567 MiB and 34 MiB | The separate npm cache uses about 703 MiB, including registry metadata and earlier resolution attempts. |
 
-Cost is CAD $0. No package is installed until the plan is approved.
+The additional cost was CAD $0. The frontend package lock passed the npm audit. Next.js 16.5.3 is newer than the
+[December 2026 patched release](https://nextjs.org/blog/december-2026-security-release). The pinned versions match
+the existing Node.js runtime.
 
 ## Known risks
 

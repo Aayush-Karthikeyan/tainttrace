@@ -30,7 +30,7 @@ from tainttrace.app.schemas import (
     ModelOut,
     RecommendationOut,
 )
-from tainttrace.app.tables import findings, investigations, jobs
+from tainttrace.app.tables import findings, investigations, jobs, scans
 from tainttrace.citations import lines as source_lines
 from tainttrace.evidence import EvidenceError, RepositoryEvidence
 from tainttrace.findings import Finding
@@ -40,7 +40,7 @@ from tainttrace.verdict import verify_source
 LABELS = {
     "TRUE_POSITIVE": "AI recommendation: likely vulnerable",
     "FALSE_POSITIVE": "AI recommendation: likely false alarm",
-    "NEEDS_REVIEW": "No AI recommendation",
+    "NEEDS_REVIEW": "No decisive AI recommendation",
 }
 MAX_PAGE = 100
 
@@ -118,15 +118,30 @@ def _progress(case, job) -> tuple[UUID | None, str | None]:
         if not decided and (case is None or same or job["created_at"] > case["created_at"]):
             return job["investigation_id"], "failed"
     if case is None:
-        return None, None
-    return case["id"], "closed" if case["disposition"] != "PENDING" else case["status"]
+        if job is None:
+            return None, None
+        return job["investigation_id"], "blocked" if job["state"] == "done" else job["state"]
+    if case["disposition"] != "PENDING":
+        return case["id"], "closed"
+    if case["status"] == "await_review":
+        return case["id"], "awaiting_review"
+    if job is not None and job["state"] in ACTIVE:
+        return case["id"], job["state"]
+    return case["id"], "in_progress"
 
 
 def summaries(connection, config: AppConfig, rows: Sequence) -> list[FindingSummary]:
     """Build findings with their newest investigation and any active job, in a fixed number of queries."""
     ids = [row["id"] for row in rows]
-    cases, newest = {}, {}
+    cases, newest, scan_sources = {}, {}, {}
     if ids:
+        scan_ids = {row["scan_id"] for row in rows}
+        scan_sources = {
+            scan_id: source
+            for scan_id, source in connection.execute(
+                sa.select(scans.c.id, scans.c.source).where(scans.c.id.in_(scan_ids))
+            )
+        }
         columns = ("id", "finding_id", "status", "disposition", "created_at")
         query = sa.select(*(investigations.c[name] for name in columns))
         # The newest one of each alert is read last.
@@ -153,6 +168,7 @@ def summaries(connection, config: AppConfig, rows: Sequence) -> list[FindingSumm
                 severity=row["severity"],
                 message=row["message"],
                 scan_id=row["scan_id"],
+                scan_source=scan_sources[row["scan_id"]],
                 latest_investigation_id=latest,
                 latest_state=state,
                 active_job=job_out(job, config) if job and job["state"] in ACTIVE else None,
@@ -210,7 +226,7 @@ def _lines(record: ReviewRecord) -> list[EvidenceOut]:
     trace = record.investigation
     finding: Finding = trace.finding
     cited = {
-        (check.source.path, check.source.start_line)
+        (check.citation.evidence_id, check.source.start_line)
         for check in trace.citation_checks
         if check.source
     }
@@ -225,7 +241,7 @@ def _lines(record: ReviewRecord) -> list[EvidenceOut]:
                     text=text,
                     alert=item.helper_level == 0
                     and finding.start.line <= number <= finding.end.line,
-                    quoted=(reference.path, number) in cited,
+                    quoted=(item.evidence_id, number) in cited,
                 )
             )
         kind = "helper" if item.helper_level else "reported method"
@@ -255,6 +271,9 @@ def _recommendation(record: ReviewRecord) -> RecommendationOut | None:
                 evidence_id=citation.evidence_id,
                 line=citation.line,
                 quote=citation.quote,
+                original_text=check.original_text if check.source is not None else None,
+                start_column=check.start_column if check.source is not None else None,
+                end_column=check.end_column if check.source is not None else None,
                 state=state,
             )
         )

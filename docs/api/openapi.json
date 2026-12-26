@@ -4,6 +4,17 @@
       "CitationOut": {
         "additionalProperties": false,
         "properties": {
+          "end_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Column"
+          },
           "evidence_id": {
             "title": "Evidence Id",
             "type": "string"
@@ -12,9 +23,31 @@
             "title": "Line",
             "type": "integer"
           },
+          "original_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Text"
+          },
           "quote": {
             "title": "Quote",
             "type": "string"
+          },
+          "start_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Column"
           },
           "state": {
             "enum": [
@@ -30,6 +63,9 @@
           "evidence_id",
           "line",
           "quote",
+          "original_text",
+          "start_column",
+          "end_column",
           "state"
         ],
         "title": "CitationOut",
@@ -267,18 +303,14 @@
             "anyOf": [
               {
                 "enum": [
-                  "collect_evidence",
-                  "recommend",
-                  "check_citations",
-                  "validate_verdict",
-                  "await_review"
-                ],
-                "type": "string"
-              },
-              {
-                "enum": [
+                  "queued",
+                  "running",
+                  "waiting",
                   "failed",
-                  "closed"
+                  "in_progress",
+                  "awaiting_review",
+                  "closed",
+                  "blocked"
                 ],
                 "type": "string"
               },
@@ -309,6 +341,14 @@
             "title": "Scan Id",
             "type": "string"
           },
+          "scan_source": {
+            "enum": [
+              "local",
+              "imported"
+            ],
+            "title": "Scan Source",
+            "type": "string"
+          },
           "severity": {
             "title": "Severity",
             "type": "string"
@@ -329,6 +369,7 @@
           "message",
           "scan_id",
           "latest_investigation_id",
+          "scan_source",
           "latest_state",
           "active_job"
         ],
@@ -392,8 +433,28 @@
             "title": "Model",
             "type": "string"
           },
+          "model_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Digest"
+          },
           "model_name": {
             "title": "Model Name",
+            "type": "string"
+          },
+          "worker": {
+            "enum": [
+              "connected",
+              "not_connected",
+              "unknown"
+            ],
+            "title": "Worker",
             "type": "string"
           }
         },
@@ -401,6 +462,8 @@
           "database",
           "model",
           "model_name",
+          "model_digest",
+          "worker",
           "free_memory_gb",
           "jobs"
         ],

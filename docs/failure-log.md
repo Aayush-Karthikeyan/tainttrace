@@ -62,3 +62,11 @@
 | Checkpoint 4C.1 weak tests | Twelve of twelve safeguards could be removed without a failing test. The report of 4C claimed more coverage than there was. | New tests cover each guarantee. 51 mutation probes ran on scratch copies, and 50 were caught. The other one removes the second of two checks for the same rule ([details](phase-4-plan.md#mutation-probes)). |
 
 Benchmark evaluation begins in Phase 1B. For each verified failure, record the run and case IDs, expected and observed outcomes, affected evidence or tools, cause, remediation and regression check. Record unresolved failures alongside fixes and redact private references.
+
+## Checkpoint 4D frontend
+
+| Situation | Observed result | Change |
+| --- | --- | --- |
+| npm lint dependency resolution | The Next.js ESLint convenience config still included plugins with ESLint 9 peer ranges. ESLint 9 then reported that it was unsupported. | Use ESLint 10 with the Next.js rules, React Hooks rules and TypeScript rules directly. The audited lockfile resolves with strict peer checks. |
+| Pytest preflight | The managed session denied access to pytest's default temporary directory. | Run pytest with a fresh isolated temporary directory and permission to launch its private test cluster. |
+| Health and current evidence | The earlier API had no worker presence, scan origin or exact quotation columns for the browser. | Read worker presence from PostgreSQL, return scan origin, and expose only validated source columns. Source changes continue to suppress stale results. |

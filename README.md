@@ -48,9 +48,18 @@ The benchmark runs as source-only static analysis. Results and Ollama traces sta
 `artifacts/`. The comparison resumes the smoke trace, and a fresh run can use a new `--trace`
 path. The [evaluation plan](docs/evaluation.md) documents the sample and scoring limits.
 
+## Open the local review workspace
+
+Checkpoint 4D provides the Next.js workspace at http://127.0.0.1:3000. Use it to scan an authorized
+project, import a Semgrep report, review evidence and citations, and record decisions. System status
+shows the private PostgreSQL cluster, worker, model readiness and queue counts.
+
+Follow the [frontend walkthrough](docs/frontend-walkthrough.md) for the exact start and stop commands,
+a guided fixture review, and the frontend and browser checks.
+
 ## Review alerts
 
-The `review` command is the main way to use TaintTrace. It collects the complete methods behind an alert, asks a local
+The `review` command also supports review from the terminal. It collects the complete methods behind an alert, asks a local
 model for a recommendation, checks the model's quotes against the source, and saves your decision.
 
 ```bash
@@ -73,7 +82,7 @@ Follow the [review walkthrough](docs/review-walkthrough.md) to try each part, in
 
 ### Optional: save reviews in PostgreSQL
 
-The planned web application needs a database server. TaintTrace can run its own private one with an installed PostgreSQL
+The web application needs a database server. TaintTrace can run its own private one with an installed PostgreSQL
 17. It uses a separate folder and port and does not touch any other PostgreSQL on the computer.
 
 ```bash
@@ -87,7 +96,7 @@ Decisions cannot be changed or deleted by the application, and the tables can be
 
 ## Local API and background worker
 
-The planned web application talks to a local API. It runs on `127.0.0.1:8000` only and needs the PostgreSQL store.
+The web application talks to a local API. It runs on `127.0.0.1:8000` only and needs the PostgreSQL store.
 A separate worker runs the scans and investigations, so the API always answers quickly.
 
 ```bash

@@ -600,7 +600,7 @@ Checkpoints still decide the record. The worker copies the checkpoint into the t
 ### Limits
 
 - Sessions and the startup token are lost when `serve` stops. The token stays valid until the next start.
-- Loopback HTTP has no `Secure` cookie flag. The planned Next.js proxy must keep the browser on one origin.
+- Loopback HTTP has no `Secure` cookie flag. The Next.js route handler keeps the browser on one origin.
 - An investigation that failed before its first step has no record. Ask for it again. No decision is possible for it yet.
 - If the model gives no usable answer, for example after a timeout, the case waits for a person without a recommendation.
   The model can be asked again only after that case is closed.
@@ -617,7 +617,26 @@ Checkpoints still decide the record. The worker copies the checkpoint into the t
 
 Authorize the snapshot root outside the model. Resolve repository paths inside it and reject escapes through absolute paths, traversal, symlinks or Windows junctions. Treat source, comments and scanner messages as untrusted data. Use read-only tools with explicit input and output limits, no arbitrary shell or network actions, and local inference by default. Record tool outcomes and failures, sanitize logs and keep raw source and labels out of public artifacts. Ground-truth data belongs exclusively to the scorer.
 
-## Planned application
+## Local frontend
 
-The [Phase 4 plan](phase-4-plan.md) describes the local application. The [PostgreSQL store](#postgresql-store) and the [local API and worker](#local-api-and-worker) exist.
-Next.js is not implemented and needs approval.
+The App Router serves the findings queue, investigation page and system status. The server layout keeps the page
+dynamic so that each response gets a fresh Content Security Policy nonce. Client components handle interaction and
+read the generated OpenAPI types through a small typed HTTP client. Tailwind utilities and shared CSS provide
+consistent controls, code typography and visible focus.
+
+The browser talks only to 127.0.0.1:3000. The route handler forwards a fixed set of paths to 127.0.0.1:8000.
+It bounds request bodies, forwards the session cookie and required write header, and checks the frontend Host and
+Origin. FastAPI applies its own security checks, returns the same error envelope and sets the HttpOnly,
+SameSite=Strict cookie. API responses and dynamic pages use no-store. Production scripts use per-response nonces.
+
+The queue groups each loaded page by scan provenance. The investigation shows current evidence and citation
+ranges before the model or guard result. Source and model strings are React text and unusual controls are visible.
+If the source changes, FastAPI omits evidence, quotations, recommendation and guard while returning the recorded
+history. Citation validation and the HTTP viewer share the same source line splitter.
+
+The worker holds a shared PostgreSQL session lock on a dedicated connection. The health endpoint observes that
+lock on the private database. Job states and reasons come from the queue. Pages poll active work sequentially and
+back off after request failures. A decision submits the displayed revision and a stable request ID. An uncertain
+decision can retry the same payload while the workspace is open. A conflict triggers a fresh case read.
+
+The [frontend walkthrough](frontend-walkthrough.md) covers setup, development and testing.

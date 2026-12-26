@@ -49,8 +49,8 @@ def load(path: Path = CONFIG) -> AppConfig:
     except (OSError, ValueError) as error:
         raise ConfigProblem(f'Create {path} with a "projects" list first.') from error
     entries = raw.get("projects") if isinstance(raw, dict) else None
-    if not isinstance(entries, dict) or not entries:
-        raise ConfigProblem('The file needs a non-empty "projects" object.')
+    if not isinstance(entries, dict):
+        raise ConfigProblem('The file needs a "projects" object.')
     projects = {}
     for key, entry in entries.items():
         if not KEY.match(key) or not isinstance(entry, dict):
