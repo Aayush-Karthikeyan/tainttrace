@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Thread
 from uuid import uuid4
 
+from tainttrace.citations import lines as source_lines
 from tainttrace.evidence import EvidenceError, RepositoryEvidence
 from tainttrace.local_model import NAME, LocalModel, free_memory
 from tainttrace.method_evidence import collect_methods
@@ -22,6 +23,8 @@ RECOMMENDATION = {
     "FALSE_POSITIVE": "AI recommendation: likely false alarm",
 }
 PROBLEMS = {
+    "ambiguous_lines": "The file has a carriage return that the scanner does not count as a line "
+    "end, so the reported line is uncertain.",
     "insufficient_memory": "There is not enough free memory for the model. Close programs first.",
     "invalid_model_response": "The model's reply did not have the required form.",
     "method_unavailable": "The reported method could not be read completely.",
@@ -78,6 +81,18 @@ def _status(record: ReviewRecord, next_step: str | None) -> str:
     return f"Not finished. Next step: {next_step}"
 
 
+def _history(record: ReviewRecord, section: Callable[[str], None], lines: list[str]) -> None:
+    section("6. History")
+    for event in record.human_history:
+        submission = event.submission
+        name = visible(submission.reviewer or "local operator")
+        time = event.recorded_at.astimezone().strftime("%Y-%m-%d %H:%M")
+        lines.append(f"{time}  {name}: {submission.action} -> {OUTCOMES[event.outcome]}")
+        lines.append(f"    {visible(submission.rationale)}")
+    if not record.human_history:
+        lines.append("No decision yet.")
+
+
 def render(record: ReviewRecord, next_step: str | None, *, current: bool) -> str:
     """Describe a case with the evidence first and the recommendation after it."""
     trace, lines = record.investigation, []
@@ -97,9 +112,11 @@ def render(record: ReviewRecord, next_step: str | None, *, current: bool) -> str
     if not current:
         lines.append("")
         lines.append("WARNING: the project has changed since this case was opened.")
-        lines.append("The evidence is hidden, because it may no longer match the files.")
+        lines.append("The evidence and the AI result are hidden, because they may no longer match.")
         if record.disposition == "PENDING":
-            lines.append("No decision will be accepted. Start a new case.")
+            lines.append("No decision will be accepted. Scan again and start a new case.")
+        _history(record, section, lines)
+        return "\n".join(lines)
     section("2. Missing code")
     if trace.uncertainty:
         lines.extend(f"- {visible(gap)}" for gap in trace.uncertainty)
@@ -107,23 +124,22 @@ def render(record: ReviewRecord, next_step: str | None, *, current: bool) -> str
         lines.append("No missing code was detected.")
     else:
         lines.append("Unknown. No evidence was collected.")
-    if current:
-        section("3. Evidence")
-        cited = {
-            (check.source.path, check.source.start_line)
-            for check in trace.citation_checks
-            if check.source
-        }
-        for item in trace.evidence:
-            reference = item.span.reference
-            kind = "helper" if item.helper_level else "reported method"
-            lines.append(f"{item.evidence_id}  {visible(reference.path)}  ({kind})")
-            for number, text in enumerate(item.span.text.splitlines(), reference.start_line):
-                alert = item.helper_level == 0 and finding.start.line <= number <= finding.end.line
-                mark = "!" if alert else " "
-                mark += ">" if (reference.path, number) in cited else " "
-                lines.append(f"  {mark} {number:4} | {visible(text)}")
-        lines.append("  ! reported by the scanner   > quoted by the model")
+    section("3. Evidence")
+    cited = {
+        (check.source.path, check.source.start_line)
+        for check in trace.citation_checks
+        if check.source
+    }
+    for item in trace.evidence:
+        reference = item.span.reference
+        kind = "helper" if item.helper_level else "reported method"
+        lines.append(f"{item.evidence_id}  {visible(reference.path)}  ({kind})")
+        for number, text in enumerate(source_lines(item.span.text), reference.start_line):
+            alert = item.helper_level == 0 and finding.start.line <= number <= finding.end.line
+            mark = "!" if alert else " "
+            mark += ">" if (reference.path, number) in cited else " "
+            lines.append(f"  {mark} {number:4} | {visible(text)}")
+    lines.append("  ! reported by the scanner   > quoted by the model")
     section("4. AI recommendation (not a decision)")
     proposal = trace.proposed_verdict
     reason = trace.termination_reason
@@ -156,8 +172,7 @@ def render(record: ReviewRecord, next_step: str | None, *, current: bool) -> str
         elif check.redacted:
             lines.append(f"  [matches after a hidden name was restored]   {place}")
             lines.append(f"      model saw: {visible(citation.quote)}")
-            if current:
-                lines.append(f"      original : {visible(check.original_text or '')}")
+            lines.append(f"      original : {visible(check.original_text or '')}")
         else:
             lines.append(f"  [matches source]   {place}: {visible(citation.quote)}")
     if event and event.digest:  # Set only when the model was really asked.
@@ -171,15 +186,7 @@ def render(record: ReviewRecord, next_step: str | None, *, current: bool) -> str
         lines.append(GUARD.get(record.guard.reason, default))
         if accepted:
             lines.append("A person must still confirm.")
-    section("6. History")
-    for event in record.human_history:
-        submission = event.submission
-        name = visible(submission.reviewer or "local operator")
-        time = event.recorded_at.astimezone().strftime("%Y-%m-%d %H:%M")
-        lines.append(f"{time}  {name}: {submission.action} -> {OUTCOMES[event.outcome]}")
-        lines.append(f"    {visible(submission.rationale)}")
-    if not record.human_history:
-        lines.append("No decision yet.")
+    _history(record, section, lines)
     return "\n".join(lines)
 
 

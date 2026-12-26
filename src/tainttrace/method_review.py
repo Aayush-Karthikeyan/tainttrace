@@ -15,7 +15,12 @@ from langgraph.graph import START, StateGraph
 from langsmith import tracing_context
 
 from tainttrace.citations import check_citations
-from tainttrace.evidence import EvidenceError, EvidenceIntegrityError, RepositoryEvidence
+from tainttrace.evidence import (
+    EvidenceError,
+    EvidenceIntegrityError,
+    EvidenceLocationError,
+    RepositoryEvidence,
+)
 from tainttrace.findings import Finding
 from tainttrace.investigation import (
     InvestigationState,
@@ -47,8 +52,13 @@ from tainttrace.verdict import ScanBinding, snapshot_digest, verify_source
 
 Pause = Literal["collect_evidence", "recommend"]
 Progress = Callable[[str, str], None]
+BUSY = "Another investigation is running."
 STEPS = ("collect_evidence", "recommend", "check_citations", "validate_verdict", "await_review")
 _RUN_LOCK = Lock()
+
+
+class CaseExists(ReviewConflict):
+    """An investigation identifier names one case. A second start would erase its history."""
 
 
 class Recommender(Protocol):
@@ -63,7 +73,7 @@ class _MethodState(_ReviewState):
 @contextmanager
 def _local_run_lock() -> Iterator[None]:
     if not _RUN_LOCK.acquire(blocking=False):
-        raise ReviewConflict("Another investigation is running.")
+        raise ReviewConflict(BUSY)
     try:
         yield
     finally:
@@ -73,6 +83,8 @@ def _local_run_lock() -> Iterator[None]:
 def _source_problem(error: Exception) -> str:
     if isinstance(error, EvidenceIntegrityError):
         return "source_integrity"
+    if isinstance(error, EvidenceLocationError):
+        return "ambiguous_lines"
     if isinstance(error, _WorkerCapacity):
         return "worker_capacity"
     if isinstance(error, TimeoutError):
@@ -100,6 +112,10 @@ class MethodReviewWorkflow(ReviewWorkflow):
 
     def record_scan(self, report: ScanReport, binding: ScanBinding) -> None:
         """A store that keeps a list of alerts saves it here."""
+
+    def has_case(self, investigation_id: str) -> bool:
+        """Whether a saved step exists, so that the case must be resumed and not started."""
+        return "record" in self._graph.get_state(_thread_config(investigation_id)).values
 
     def _origin(self, record: ReviewRecord) -> dict | None:
         return None
@@ -224,6 +240,8 @@ class MethodReviewWorkflow(ReviewWorkflow):
         with self._run_lock():
             snapshot = _check_source(lambda: snapshot_digest(self._repository))
             key = investigation_id or str(uuid4())
+            if investigation_id and self.has_case(key):
+                raise CaseExists("This investigation already exists. Resume it instead.")
             record = ReviewRecord(
                 investigation=InvestigationState(
                     investigation_id=key,

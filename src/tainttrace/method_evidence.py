@@ -254,7 +254,7 @@ def _method_spans(
 
 def collect_methods(repository: RepositoryEvidence, finding: Finding) -> MethodEvidence:
     """Supply the reported method and each helper that can affect the query as complete bodies."""
-    location = repository.read_span(finding.path, finding.start.line, finding.end.line)
+    location = repository.read_alert(finding.path, finding.start.line, finding.end.line)
 
     def incomplete(reason: str) -> MethodEvidence:
         records = capture_spans(repository, (), [(location, 0)])

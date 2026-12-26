@@ -429,7 +429,7 @@ class _Run:
         finding = state.finding
 
         def read() -> _Collection:
-            span = self.repository.read_span(
+            span = self.repository.read_alert(
                 finding.path,
                 max(1, finding.start.line - 3),
                 finding.end.line,

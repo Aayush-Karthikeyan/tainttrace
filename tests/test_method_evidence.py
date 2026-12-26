@@ -3,7 +3,7 @@ import json
 import pytest
 
 from tainttrace import method_evidence, verdict
-from tainttrace.evidence import RepositoryEvidence
+from tainttrace.evidence import EvidenceLocationError, RepositoryEvidence
 from tainttrace.findings import Finding
 from tainttrace.investigation import InvestigationState
 from tainttrace.java_resolution import resolve_call
@@ -336,3 +336,28 @@ def test_loop_variable_has_its_declared_type_only_inside_the_loop(tmp_path):
         keep,
     )
     assert collect_methods(repository, alert).gaps == ()
+
+
+# Line numbers
+
+
+@pytest.mark.parametrize("character", ["\u2028", "\u2029", "\x85", "\x0b", "\x0c", "\x1c", "\x1e"])
+def test_only_java_line_ends_move_the_alert(tmp_path, character):
+    repository, alert = make(tmp_path, f'/* {character} */ String sql = "a" + value;')
+    evidence = collect_methods(repository, alert)
+    assert evidence.scanner_location.text.strip() == SINK
+    (method,) = evidence.records
+    line = alert.start.line - method.span.reference.start_line
+    assert SINK in method.model_lines[line]
+
+
+def test_a_lone_carriage_return_cannot_move_the_alert_to_other_code(tmp_path):
+    """Semgrep counts only line feeds. Java also ends a line at a lone carriage return, so the
+    reported line number would name the harmless query above the reported one."""
+    body = 'statement.executeQuery("a" + "b"); /* \r */ String sql = "a" + value;'
+    repository, alert = make(tmp_path, body)
+    assert "\r" in (tmp_path / "repo" / "Case.java").read_bytes().decode()
+    with pytest.raises(EvidenceLocationError):
+        collect_methods(repository, alert)
+    with pytest.raises(EvidenceLocationError):
+        repository.read_alert("Case.java", alert.start.line, alert.end.line)

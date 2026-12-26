@@ -63,6 +63,8 @@ _OPEN_FLAGS = (
     | getattr(os, "O_NONBLOCK", 0)
 )
 
+_LONE_CR = re.compile(rb"\r(?!\n)")
+
 Positive = Annotated[int, Field(strict=True, gt=0)]
 Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
@@ -77,6 +79,10 @@ class EvidenceLimitError(EvidenceError):
 
 class EvidenceIntegrityError(EvidenceError):
     """The authorized directory or cited source changed."""
+
+
+class EvidenceLocationError(EvidenceError):
+    """The scanner and Java count the lines of this file differently."""
 
 
 class EvidenceLimits(BaseModel):
@@ -402,6 +408,16 @@ class RepositoryEvidence:
 
     def read_span(self, path: str, start_line: int, end_line: int) -> SourceSpan:
         return self._read_span(_java_path(path), start_line, end_line)
+
+    def read_alert(self, path: str, start_line: int, end_line: int) -> SourceSpan:
+        """Read lines that a scanner named.
+
+        Semgrep ends a line only at a line feed. Java also ends one at a lone carriage return, so in
+        such a file the scanner's number can name other code, even a harmless query.
+        """
+        if _LONE_CR.search(self._read_file(_java_path(path))):
+            raise EvidenceLocationError("The scanner's line numbers do not fit this file.")
+        return self.read_span(path, start_line, end_line)
 
     def read_reference(self, reference: SourceReference) -> SourceSpan:
         return self._read_span(

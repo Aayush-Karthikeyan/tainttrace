@@ -4,6 +4,7 @@ import re
 import stat
 import subprocess
 import sysconfig
+from contextvars import ContextVar
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -14,6 +15,9 @@ from tainttrace.findings import Finding, NonEmptyText, SourcePosition, normalize
 _RULES = Path(__file__).with_name("rules") / "java-sql.yaml"
 _MAX_REPORT_BYTES = 16 * 1024 * 1024
 _MAX_DIAGNOSTIC_CHARS = 1500
+# A terminal sends Ctrl+C to every program in it. A worker that finishes its scan before it stops
+# sets this, so that the scanner is not stopped underneath it.
+ignore_interrupts = ContextVar("ignore_interrupts", default=False)
 _CWE_ID = re.compile(r"\bCWE-[1-9][0-9]*\b", re.IGNORECASE)
 
 
@@ -263,6 +267,10 @@ def _run_scan(
         for key, value in os.environ.items()
         if not key.upper().startswith(("SEMGREP_", "OTEL_", "PYTHON"))
     }
+    separate: dict = {}
+    if ignore_interrupts.get():
+        group = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", None)
+        separate = {"creationflags": group} if group else {"start_new_session": True}
     try:
         # File-backed output lets the timeout terminate the launcher without waiting on pipes
         # that a scanner child process may still hold.
@@ -287,6 +295,7 @@ def _run_scan(
                     stderr=diagnostics,
                     timeout=timeout_seconds,
                     check=False,
+                    **separate,
                 )
                 diagnostics.seek(0)
                 detail = _diagnostic(diagnostics.read(4096).decode("utf-8", errors="replace"))

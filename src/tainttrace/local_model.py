@@ -82,14 +82,15 @@ class LocalModel:
         problem = self.problem()
         if problem:
             return problem
-        loaded = self._request("/api/ps", None, timeout=5)["models"]
-        if any(item["name"] == NAME for item in loaded):
-            return None
-        if not self._enough_memory():
-            unload_models(self._request)
+        try:
+            loaded = self._request("/api/ps", None, timeout=5)["models"]
+            if any(item["name"] == NAME for item in loaded):
+                return None
             if not self._enough_memory():
-                return "insufficient_memory"
-        return None
+                unload_models(self._request)
+        except (*MODEL_ERRORS, KeyError):
+            return "model_server_unavailable"
+        return None if self._enough_memory() else "insufficient_memory"
 
     def prepare(self) -> None:
         """Load the model if there is room for it. Other models are freed only when needed."""

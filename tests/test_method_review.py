@@ -445,13 +445,48 @@ def test_a_missing_server_is_explained_without_naming_a_model_run(tmp_path):
     assert f"Model: {local_model.NAME}" not in text
 
 
-def test_changed_source_hides_the_evidence(tmp_path):
+def test_changed_source_hides_the_evidence_and_the_ai_result(tmp_path):
     repository, alert = make(tmp_path, BODY)
     service = workflow(repository, Ollama())
     record = service.start(alert)
+    record = service.submit(record.investigation.investigation_id, decision("defer"))
     edit(tmp_path)
     text = review_cli.render(record, "await_review", current=service.source_is_current(record))
     assert "WARNING: the project has changed" in text and "3. Evidence" not in text
+    for hidden in ("likely vulnerable", "matches source", BODY, "The value is joined."):
+        assert hidden not in text
+    assert "defer" in text and "Read the source." in text  # Decisions stay visible.
+
+
+def test_the_view_uses_java_line_numbers(tmp_path):
+    repository, alert = make(tmp_path, "/* \u2028 \x0c */ " + BODY)
+    record = workflow(repository, Ollama()).start(alert)
+    text = review_cli.render(record, "await_review", current=True)
+    (line,) = [line for line in text.splitlines() if line.startswith("  !") and "|" in line]
+    assert f"{alert.start.line} |" in line and "executeQuery" in line
+
+
+def test_an_alert_with_an_uncertain_line_goes_to_a_person(tmp_path):
+    repository, alert = make(tmp_path, "/* \r */ " + BODY)
+    server = Ollama()
+    record = workflow(repository, server).start(alert)
+    trace = record.investigation
+    assert (trace.termination_reason, trace.evidence, server.chats) == ("ambiguous_lines", (), [])
+    assert record.guard.verdict == "NEEDS_REVIEW" and record.disposition == "PENDING"
+    assert "carriage return" in review_cli.render(record, "await_review", current=True)
+
+
+@pytest.mark.parametrize("closed", [False, True])
+def test_an_existing_case_cannot_be_started_again(tmp_path, closed):
+    repository, alert = make(tmp_path, BODY)
+    service = workflow(repository, Ollama())
+    key = service.start(alert).investigation.investigation_id
+    if closed:
+        service.submit(key, decision())
+    before = service.get(key)
+    with pytest.raises(ReviewConflict, match="already exists"):
+        service.start(alert, investigation_id=key)
+    assert service.get(key) == before
 
 
 def test_source_and_model_text_cannot_control_the_terminal(tmp_path):
