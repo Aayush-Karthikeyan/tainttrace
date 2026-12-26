@@ -2,11 +2,12 @@ import argparse
 import sys
 from pathlib import Path
 
+from tainttrace import review_cli
 from tainttrace.semgrep import ScanError, parse_semgrep_json, scan_directory
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Normalize local Semgrep findings.")
+    parser = argparse.ArgumentParser(description="Scan and review local Java source.")
     commands = parser.add_subparsers(dest="command", required=True)
     scan = commands.add_parser(
         "scan", help="scan an authorized directory using the local Java rule"
@@ -14,7 +15,12 @@ def main() -> int:
     scan.add_argument("directory", type=Path, help="a local, authorized Java source snapshot")
     parse = commands.add_parser("parse", help="normalize a saved Semgrep JSON report")
     parse.add_argument("report", type=Path, help="a Semgrep JSON report")
+    review_cli.add_arguments(
+        commands.add_parser("review", help="investigate alerts and record your decisions")
+    )
     arguments = parser.parse_args()
+    if arguments.command == "review":
+        return review_cli.run(arguments)
 
     try:
         if arguments.command == "scan":

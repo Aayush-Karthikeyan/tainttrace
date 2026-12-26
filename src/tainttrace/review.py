@@ -56,6 +56,8 @@ class ReviewSubmission(BaseModel):
     revision: Annotated[int, Field(ge=0)]
     action: ReviewAction
     rationale: ShortText
+    # A label typed by the operator. It is not a proven identity.
+    reviewer: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] | None = None
 
 
 class ReviewEvent(BaseModel):
@@ -131,6 +133,9 @@ def _check_source[T](operation: Callable[[], T]) -> T:
 class ReviewWorkflow:
     """Give this application-side interface only to the authorized local operator."""
 
+    _state_type: type = _ReviewState
+    _guard_closes = True  # Whether a guard result can close a case without a person.
+
     def __init__(
         self,
         repository: RepositoryEvidence,
@@ -140,10 +145,10 @@ class ReviewWorkflow:
     ) -> None:
         self._repository = repository
         self._submission_lock = submission_lock or (lambda: _REVIEW_LOCK)
-        workflow = StateGraph(_ReviewState)
+        workflow = StateGraph(self._state_type)
         workflow.add_node("validate_verdict", self._guard)
         workflow.add_node("await_review", self._await_review)
-        workflow.add_edge(START, "validate_verdict")
+        self._add_first_steps(workflow)
         workflow.add_conditional_edges("validate_verdict", self._route)
         workflow.add_conditional_edges("await_review", self._route)
         saver = (
@@ -152,6 +157,13 @@ class ReviewWorkflow:
             else InMemorySaver(serde=JsonPlusSerializer(allowed_msgpack_modules=[]))
         )
         self._graph = workflow.compile(checkpointer=saver)
+
+    def _add_first_steps(self, workflow: StateGraph) -> None:
+        workflow.add_edge(START, "validate_verdict")
+
+    def _continue_before_review(self, config: dict, next_steps: tuple[str, ...]) -> None:
+        """Finish a run that stopped before its pause, so that a decision can be applied."""
+        self._graph.invoke(None, config, durability="sync")
 
     @staticmethod
     def _route(state: _ReviewState) -> Literal["await_review", "__end__"]:
@@ -173,7 +185,8 @@ class ReviewWorkflow:
         record.guard = result
         if result.verdict == "FALSE_POSITIVE":
             record.automated_verdict = "FALSE_POSITIVE"
-            record.disposition = "DISMISSED"
+            if self._guard_closes:
+                record.disposition = "DISMISSED"
         return _serialized(record)
 
     def _await_review(self, state: _ReviewState) -> _ReviewState:
@@ -244,7 +257,7 @@ class ReviewWorkflow:
             if "record" not in state.values:
                 raise KeyError(investigation_id)
             if state.next and not state.interrupts:
-                self._graph.invoke(None, config, durability="sync")
+                self._continue_before_review(config, state.next)
             latest = self.get(investigation_id)
             for event in latest.human_history:
                 if event.submission.request_id == submission.request_id:

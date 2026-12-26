@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from tainttrace import baseline, phase3, phase3_score
+from tainttrace import baseline, local_model, phase3, phase3_score
 from tainttrace.benchmark import PilotManifest
 from tainttrace.evidence import RepositoryEvidence
 from tainttrace.experiment import read_json
@@ -193,7 +193,7 @@ def test_other_loaded_models_are_freed_before_a_run(data, tmp_path, monkeypatch)
     fake = FakeOllama()
     _run(data, tmp_path / "run", fake, "C")
     assert not fake.loaded
-    monkeypatch.setattr(phase3, "sleep", lambda seconds: None)
+    monkeypatch.setattr(local_model, "sleep", lambda seconds: None)
     stuck = FakeOllama()
     stuck.loaded = frozenset({"stuck"})
     monkeypatch.setattr(

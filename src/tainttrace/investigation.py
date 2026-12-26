@@ -122,6 +122,13 @@ class RejectedRequest(BaseModel):
 class ModelEvent(BaseModel):
     outcome: str
     context_bytes: int
+    # Filled in by the method review, so that a record names the exact model that was used.
+    model: str | None = None
+    digest: str | None = None
+    prompt_sha256: str | None = None
+    seconds: float | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 class InvestigationState(BaseModel):

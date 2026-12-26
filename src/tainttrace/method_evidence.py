@@ -6,7 +6,7 @@ import re
 from time import monotonic
 from uuid import uuid4
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 from tree_sitter import Node
 
 from tainttrace.baseline import (
@@ -61,6 +61,7 @@ _VALUE_PARENTS = {
 _LOOPS = {"for_statement", "enhanced_for_statement", "while_statement", "do_statement"}
 _WORD = re.compile(r"[A-Za-z_$][\w$]+")
 _MIN_QUOTE = 8
+MODEL_ERRORS = (OSError, ValueError, http.client.HTTPException, LocalResponseError)
 
 
 class MethodEvidence(BaseModel):
@@ -268,8 +269,13 @@ def collect_methods(repository: RepositoryEvidence, finding: Finding) -> MethodE
     unit = lookup.units.get(location.reference.path)
     if unit is None or unit.digest != location.reference.file_sha256:
         raise EvidenceIntegrityError("Source changed while collecting methods.")
-    if any(item.unsupported for item in lookup.units.values()):
-        return incomplete("The source index contains code that cannot be parsed safely.")
+    unreadable = sorted(item.path for item in lookup.units.values() if item.unsupported)
+    if unreadable:
+        more = f" and {len(unreadable) - 3} more" if len(unreadable) > 3 else ""
+        return incomplete(
+            "The project contains Java that cannot be parsed safely, so no method in it can be "
+            f"treated as complete: {', '.join(unreadable[:3])}{more}."
+        )
     start = _offset(unit, finding.start.line, finding.start.col)
     end = _offset(unit, finding.end.line, finding.end.col)
     method = next(
@@ -432,22 +438,53 @@ def model_context(finding: Finding, evidence: MethodEvidence) -> MethodContext:
     )
 
 
-def ask(context: MethodContext, request: LocalRequest, timeout: float) -> VerdictProposal:
+def ask(
+    context: MethodContext,
+    request: LocalRequest,
+    timeout: float,
+    *,
+    model: str = MODEL,
+    options: dict = OPTIONS,
+    think: str | None = None,
+) -> VerdictProposal:
     payload = {
-        "model": MODEL,
+        "model": model,
         "stream": False,
         "keep_alive": "5m",
-        "options": OPTIONS,
+        "options": options,
         "format": VerdictProposal.model_json_schema(),
         "messages": [
             {"role": "system", "content": _SYSTEM},
             {"role": "user", "content": context.model_dump_json()},
         ],
     }
+    if think is not None:
+        payload["think"] = think
     reply = OllamaResult.model_validate(request("/api/chat", payload, timeout=math.ceil(timeout)))
     if reply.done_reason == "length":
         raise LocalResponseError("The model response reached its token limit.")
     return VerdictProposal.model_validate_json(reply.message.content)
+
+
+def failure_code(error: Exception) -> str:
+    """Name a failed model call. Every one of these sends the alert to review."""
+    if isinstance(error, TimeoutError):
+        return "model_timeout"
+    if isinstance(error, ValueError):  # Includes a reply that does not match the schema.
+        return "invalid_model_response"
+    return "output_limit" if "token limit" in str(error) else "model_failure"
+
+
+def outcome(
+    evidence: MethodEvidence, proposal: VerdictProposal, checks: tuple[CitationCheck, ...]
+) -> str:
+    """Turn a checked proposal into the reason that the guard and the reviewer see."""
+    reason = check_support(evidence, proposal, checks)
+    if reason != "supported":
+        return reason
+    if proposal.verdict == "FALSE_POSITIVE":
+        return "dismissal_requires_deterministic_guard"
+    return "proposal_requires_review"
 
 
 def review_methods(
@@ -465,23 +502,10 @@ def review_methods(
     errors: tuple[str, ...] = ()
     try:
         proposal = ask(model_context(finding, evidence), request, timeout)
-    except TimeoutError:
-        errors = ("model_timeout",)
-    except (ValidationError, ValueError):
-        errors = ("invalid_model_response",)
-    except (OSError, http.client.HTTPException, LocalResponseError) as error:
-        errors = ("output_limit" if "token limit" in str(error) else "model_failure",)
+    except MODEL_ERRORS as error:
+        errors = (failure_code(error),)
     checks = check_citations(repository, evidence.records, proposal.citations if proposal else ())
-    if proposal is None:
-        reason = errors[0]
-    else:
-        reason = check_support(evidence, proposal, checks)
-        if reason == "supported":
-            reason = (
-                "dismissal_requires_deterministic_guard"
-                if proposal.verdict == "FALSE_POSITIVE"
-                else "proposal_requires_review"
-            )
+    reason = outcome(evidence, proposal, checks) if proposal else errors[0]
     return InvestigationState(
         investigation_id=str(uuid4()),
         finding=finding,

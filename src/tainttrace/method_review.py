@@ -1,0 +1,285 @@
+"""The persistent review of one alert: evidence, one recommendation, checks, then a person.
+
+Each step is saved before the next one starts. A run that stops continues from its last saved step,
+so a saved model reply is never asked for again. Only a person can close a case.
+"""
+
+import http.client
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
+from threading import Lock
+from typing import Literal, Protocol
+from uuid import uuid4
+
+from langgraph.graph import START, StateGraph
+from langsmith import tracing_context
+
+from tainttrace.citations import check_citations
+from tainttrace.evidence import EvidenceError, EvidenceIntegrityError, RepositoryEvidence
+from tainttrace.findings import Finding
+from tainttrace.investigation import (
+    InvestigationState,
+    ModelEvent,
+    RemainingBudget,
+    _WorkerCapacity,
+)
+from tainttrace.investigation_model import VerdictProposal
+from tainttrace.local_model import LocalModel
+from tainttrace.method_evidence import (
+    MethodContext,
+    MethodEvidence,
+    collect_methods,
+    model_context,
+    outcome,
+)
+from tainttrace.review import (
+    _SOURCE_ERRORS,
+    ReviewConflict,
+    ReviewRecord,
+    ReviewWorkflow,
+    _check_source,
+    _ReviewState,
+    _serialized,
+    _thread_config,
+)
+from tainttrace.verdict import ScanBinding, snapshot_digest, verify_source
+
+Pause = Literal["collect_evidence", "recommend"]
+Progress = Callable[[str, str], None]
+STEPS = ("collect_evidence", "recommend", "check_citations", "validate_verdict", "await_review")
+_RUN_LOCK = Lock()
+
+
+class Recommender(Protocol):
+    def recommend(self, context: MethodContext) -> tuple[VerdictProposal | None, ModelEvent]: ...
+
+
+class _MethodState(_ReviewState):
+    collected: dict | None
+
+
+@contextmanager
+def _local_run_lock() -> Iterator[None]:
+    if not _RUN_LOCK.acquire(blocking=False):
+        raise ReviewConflict("Another investigation is running.")
+    try:
+        yield
+    finally:
+        _RUN_LOCK.release()
+
+
+def _source_problem(error: Exception) -> str:
+    if isinstance(error, EvidenceIntegrityError):
+        return "source_integrity"
+    if isinstance(error, _WorkerCapacity):
+        return "worker_capacity"
+    if isinstance(error, TimeoutError):
+        return "source_timeout"
+    return "source_access"
+
+
+class MethodReviewWorkflow(ReviewWorkflow):
+    """Review one alert with complete methods. The guard informs the reviewer and closes nothing."""
+
+    _state_type = _MethodState
+    _guard_closes = False
+
+    def __init__(
+        self,
+        repository: RepositoryEvidence,
+        *,
+        model: Recommender | None = None,
+        run_lock: Callable[[], AbstractContextManager] | None = None,
+        **options,
+    ) -> None:
+        self._model = model if model is not None else LocalModel()
+        self._run_lock = run_lock or _local_run_lock
+        super().__init__(repository, **options)
+
+    def _add_first_steps(self, workflow: StateGraph) -> None:
+        workflow.add_node("collect_evidence", self._collect)
+        workflow.add_node("recommend", self._recommend)
+        workflow.add_node("check_citations", self._check)
+        workflow.add_edge(START, "collect_evidence")
+        workflow.add_conditional_edges(
+            "collect_evidence", self._after("recommend"), ["recommend", "validate_verdict"]
+        )
+        workflow.add_conditional_edges(
+            "recommend", self._after("check_citations"), ["check_citations", "validate_verdict"]
+        )
+        workflow.add_edge("check_citations", "validate_verdict")
+
+    @staticmethod
+    def _after(step: str) -> Callable[[_MethodState], str]:
+        """Go straight to the guard and the reviewer once a reason to stop is recorded."""
+
+        def route(state: _MethodState) -> str:
+            stopped = state["record"]["investigation"]["termination_reason"]
+            return "validate_verdict" if stopped else step
+
+        return route
+
+    def _collect(self, state: _MethodState) -> dict:
+        record = ReviewRecord.model_validate(state["record"])
+        trace = record.investigation
+        if "CWE-89" not in trace.finding.cwe_ids:
+            return self._stop(record, "unsupported_finding")
+        try:
+            evidence = _check_source(lambda: collect_methods(self._repository, trace.finding))
+        except (*_SOURCE_ERRORS, EvidenceError) as error:
+            return self._stop(record, _source_problem(error))
+        trace.scanner_location = evidence.scanner_location
+        trace.evidence = evidence.records
+        trace.helper_calls = evidence.helper_calls
+        trace.uncertainty = evidence.gaps
+        if not evidence.relevant_lines:
+            # Without the reported method no answer could be supported, so the model is not asked.
+            return self._stop(record, "method_unavailable")
+        return {**_serialized(record), "collected": evidence.model_dump(mode="json")}
+
+    def _recommend(self, state: _MethodState) -> dict:
+        record = ReviewRecord.model_validate(state["record"])
+        trace = record.investigation
+        try:  # A changed project is found before the slow step and not after it.
+            _check_source(lambda: verify_source(self._repository, trace, record.snapshot_sha256))
+        except _SOURCE_ERRORS as error:
+            return self._stop(record, _source_problem(error))
+        evidence = MethodEvidence.model_validate(state["collected"])
+        try:
+            proposal, event = self._model.recommend(model_context(trace.finding, evidence))
+        except http.client.HTTPException:
+            proposal, event = None, ModelEvent(outcome="model_failure", context_bytes=0)
+        trace.model_history = (*trace.model_history, event)
+        trace.elapsed_seconds += event.seconds or 0
+        trace.proposed_verdict = proposal
+        return self._stop(record, event.outcome) if proposal is None else _serialized(record)
+
+    def _check(self, state: _MethodState) -> dict:
+        record = ReviewRecord.model_validate(state["record"])
+        trace = record.investigation
+        proposal = trace.proposed_verdict
+        assert proposal is not None
+        try:
+            checks = _check_source(
+                lambda: check_citations(self._repository, trace.evidence, proposal.citations)
+            )
+        except _SOURCE_ERRORS as error:
+            return self._stop(record, _source_problem(error))
+        trace.citation_checks = checks
+        trace.termination_reason = outcome(
+            MethodEvidence.model_validate(state["collected"]), proposal, checks
+        )
+        return _serialized(record)
+
+    @staticmethod
+    def _stop(record: ReviewRecord, reason: str) -> dict:
+        record.investigation.errors = (*record.investigation.errors, reason)
+        record.investigation.termination_reason = reason
+        return dict(_serialized(record))
+
+    def _continue_before_review(self, config: dict, next_steps: tuple[str, ...]) -> None:
+        if next_steps != ("await_review",):
+            raise ReviewConflict("This investigation is not finished. Resume it before deciding.")
+        super()._continue_before_review(config, next_steps)
+
+    def _advance(
+        self, value: dict | None, config: dict, pause_after: Pause | None, progress: Progress | None
+    ) -> ReviewRecord:
+        key = config["configurable"]["thread_id"]
+        with tracing_context(enabled=False):
+            for update in self._graph.stream(
+                value,
+                config,
+                stream_mode="updates",
+                durability="sync",
+                interrupt_after=[pause_after] if pause_after else None,
+            ):
+                for step in update:
+                    if progress and step in STEPS:
+                        progress(key, step)
+        return self.get(key)
+
+    def start(
+        self,
+        finding: Finding,
+        *,
+        scan_binding: ScanBinding | None = None,
+        pause_after: Pause | None = None,
+        progress: Progress | None = None,
+    ) -> ReviewRecord:
+        """Open a new case and run it until it needs a person."""
+        with self._run_lock():
+            snapshot = _check_source(lambda: snapshot_digest(self._repository))
+            key = str(uuid4())
+            record = ReviewRecord(
+                investigation=InvestigationState(
+                    investigation_id=key,
+                    finding=finding,
+                    snapshot_id=f"sha256:{snapshot}",
+                    accepted_verdict="NEEDS_REVIEW",
+                    remaining=RemainingBudget(
+                        model_calls=1,
+                        tool_calls=0,
+                        helper_depth=0,
+                        context_bytes=0,
+                        evidence_bytes=0,
+                    ),
+                    deadline_seconds=180,
+                ),
+                snapshot_sha256=snapshot,
+                scan_binding=scan_binding,
+            )
+            if progress:
+                progress(key, "started")
+            return self._advance(
+                {**_serialized(record), "collected": None},
+                _thread_config(key),
+                pause_after,
+                progress,
+            )
+
+    def next_step(self, investigation_id: str) -> str | None:
+        """The step that has not finished, or None for a closed case."""
+        state = self._graph.get_state(_thread_config(investigation_id))
+        return state.next[0] if state.next else None
+
+    def resume(
+        self,
+        investigation_id: str,
+        *,
+        pause_after: Pause | None = None,
+        progress: Progress | None = None,
+    ) -> ReviewRecord:
+        """Continue after the last saved step. A case that waits for a person is left as it is."""
+        with self._run_lock():
+            record = self.get(investigation_id)
+            config = _thread_config(investigation_id)
+            state = self._graph.get_state(config)
+            if not state.next or state.interrupts:
+                return record
+            return self._advance(None, config, pause_after, progress)
+
+    def source_is_current(self, record: ReviewRecord) -> bool:
+        """Whether the project and the captured text still match what was reviewed."""
+        try:
+            _check_source(
+                lambda: verify_source(
+                    self._repository, record.investigation, record.snapshot_sha256
+                )
+            )
+        except _SOURCE_ERRORS:
+            return False
+        return True
+
+    def records(self) -> list[ReviewRecord]:
+        """Every saved case, newest first."""
+        keys = dict.fromkeys(
+            item.config["configurable"]["thread_id"] for item in self._graph.checkpointer.list(None)
+        )
+        found = []
+        for key in keys:
+            try:
+                found.append(self.get(key))
+            except KeyError:  # Stopped before its first state was saved.
+                continue
+        return found

@@ -5,7 +5,7 @@ import ctypes
 import http.client
 import sys
 from pathlib import Path
-from time import monotonic, sleep
+from time import monotonic
 
 from pydantic import ValidationError
 
@@ -23,6 +23,7 @@ from tainttrace.investigation_model import (
     VerdictProposal,
 )
 from tainttrace.java_resolution import find_candidates, resolve_call
+from tainttrace.local_model import unload_models
 from tainttrace.method_evidence import review_methods
 from tainttrace.verdict import ScanBinding, _finding_hash, snapshot_digest, validate_verdict
 
@@ -332,18 +333,6 @@ def configuration(data: Development, transport, name: str) -> dict:
         "code_sha256": digest(code.encode()),
         "alerts": len(data.findings),
     }
-
-
-def unload_models(transport) -> None:
-    """Free every loaded model, so that two large models never share memory."""
-    for _ in range(20):
-        loaded = transport("/api/ps", None, timeout=5)["models"]
-        if not loaded:
-            return
-        for item in loaded:
-            transport("/api/generate", {"model": item["name"], "keep_alive": 0}, timeout=60)
-        sleep(0.5)
-    raise ValueError("A loaded model could not be freed. Check the local server.")
 
 
 def run(
