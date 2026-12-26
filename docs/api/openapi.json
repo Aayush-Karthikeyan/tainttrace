@@ -98,6 +98,72 @@
         "title": "DecisionOut",
         "type": "object"
       },
+      "ErrorBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody",
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "problem"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      },
+      "ErrorOut": {
+        "additionalProperties": false,
+        "description": "The body of every answer that is not a success.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorOut",
+        "type": "object"
+      },
       "EvidenceOut": {
         "additionalProperties": false,
         "properties": {
@@ -200,6 +266,20 @@
           "latest_state": {
             "anyOf": [
               {
+                "enum": [
+                  "collect_evidence",
+                  "recommend",
+                  "check_citations",
+                  "validate_verdict",
+                  "await_review"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "failed",
+                  "closed"
+                ],
                 "type": "string"
               },
               {
@@ -276,19 +356,6 @@
           "reason"
         ],
         "title": "GuardOut",
-        "type": "object"
-      },
-      "HTTPValidationError": {
-        "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "title": "Detail",
-            "type": "array"
-          }
-        },
-        "title": "HTTPValidationError",
         "type": "object"
       },
       "HealthOut": {
@@ -428,11 +495,18 @@
             "type": "string"
           },
           "missing_code": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Missing Code",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Code"
           },
           "model": {
             "anyOf": [
@@ -447,6 +521,13 @@
           "next_step": {
             "anyOf": [
               {
+                "enum": [
+                  "collect_evidence",
+                  "recommend",
+                  "check_citations",
+                  "validate_verdict",
+                  "await_review"
+                ],
                 "type": "string"
               },
               {
@@ -474,10 +555,27 @@
             "type": "integer"
           },
           "source_current": {
-            "title": "Source Current",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Current"
           },
           "state": {
+            "enum": [
+              "queued",
+              "running",
+              "waiting",
+              "failed",
+              "in_progress",
+              "awaiting_review",
+              "closed",
+              "blocked"
+            ],
             "title": "State",
             "type": "string"
           },
@@ -504,8 +602,8 @@
           "failure_reason",
           "blocked_reason",
           "finding",
-          "missing_code",
           "source_current",
+          "missing_code",
           "evidence",
           "recommendation",
           "guard",
@@ -921,46 +1019,14 @@
         ],
         "title": "SessionIn",
         "type": "object"
-      },
-      "ValidationError": {
-        "properties": {
-          "ctx": {
-            "title": "Context",
-            "type": "object"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "title": "Location",
-            "type": "array"
-          },
-          "msg": {
-            "title": "Message",
-            "type": "string"
-          },
-          "type": {
-            "title": "Error Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "loc",
-          "msg",
-          "type"
-        ],
-        "title": "ValidationError",
-        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "SessionCookie": {
+        "description": "Set by POST /api/v1/session. It ends after 8 hours or when the API restarts.",
+        "in": "cookie",
+        "name": "tainttrace_session",
+        "type": "apiKey"
       }
     }
   },
@@ -973,7 +1039,7 @@
     "/api/v1/findings": {
       "get": {
         "description": "Findings of one project, in path order, with the newest investigation of each.",
-        "operationId": "list_findings_api_v1_findings_get",
+        "operationId": "list_findings",
         "parameters": [
           {
             "in": "query",
@@ -1025,17 +1091,72 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "There is no session, or the startup token is wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The host, the website or the X-TaintTrace-Request header is not accepted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No configured project has this item."
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The request does not match the API."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "An unexpected failure. No private detail is included."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The database or the project folder is not available."
           }
         },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
         "summary": "List Findings",
         "tags": [
           "findings"
@@ -1044,8 +1165,8 @@
     },
     "/api/v1/findings/{finding_id}/investigations": {
       "post": {
-        "description": "Queue one investigation. The job holds the investigation's identifier from the start.",
-        "operationId": "queue_investigation_api_v1_findings__finding_id__investigations_post",
+        "description": "Queue one investigation, or continue the open one. An open case is never opened twice.",
+        "operationId": "queue_investigation",
         "parameters": [
           {
             "in": "path",
@@ -1054,6 +1175,18 @@
             "schema": {
               "format": "uuid",
               "title": "Finding Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Always 1. Every request that changes something needs it.",
+            "in": "header",
+            "name": "X-TaintTrace-Request",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
               "type": "string"
             }
           }
@@ -1067,19 +1200,84 @@
                 }
               }
             },
+            "description": "The same work already exists."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "There is no session, or the startup token is wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The host, the website or the X-TaintTrace-Request header is not accepted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No configured project has this item."
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The request does not match the API."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "An unexpected failure. No private detail is included."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The database or the project folder is not available."
           }
         },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
         "summary": "Queue Investigation",
         "tags": [
           "investigations"
@@ -1089,7 +1287,7 @@
     "/api/v1/health": {
       "get": {
         "description": "Database, model and queue state. It never changes anything.",
-        "operationId": "health_api_v1_health_get",
+        "operationId": "health",
         "responses": {
           "200": {
             "content": {
@@ -1100,8 +1298,43 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "There is no session, or the startup token is wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The host, the website or the X-TaintTrace-Request header is not accepted."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "An unexpected failure. No private detail is included."
           }
         },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
         "summary": "Health",
         "tags": [
           "system"
@@ -1110,7 +1343,7 @@
     },
     "/api/v1/investigations/{investigation_id}": {
       "get": {
-        "operationId": "read_investigation_api_v1_investigations__investigation_id__get",
+        "operationId": "read_investigation",
         "parameters": [
           {
             "in": "path",
@@ -1134,17 +1367,82 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "There is no session, or the startup token is wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The host, the website or the X-TaintTrace-Request header is not accepted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No configured project has this item."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request does not fit the current state. Nothing was changed, except that a decision on changed source is recorded as refused."
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The request does not match the API."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "An unexpected failure. No private detail is included."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The database or the project folder is not available."
           }
         },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
         "summary": "Read Investigation",
         "tags": [
           "investigations"
@@ -1154,7 +1452,7 @@
     "/api/v1/investigations/{investigation_id}/reviews": {
       "post": {
         "description": "Record a person's decision. It needs the revision that was shown and a reason.",
-        "operationId": "submit_review_api_v1_investigations__investigation_id__reviews_post",
+        "operationId": "submit_review",
         "parameters": [
           {
             "in": "path",
@@ -1163,6 +1461,18 @@
             "schema": {
               "format": "uuid",
               "title": "Investigation Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Always 1. Every request that changes something needs it.",
+            "in": "header",
+            "name": "X-TaintTrace-Request",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
               "type": "string"
             }
           }
@@ -1188,17 +1498,82 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "There is no session, or the startup token is wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The host, the website or the X-TaintTrace-Request header is not accepted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No configured project has this item."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request does not fit the current state. Nothing was changed, except that a decision on changed source is recorded as refused."
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The request does not match the API."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "An unexpected failure. No private detail is included."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The database or the project folder is not available."
           }
         },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
         "summary": "Submit Review",
         "tags": [
           "investigations"
@@ -1208,7 +1583,7 @@
     "/api/v1/jobs/{job_id}": {
       "get": {
         "description": "Poll a job. This works before its investigation identifier is known to the page.",
-        "operationId": "read_job_api_v1_jobs__job_id__get",
+        "operationId": "read_job",
         "parameters": [
           {
             "in": "path",
@@ -1232,17 +1607,72 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "There is no session, or the startup token is wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The host, the website or the X-TaintTrace-Request header is not accepted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No configured project has this item."
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The request does not match the API."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "An unexpected failure. No private detail is included."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The database or the project folder is not available."
           }
         },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
         "summary": "Read Job",
         "tags": [
           "jobs"
@@ -1252,7 +1682,7 @@
     "/api/v1/projects": {
       "get": {
         "description": "The projects in the local configuration. Folder paths are never shown.",
-        "operationId": "list_projects_api_v1_projects_get",
+        "operationId": "list_projects",
         "responses": {
           "200": {
             "content": {
@@ -1261,14 +1691,49 @@
                   "items": {
                     "$ref": "#/components/schemas/ProjectOut"
                   },
-                  "title": "Response List Projects Api V1 Projects Get",
+                  "title": "Response List Projects",
                   "type": "array"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "There is no session, or the startup token is wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The host, the website or the X-TaintTrace-Request header is not accepted."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "An unexpected failure. No private detail is included."
           }
         },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
         "summary": "List Projects",
         "tags": [
           "projects"
@@ -1278,7 +1743,7 @@
     "/api/v1/projects/{key}/imports": {
       "post": {
         "description": "Accept a Semgrep JSON report of at most 2 MiB. Nothing is parsed before the size check.",
-        "operationId": "queue_import_api_v1_projects__key__imports_post",
+        "operationId": "queue_import",
         "parameters": [
           {
             "in": "path",
@@ -1288,9 +1753,43 @@
               "title": "Key",
               "type": "string"
             }
+          },
+          {
+            "description": "Always 1. Every request that changes something needs it.",
+            "in": "header",
+            "name": "X-TaintTrace-Request",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "SemgrepReport",
+                "type": "object"
+              }
+            }
+          },
+          "description": "A Semgrep JSON report of at most 2 MiB.",
+          "required": true
+        },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "The same work already exists."
+          },
           "202": {
             "content": {
               "application/json": {
@@ -1301,17 +1800,102 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "There is no session, or the startup token is wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The host, the website or the X-TaintTrace-Request header is not accepted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No configured project has this item."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request does not fit the current state. Nothing was changed, except that a decision on changed source is recorded as refused."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The report is larger than 2 MiB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The report is not sent as application/json."
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The request does not match the API."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "An unexpected failure. No private detail is included."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The database or the project folder is not available."
           }
         },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
         "summary": "Queue Import",
         "tags": [
           "projects"
@@ -1320,7 +1904,7 @@
     },
     "/api/v1/projects/{key}/jobs": {
       "get": {
-        "operationId": "list_jobs_api_v1_projects__key__jobs_get",
+        "operationId": "list_jobs",
         "parameters": [
           {
             "in": "path",
@@ -1371,17 +1955,72 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "There is no session, or the startup token is wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The host, the website or the X-TaintTrace-Request header is not accepted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No configured project has this item."
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The request does not match the API."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "An unexpected failure. No private detail is included."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The database or the project folder is not available."
           }
         },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
         "summary": "List Jobs",
         "tags": [
           "projects"
@@ -1390,7 +2029,8 @@
     },
     "/api/v1/projects/{key}/scans": {
       "post": {
-        "operationId": "queue_scan_api_v1_projects__key__scans_post",
+        "description": "Queue a scan. While one is active, the same request returns it and an import is refused.",
+        "operationId": "queue_scan",
         "parameters": [
           {
             "in": "path",
@@ -1398,6 +2038,18 @@
             "required": true,
             "schema": {
               "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Always 1. Every request that changes something needs it.",
+            "in": "header",
+            "name": "X-TaintTrace-Request",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
               "type": "string"
             }
           }
@@ -1411,19 +2063,94 @@
                 }
               }
             },
+            "description": "The same work already exists."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "There is no session, or the startup token is wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The host, the website or the X-TaintTrace-Request header is not accepted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No configured project has this item."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request does not fit the current state. Nothing was changed, except that a decision on changed source is recorded as refused."
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The request does not match the API."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "An unexpected failure. No private detail is included."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The database or the project folder is not available."
           }
         },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
         "summary": "Queue Scan",
         "tags": [
           "projects"
@@ -1433,7 +2160,21 @@
     "/api/v1/session": {
       "post": {
         "description": "Exchange the startup token for a session cookie. The token is in a local file.",
-        "operationId": "start_session_api_v1_session_post",
+        "operationId": "start_session",
+        "parameters": [
+          {
+            "description": "Always 1. Every request that changes something needs it.",
+            "in": "header",
+            "name": "X-TaintTrace-Request",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1455,15 +2196,45 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "There is no session, or the startup token is wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The host, the website or the X-TaintTrace-Request header is not accepted."
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "The request does not match the API."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "An unexpected failure. No private detail is included."
           }
         },
         "summary": "Start Session",

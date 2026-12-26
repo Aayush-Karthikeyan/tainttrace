@@ -27,13 +27,17 @@ from tainttrace.app.records import (
 from tainttrace.app.schema import check_versions, engine_for
 from tainttrace.app.tables import CHECKPOINTS, findings, investigations, scans
 from tainttrace.evidence import RepositoryEvidence
-from tainttrace.method_review import MethodReviewWorkflow, Recommender
+from tainttrace.method_review import BUSY, MethodReviewWorkflow, Recommender
 from tainttrace.review import ReviewConflict, ReviewRecord, ReviewSubmission, _thread_config
 from tainttrace.semgrep import ScanReport
 from tainttrace.verdict import ScanBinding, _finding_hash, snapshot_digest
 
 _RUN = "investigation"
 _WAIT_SECONDS = 15
+
+
+class SourceChanged(ReviewConflict):
+    """The project is not the one that was scanned, so the alert may name other code."""
 
 
 class _Checkpoints(PostgresSaver):
@@ -73,7 +77,7 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
 
     def __init__(
         self,
-        repository: RepositoryEvidence,
+        repository: RepositoryEvidence | None,
         *,
         project: str,
         engine: sa.Engine,
@@ -91,14 +95,13 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
     @contextmanager
     def _running(self) -> Iterator[None]:
         """One model investigation at a time, across processes and across both stores."""
-        busy = "Another investigation is running."
         if not self._threads["run"].acquire(blocking=False):
-            raise ReviewConflict(busy)
+            raise ReviewConflict(BUSY)
         try:
             if not self._checkpoints.try_lock(_RUN):
-                raise ReviewConflict(busy)
+                raise ReviewConflict(BUSY)
             try:
-                shared = review_store._file_lock(review_store.HEAVY_LOCK, wait=0, busy=busy)
+                shared = review_store._file_lock(review_store.HEAVY_LOCK, wait=0, busy=BUSY)
                 with shared():
                     yield
             finally:
@@ -120,12 +123,20 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
             finally:
                 self._checkpoints.unlock(key)
 
+    def model_problem(self) -> str | None:
+        """Why the model cannot run now. The check may free memory, so no review may be using it."""
+        with self._running():
+            return self._model.capacity()
+
     def record_scan(self, report: ScanReport, binding: ScanBinding) -> str:
         """Save every alert of a local scan. The same scan of unchanged source is saved once."""
         return self._save(report, binding.snapshot_sha256, "local", list(binding.finding_hashes))
 
     def record_import(self, report: ScanReport, digest: str) -> str:
-        """Save an imported report. Its digest identifies it; it never becomes a local binding."""
+        """Save an imported report, identified by the digest of the report and not of an alert.
+
+        Its hashes therefore never match an alert, and it never becomes a local binding.
+        """
         snapshot = snapshot_digest(self._repository)
         return self._save(report, snapshot, "imported", [digest])
 
@@ -150,29 +161,57 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
         return scan
 
     def has_case(self, investigation_id: str) -> bool:
-        """Whether a checkpoint exists for this investigation, so that it must be resumed."""
-        values = self._graph.get_state(_thread_config(investigation_id)).values
-        return "record" in values
+        """A row without its checkpoint also counts, so that its identifier is never used again."""
+        if super().has_case(investigation_id):
+            return True
+        query = sa.select(investigations.c.id).where(investigations.c.id == investigation_id)
+        with self._engine.connect() as connection:
+            return connection.execute(query).first() is not None
 
     def _origin(self, record: ReviewRecord) -> dict:
         """Facts that a checkpoint needs so that its rows can be built again from it alone."""
-        binding = record.scan_binding
-        scan = self._scan_for
-        if scan is None:  # Older callers name no scan. Their scan is found by its contents.
-            source = "local" if binding else "imported"
-            finding = record.investigation.finding
-            hashes = list(binding.finding_hashes) if binding else [_finding_hash(finding)]
-            scan = scan_id(self.project, record.snapshot_sha256, source, hashes)
-        with self._engine.connect() as connection:
-            query = sa.select(scans.c.scanner_version).where(scans.c.id == scan)
-            scanner = connection.execute(query).scalar()
+        scan, facts = self._scan_facts(record)
         return {
             "project": self.project,
             "scan_id": scan,
-            "scanner_version": scanner,
+            "scan": facts,
+            "scanner_version": facts["scanner_version"],
             "engine_version": version("tainttrace"),
             "created_at": datetime.now(UTC).isoformat(),
         }
+
+    def _scan_facts(self, record: ReviewRecord) -> tuple[str, dict]:
+        """Return the scan of an alert as it was saved. A case cannot claim anything else."""
+        binding, scan = record.scan_binding, self._scan_for
+        derived = None
+        if scan is None:  # The command line names no scan. Its scan is found by its contents.
+            finding = record.investigation.finding
+            derived = {
+                "snapshot_sha256": record.snapshot_sha256,
+                "source": "local" if binding else "imported",
+                "finding_hashes": list(binding.finding_hashes)
+                if binding
+                else [_finding_hash(finding)],
+            }
+            scan = scan_id(self.project, *derived.values())
+        with self._engine.connect() as connection:
+            query = sa.select(scans).where(scans.c.id == scan)
+            row = connection.execute(query).mappings().one_or_none()
+        if derived is not None:
+            return scan, {**derived, "scanner_version": row["scanner_version"] if row else None}
+        if row is None or row["project_key"] != self.project:
+            raise RecordConflict("The scan of this alert is not saved in this project.")
+        if row["snapshot_sha256"] != record.snapshot_sha256:
+            raise SourceChanged("The project changed after this scan. Scan it again.")
+        trusted = None
+        if row["source"] == "local":
+            trusted = ScanBinding(
+                snapshot_sha256=row["snapshot_sha256"], finding_hashes=tuple(row["finding_hashes"])
+            )
+        if binding != trusted:
+            raise RecordConflict("The binding of this alert differs from its saved scan.")
+        names = ("snapshot_sha256", "source", "scanner_version", "finding_hashes")
+        return scan, {name: row[name] for name in names}
 
     def get(self, investigation_id: str) -> ReviewRecord:
         """Return a case of this project. A case of another project does not exist here."""
@@ -274,14 +313,17 @@ def open_checkpoints(database: Database) -> Iterator[_Checkpoints]:
 
 @contextmanager
 def open_database_review(
-    repository: RepositoryEvidence,
+    repository: RepositoryEvidence | None,
     *,
     database: Database | None = None,
     project: str | None = None,
     model: Recommender | None = None,
     catch_up: bool = True,
 ) -> Iterator[DatabaseReviewWorkflow]:
-    """Connect with the restricted role, check the schema and copy cases that are behind."""
+    """Connect with the restricted role, check the schema and copy cases that are behind.
+
+    Without a repository, saved cases of the named project can be read and nothing can be run.
+    """
     database = database or Database(HOME)
     engine = engine_for(database, APP)
     try:

@@ -174,10 +174,10 @@ jobs = sa.Table(
         ),
     ),
     sa.Index(
-        "jobs_one_per_investigation",
+        "jobs_one_active_per_investigation",
         "investigation_id",
         unique=True,
-        postgresql_where=sa.text("investigation_id IS NOT NULL"),
+        postgresql_where=sa.text(ACTIVE_JOB),
     ),
     sa.Index("jobs_due", "state", "not_before"),
 )

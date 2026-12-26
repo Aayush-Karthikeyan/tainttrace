@@ -2,78 +2,37 @@
 
 import threading
 import time
-from types import SimpleNamespace
 
 import pytest
 
 pytest.importorskip("alembic", reason="The database packages are not installed.")
 
-from app_support import Slow, config_for, fake_scan, project_with_alert
-from fastapi.testclient import TestClient
-from test_method_review import Ollama
+from app_support import (
+    API,
+    HOST,
+    ROOM,
+    TOKEN,
+    WRITE,
+    ContractClient,
+    Slow,
+    assert_error,
+    login,
+    queued_investigation,
+    scanned,
+    serving,
+)
 
 from tainttrace.app.api import MAX_IMPORT_BYTES, create_app
 from tainttrace.app.cluster import Database
 from tainttrace.app.config import AppConfig
-from tainttrace.app.schema import upgrade
 from tainttrace.app.worker import Worker
 from tainttrace.local_model import LocalModel
 
-TOKEN = "local-startup-token-for-tests-0123456789"
-HOST = "http://127.0.0.1:8000"
-API = "/api/v1"
-WRITE = {"X-TaintTrace-Request": "1"}
-ROOM = 64 * 1024**3
-
 
 @pytest.fixture
-def served(empty_database, tmp_path, monkeypatch):
-    upgrade(empty_database)
-    project, repository, alert, report, binding = project_with_alert(tmp_path)
-    fake_scan(monkeypatch, report, binding)
-    config = config_for(project)
-    server = Ollama()
-    worker = Worker(config, empty_database, model=lambda: LocalModel(server, lambda: ROOM))
-    app = create_app(config, empty_database, token=TOKEN)
-    client = TestClient(app, base_url=HOST)
-    yield SimpleNamespace(
-        client=client, worker=worker, server=server, config=config, project=project,
-        database=empty_database, repository=repository, app=app,
-    )  # fmt: skip
-    client.close()
-    app.state.engine.dispose()
-    worker._engine.dispose()
-
-
-def login(client):
-    response = client.post(f"{API}/session", json={"token": TOKEN}, headers=WRITE)
-    assert response.status_code == 200, response.text
-    return response
-
-
-def scanned(served):
-    """Log in, queue a scan, run it, and return the one finding of the project."""
-    login(served.client)
-    accepted = served.client.post(f"{API}/projects/orders/scans", headers=WRITE)
-    assert accepted.status_code == 202
-    assert served.worker.run_once()
-    page = served.client.get(f"{API}/findings", params={"project": "orders"}).json()
-    assert len(page["items"]) == 1
-    return page["items"][0]["id"]
-
-
-def queued_investigation(served, finding_id):
-    response = served.client.post(f"{API}/findings/{finding_id}/investigations", headers=WRITE)
-    assert response.status_code == 202, response.text
-    return response.json()["job"]
-
-
-def assert_error(response, status, code):
-    assert response.status_code == status, response.text
-    body = response.json()
-    assert body["error"]["code"] == code
-    assert TOKEN not in response.text and str(Database) not in response.text
-    return body
+def served(migrated_database, tmp_path, monkeypatch):
+    with serving(migrated_database, tmp_path, monkeypatch) as running:
+        yield running
 
 
 def test_health_reports_the_database_and_model(served):
@@ -190,7 +149,7 @@ def test_invalid_cursor_and_limits_are_refused(served):
 def test_an_unconfigured_project_hides_its_findings(served):
     finding_id = scanned(served)
     hidden = create_app(AppConfig({}), served.database, token=TOKEN)
-    client = TestClient(hidden, base_url=HOST)
+    client = ContractClient(hidden, base_url=HOST)
     login(client)
     assert_error(
         client.get(f"{API}/findings", params={"project": "orders"}), 404, "project_not_found"
@@ -364,7 +323,7 @@ def test_the_api_stays_responsive_during_a_slow_investigation(served, monkeypatc
 def test_the_database_being_down_is_reported_without_paths(served, tmp_path):
     down = Database(tmp_path / "missing-cluster", 1, "tainttrace")
     down_app = create_app(served.config, down, token=TOKEN)
-    client = TestClient(down_app, base_url=HOST)
+    client = ContractClient(down_app, base_url=HOST)
     login(client)
     assert client.get(f"{API}/health").json()["database"] == "unavailable"
     response = client.get(f"{API}/findings", params={"project": "orders"})

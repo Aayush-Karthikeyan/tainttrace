@@ -26,6 +26,7 @@ def engine_for(database: Database, role: str) -> sa.Engine:
         "postgresql+psycopg://",
         creator=lambda: database.connect(role),
         hide_parameters=True,
+        pool_pre_ping=True,  # Replaces a connection that a database restart has closed.
         pool_size=2,
         max_overflow=0,
     )

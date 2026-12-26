@@ -1,12 +1,18 @@
 """One error shape for every failure: a code and a short message, never a trace or a path."""
 
+import sys
+
+import psycopg
+import sqlalchemy as sa
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from tainttrace.app.cluster import DatabaseProblem
+from tainttrace.app.jobs import ProjectBusy
 from tainttrace.app.records import RecordConflict
+from tainttrace.evidence import EvidenceError
 from tainttrace.review import ReviewConflict
 
 SECURITY_HEADERS = {
@@ -28,6 +34,16 @@ def body(status: int, code: str, message: str, details: list | None = None) -> J
     if details is not None:
         error["details"] = details
     return JSONResponse({"error": error}, status_code=status, headers=SECURITY_HEADERS)
+
+
+def _log(error: Exception) -> None:
+    """Name the kind of a failure. Its message and its trace can hold source text and paths."""
+    print(f"api: {type(error).__name__}", file=sys.stderr, flush=True)
+
+
+def unexpected(error: Exception) -> JSONResponse:
+    _log(error)
+    return body(500, "internal_error", "Something went wrong. Try again.")
 
 
 def install(app: FastAPI) -> None:
@@ -52,6 +68,23 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(DatabaseProblem)
     async def database(request: Request, error: DatabaseProblem):
         return body(503, "database_unavailable", str(error))
+
+    @app.exception_handler(sa.exc.SQLAlchemyError)
+    @app.exception_handler(psycopg.Error)
+    async def query(request: Request, error: Exception):
+        _log(error)
+        return body(503, "database_unavailable", "The database stopped the request. Try again.")
+
+    @app.exception_handler(EvidenceError)
+    async def project(request: Request, error: EvidenceError):
+        return body(503, "project_unavailable", "The project folder cannot be read now.")
+
+    @app.exception_handler(ProjectBusy)
+    async def busy(request: Request, error: ProjectBusy):
+        return body(
+            409, "project_busy",
+            "Another scan or import of this project is active. Nothing was queued. Try again later.",
+        )  # fmt: skip
 
     @app.exception_handler(RecordConflict)
     async def blocked(request: Request, error: RecordConflict):

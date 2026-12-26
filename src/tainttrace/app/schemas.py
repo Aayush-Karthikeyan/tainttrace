@@ -8,16 +8,35 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 RequestId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
+Step = Literal[
+    "collect_evidence", "recommend", "check_citations", "validate_verdict", "await_review"
+]
+InvestigationState = Literal[
+    "queued", "running", "waiting", "failed",  # From the job, until the case can be decided.
+    "in_progress", "awaiting_review", "closed",  # From the saved case.
+    "blocked",  # The saved case and its rows disagree, so no decision is accepted.
+]  # fmt: skip
 
 
 class Out(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
-class ApiError(Out):
-    code: str
-    message: str
-    details: list[dict] | None = None
+class ErrorDetail(Out):
+    field: str
+    problem: str
+
+
+class ErrorBody(Out):
+    code: str  # A fixed word for programs, such as session_required.
+    message: str  # A sentence for people.
+    details: list[ErrorDetail] | None = None  # Only for validation_error.
+
+
+class ErrorOut(Out):
+    """The body of every answer that is not a success."""
+
+    error: ErrorBody
 
 
 class Session(Out):
@@ -50,13 +69,6 @@ class JobAccepted(Out):
     created: bool  # False when an active job already existed and was returned instead.
 
 
-class ScanSummary(Out):
-    id: UUID
-    source: Literal["local", "imported"]
-    snapshot_sha256: str
-    scanner_version: str | None
-
-
 class FindingSummary(Out):
     id: UUID
     project: str
@@ -68,7 +80,7 @@ class FindingSummary(Out):
     message: str
     scan_id: UUID
     latest_investigation_id: UUID | None
-    latest_state: str | None
+    latest_state: Step | Literal["failed", "closed"] | None
     active_job: JobOut | None
 
 
@@ -136,16 +148,17 @@ class DecisionOut(Out):
 class InvestigationOut(Out):
     id: UUID
     project: str
-    state: str  # queued, running, waiting, failed, blocked, in_progress, awaiting_review, closed
-    next_step: str | None
+    state: InvestigationState
+    next_step: Step | None
     disposition: Literal["PENDING", "RETAINED", "DISMISSED"] | None
     revision: int
     wait_reason: str | None
     failure_reason: str | None
     blocked_reason: str | None
     finding: FindingSummary | None
-    missing_code: list[str]
-    source_current: bool
+    # False hides every field that depends on the source. None means that there is nothing to compare.
+    source_current: bool | None
+    missing_code: list[str] | None
     evidence: list[EvidenceOut] | None
     recommendation: RecommendationOut | None
     guard: GuardOut | None

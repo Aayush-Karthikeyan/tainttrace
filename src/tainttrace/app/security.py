@@ -9,15 +9,30 @@ import hmac
 import secrets
 from threading import Lock
 from time import monotonic
+from typing import Annotated
 
-from fastapi import Request
-from starlette.responses import JSONResponse
+from fastapi import Depends, Request
+from fastapi.security import APIKeyCookie
 
-from tainttrace.app.errors import SECURITY_HEADERS, ApiError
+from tainttrace.app.errors import SECURITY_HEADERS, ApiError, body, unexpected
 
 SESSION_COOKIE = "tainttrace_session"
 SESSION_SECONDS = 8 * 3600
-REQUEST_HEADER = "x-tainttrace-request"  # A browser must send this; it forces a preflight check.
+REQUEST_HEADER = "X-TaintTrace-Request"  # A browser must send this; it forces a preflight check.
+# These describe the two checks in the OpenAPI schema. The functions below enforce them.
+_cookie = APIKeyCookie(
+    name=SESSION_COOKIE,
+    scheme_name="SessionCookie",
+    description="Set by POST /api/v1/session. It ends after 8 hours or when the API restarts.",
+    auto_error=False,
+)
+HEADER_PARAMETER = {
+    "name": REQUEST_HEADER,
+    "in": "header",
+    "required": True,
+    "description": "Always 1. Every request that changes something needs it.",
+    "schema": {"type": "string", "enum": ["1"]},
+}
 
 
 def new_token() -> str:
@@ -58,37 +73,33 @@ class Sessions:
         self._until = {key: until for key, until in self._until.items() if until > now}
 
 
-def reject(status: int, code: str, message: str) -> JSONResponse:
-    return JSONResponse(
-        {"error": {"code": code, "message": message}}, status_code=status, headers=SECURITY_HEADERS
-    )
-
-
 async def check_host_and_origin(request: Request, call_next):
     """Refuse other hostnames and other websites, then add the same headers to every response."""
     config = request.app.state.config
     if request.headers.get("host", "") not in config.hosts:
-        return reject(403, "host_not_allowed", "This address is not served.")
+        return body(403, "host_not_allowed", "This address is not served.")
     origin = request.headers.get("origin")
     if origin is not None and origin not in config.origins:
-        return reject(403, "origin_not_allowed", "This website may not use the local API.")
-    response = await call_next(request)
+        return body(403, "origin_not_allowed", "This website may not use the local API.")
+    try:
+        response = await call_next(request)
+    except Exception as error:  # Handled here, so that no server log repeats private details.
+        response = unexpected(error)
     for name, value in SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)
     return response
 
 
-def require_session(request: Request) -> None:
-    if not request.app.state.sessions.valid(request.cookies.get(SESSION_COOKIE)):
+def require_session(request: Request, value: Annotated[str | None, Depends(_cookie)]) -> None:
+    if not request.app.state.sessions.valid(value):
         raise ApiError(401, "session_required", "Start a session with the startup token first.")
-
-
-def require_write(request: Request) -> None:
-    """Every state-changing request needs a session and the custom header."""
-    require_session(request)
-    require_request_header(request)
 
 
 def require_request_header(request: Request) -> None:
     if request.headers.get(REQUEST_HEADER) != "1":
-        raise ApiError(403, "request_header_missing", "Send the X-TaintTrace-Request header.")
+        raise ApiError(403, "request_header_missing", f"Send the {REQUEST_HEADER} header.")
+
+
+def require_write(request: Request, session: Annotated[None, Depends(require_session)]) -> None:
+    """Every state-changing request needs a session and the custom header."""
+    require_request_header(request)

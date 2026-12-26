@@ -5,10 +5,10 @@ result with the fence it was given. Heavy investigations also wait for one share
 workers, or a worker and a command-line review, never run the model together.
 """
 
-import hashlib
 import os
 import sys
 import threading
+from time import monotonic
 from uuid import uuid4
 
 import psycopg
@@ -19,21 +19,24 @@ from tainttrace.app.cluster import APP, Database, DatabaseProblem
 from tainttrace.app.config import AppConfig, Project
 from tainttrace.app.records import RecordConflict
 from tainttrace.app.schema import engine_for
-from tainttrace.app.store import open_database_review
+from tainttrace.app.store import DatabaseReviewWorkflow, SourceChanged, open_database_review
 from tainttrace.app.tables import findings, scans
 from tainttrace.evidence import EvidenceError, RepositoryEvidence
 from tainttrace.findings import Finding
 from tainttrace.local_model import LocalModel
+from tainttrace.method_review import BUSY, CaseExists
 from tainttrace.review import ReviewConflict
-from tainttrace.semgrep import ScanError, ScanReport
-from tainttrace.verdict import ScanBinding, scan_for_review
+from tainttrace.semgrep import ScanError, ScanReport, ignore_interrupts
+from tainttrace.verdict import ScanBinding, scan_for_review, snapshot_digest
 
 WAIT_MODEL, WAIT_BUSY, RETRY = 30, 15, 5
 WAIT_CODES = {
     "model_server_unavailable", "model_missing", "model_changed", "insufficient_memory",
 }  # fmt: skip
+DATABASE_ERRORS = (DatabaseProblem, sa.exc.SQLAlchemyError, psycopg.Error)
+MODEL_STEPS = ("collect_evidence", "recommend")  # A later step has its reply and needs no model.
 FAILURE_CODES = {
-    DatabaseProblem: "database_unavailable",
+    DATABASE_ERRORS: "database_unavailable",
     ScanError: "scan_failed",
     EvidenceError: "source_unreadable",
     RecordConflict: "case_blocked",
@@ -42,22 +45,33 @@ FAILURE_CODES = {
 
 
 class _Heartbeat:
-    """Renews the lease in the background. If the lease is lost, the worker stops writing."""
+    """Renews the lease in the background. If the lease is lost, the worker stops writing.
+
+    A renewal that fails is tried again. When none succeeds before the lease ends, the lease counts
+    as lost, because another worker may own the job by then.
+    """
 
     def __init__(self, engine: sa.Engine, job: jobs.Claim, lease: int) -> None:
         self._engine, self._job, self._lease = engine, job, lease
         self._stop = threading.Event()
-        self.lost = False
+        self._refused, self._until = False, monotonic() + lease
         self._thread = threading.Thread(target=self._beat, daemon=True)
+
+    @property
+    def lost(self) -> bool:
+        return self._refused or monotonic() > self._until
 
     def _beat(self) -> None:
         while not self._stop.wait(self._lease / 3):
+            asked = monotonic()
             try:
-                if not jobs.renew(self._engine, self._job, self._lease):
-                    self.lost = True
-                    return
-            except sa.exc.SQLAlchemyError:
-                continue  # The next beat tries again before the lease expires.
+                renewed = jobs.renew(self._engine, self._job, self._lease)
+            except DATABASE_ERRORS:
+                continue
+            if not renewed:
+                self._refused = True
+                return
+            self._until = asked + self._lease
 
     def __enter__(self) -> "_Heartbeat":
         self._thread.start()
@@ -85,6 +99,7 @@ class Worker:
         self._lease, self._poll = lease, poll
         self._engine = engine_for(database, APP)
         self._by_key = config.by_database_key()
+        self._counted = False  # Whether the current run has used up an attempt.
 
     def close(self) -> None:
         self._engine.dispose()
@@ -95,6 +110,7 @@ class Worker:
         if job is None:
             return False
         self._report(job, "started")
+        self._counted = False
         with _Heartbeat(self._engine, job, self._lease) as beat:
             try:
                 outcome = self._dispatch(job, beat)
@@ -106,10 +122,11 @@ class Worker:
         return True
 
     def run_forever(self, stop: threading.Event) -> None:
+        """Run jobs until `stop` is set. The job that is running then is finished first."""
         while not stop.is_set():
             try:
                 busy = self.run_once()
-            except (DatabaseProblem, sa.exc.SQLAlchemyError, psycopg.Error):
+            except DATABASE_ERRORS:
                 self._report(None, "database_unavailable_retrying")
                 stop.wait(RETRY)
                 continue
@@ -124,10 +141,10 @@ class Worker:
         code = next((c for kind, c in FAILURE_CODES.items() if isinstance(error, kind)), None)
         code = code or "internal_error"
         try:
-            return jobs.retry_or_fail(self._engine, job, code, RETRY)
+            return jobs.retry_or_fail(self._engine, job, code, RETRY, counted=self._counted)
         except jobs.StaleJob:
             return "stale"
-        except sa.exc.SQLAlchemyError:
+        except DATABASE_ERRORS:
             return "unrecorded"  # The lease expires, and another claim will retry the job.
 
     def _dispatch(self, job: jobs.Claim, beat: _Heartbeat) -> str:
@@ -160,12 +177,17 @@ class Worker:
             raise jobs.StaleJob(job.id)
         if started == "exhausted":
             return self._finish_failed(job, "attempts_exhausted")
+        self._counted = True
         return None
 
     def _scan(self, job: jobs.Claim, beat: _Heartbeat, project: Project) -> str:
         if (outcome := self._begin(job, beat)) is not None:
             return outcome
-        report, binding = scan_for_review(project.path)
+        shield = ignore_interrupts.set(True)
+        try:
+            report, binding = scan_for_review(project.path)
+        finally:
+            ignore_interrupts.reset(shield)
         self._checked(job, beat)
         with self._store(project) as workflow:
             scan = workflow.record_scan(report, binding)
@@ -193,34 +215,62 @@ class Worker:
                 snapshot_sha256=scan_row["snapshot_sha256"],
                 finding_hashes=tuple(scan_row["finding_hashes"]),
             )
-        model = self._model()
-        if (reason := model.capacity()) is not None:
-            # Memory and the model are checked before an attempt is counted, so waiting is free.
-            code = reason if reason in WAIT_CODES else "model_server_unavailable"
-            return self._wait(job, code, WAIT_MODEL)
-        if (outcome := self._begin(job, beat)) is not None:
-            return outcome
         repository = RepositoryEvidence(project.path)
-        try:
-            with open_database_review(
-                repository, database=self.database, project=project.database_key,
-                model=model, catch_up=False,
-            ) as workflow:  # fmt: skip
-                if workflow.has_case(job.investigation_id):
-                    workflow.resume(job.investigation_id)
-                else:
-                    workflow.start(
-                        finding,
-                        scan_binding=binding,
-                        scan_id=str(finding_row["scan_id"]),
-                        investigation_id=job.investigation_id,
-                    )
-        except ReviewConflict as error:
-            if "running" not in str(error):
-                raise
-            return self._wait(job, "another_investigation_running", WAIT_BUSY, refund=True)
+        with open_database_review(
+            repository, database=self.database, project=project.database_key,
+            model=self._model(), catch_up=False,
+        ) as workflow:  # fmt: skip
+            try:
+                # Nothing is counted yet, so a wait is free. An error here still uses up an attempt.
+                if (outcome := self._first_checks(job, workflow, repository, scan_row)) is not None:
+                    return outcome
+                if (outcome := self._begin(job, beat)) is not None:
+                    return outcome
+                self._run_case(job, workflow, finding, binding, str(finding_row["scan_id"]))
+            except SourceChanged:
+                return self._finish_failed(job, "source_changed")
+            except ReviewConflict as error:
+                if str(error) != BUSY:
+                    raise
+                reason = "another_investigation_running"
+                return self._wait(job, reason, WAIT_BUSY, refund=self._counted)
         self._checked(job, beat)
         return "done" if jobs.finish(self._engine, job) else "stale"
+
+    def _first_checks(
+        self,
+        job: jobs.Claim,
+        workflow: DatabaseReviewWorkflow,
+        repository: RepositoryEvidence,
+        scan_row,
+    ) -> str | None:
+        """Look for reasons not to start. Returns an outcome to report, or None to go on."""
+        step = MODEL_STEPS[0]
+        if workflow.has_case(job.investigation_id):
+            step = workflow.next_step(job.investigation_id)
+        elif snapshot_digest(repository) != scan_row["snapshot_sha256"]:
+            raise SourceChanged("The project changed after this scan.")
+        if step in MODEL_STEPS and (reason := workflow.model_problem()) is not None:
+            code = reason if reason in WAIT_CODES else "model_server_unavailable"
+            return self._wait(job, code, WAIT_MODEL)
+        return None
+
+    @staticmethod
+    def _run_case(
+        job: jobs.Claim,
+        workflow: DatabaseReviewWorkflow,
+        finding: Finding,
+        binding: ScanBinding | None,
+        scan: str,
+    ) -> None:
+        key = job.investigation_id
+        if not workflow.has_case(key):
+            try:
+                workflow.start(finding, scan_binding=binding, scan_id=scan, investigation_id=key)
+                return
+            except CaseExists:  # Another process opened it after the check above.
+                pass
+        workflow.resume(key)
 
     def _load(self, finding_id: str):
         with self._engine.connect() as connection:
@@ -243,7 +293,3 @@ class Worker:
             RepositoryEvidence(project.path), database=self.database,
             project=project.database_key, catch_up=False,
         )  # fmt: skip
-
-
-def digest(payload_bytes: bytes) -> str:
-    return hashlib.sha256(payload_bytes).hexdigest()

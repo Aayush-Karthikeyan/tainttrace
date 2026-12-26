@@ -68,6 +68,19 @@ def status(record: dict, collected: dict | None) -> str:
     return "recommend" if collected else "collect_evidence"
 
 
+def _older_facts(record: dict, origin: dict) -> dict:
+    """Checkpoints before 4C.1 did not name the facts of their scan, so they are worked out here."""
+    binding = record["scan_binding"]
+    finding_text = Finding.model_validate(record["investigation"]["finding"]).model_dump_json()
+    digest = hashlib.sha256(finding_text.encode()).hexdigest()
+    return {
+        "snapshot_sha256": record["snapshot_sha256"],
+        "source": "local" if binding else "imported",
+        "scanner_version": origin["scanner_version"],
+        "finding_hashes": binding["finding_hashes"] if binding else [digest],
+    }
+
+
 class Snapshot:
     """The rows that one checkpoint stands for."""
 
@@ -77,18 +90,10 @@ class Snapshot:
         if trace["investigation_id"] != key:
             raise ValueError("The checkpoint belongs to another case.")
         project, scan = origin["project"], origin["scan_id"]
-        binding = record["scan_binding"]
-        finding_text = Finding.model_validate(trace["finding"]).model_dump_json()
-        self.scan = {
-            "id": scan,
-            "project_key": project,
-            "snapshot_sha256": record["snapshot_sha256"],
-            "source": "local" if binding else "imported",
-            "scanner_version": origin["scanner_version"],
-            "finding_hashes": binding["finding_hashes"]
-            if binding
-            else [hashlib.sha256(finding_text.encode()).hexdigest()],
-        }
+        facts = origin.get("scan") or _older_facts(record, origin)
+        if (facts["source"] == "local") != bool(record["scan_binding"]):
+            raise ValueError("Only an alert of a local scan has a trusted binding.")
+        self.scan = {"id": scan, "project_key": project, **facts}
         self.finding = finding_row(scan, project, trace["finding"])
         event = trace["model_history"][-1] if trace["model_history"] else {}
         proposal, guard = trace["proposed_verdict"], record["guard"]

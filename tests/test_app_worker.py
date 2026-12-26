@@ -1,6 +1,9 @@
 """The background worker on a real PostgreSQL test database, with scripted model replies."""
 
+import _thread
 import json
+import threading
+import time
 from subprocess import run
 from sys import executable
 
@@ -9,25 +12,25 @@ import pytest
 pytest.importorskip("alembic", reason="The database packages are not installed.")
 
 import sqlalchemy as sa
-from app_support import config_for, fake_scan, project_with_alert
+from app_support import Slow, admin, config_for, fake_scan, project_with_alert
 from test_method_review import Ollama
 
 from tainttrace import review_store
-from tainttrace.app import jobs
+from tainttrace.app import cli, jobs
 from tainttrace.app import worker as worker_module
-from tainttrace.app.cluster import ADMIN
-from tainttrace.app.schema import engine_for, upgrade
-from tainttrace.app.store import open_database_review
+from tainttrace.app.cluster import ADMIN, DatabaseProblem
+from tainttrace.app.schema import engine_for
+from tainttrace.app.store import _RUN, open_checkpoints, open_database_review
 from tainttrace.app.tables import jobs as job_table
 from tainttrace.app.worker import Worker
 from tainttrace.local_model import NAME, LocalModel
+from tainttrace.review import ReviewConflict
 
 ROOM = 64 * 1024**3
 
 
 @pytest.fixture
-def setup(empty_database, tmp_path):
-    upgrade(empty_database)
+def setup(migrated_database, tmp_path):
     project, repository, alert, report, binding = project_with_alert(tmp_path)
 
     made = []  # Every worker's engine is closed at the end, so connections do not pile up.
@@ -36,7 +39,7 @@ def setup(empty_database, tmp_path):
         server = server or Ollama()
         built = Worker(
             config_for(project),
-            empty_database,
+            migrated_database,
             model=lambda: LocalModel(server, lambda: memory),
             **options,
         )
@@ -47,9 +50,9 @@ def setup(empty_database, tmp_path):
         pass
 
     result = Setup()
-    result.database, result.project, result.repository = empty_database, project, repository
+    result.database, result.project, result.repository = migrated_database, project, repository
     result.alert, result.report, result.binding, result.worker = alert, report, binding, worker
-    result.engine = engine_for(empty_database, "tainttrace_app")
+    result.engine = engine_for(migrated_database, "tainttrace_app")
     yield result
     for built in made:
         built._engine.dispose()
@@ -265,3 +268,248 @@ def test_a_worker_without_its_lease_stops_before_writing(setup, monkeypatch):
     assert stale._finish_failed(claim, "late") == "stale"
     stale._engine.dispose()
     assert job(setup, queued["id"])["state"] == "running"
+
+
+# Leases during slow work
+
+
+def test_a_slow_investigation_keeps_its_lease(setup, monkeypatch):
+    """The model needs three times the lease. A second worker must find nothing to take."""
+    queued = queue_scan_and_alert(setup, monkeypatch)
+    model = Slow(3.0)
+    first, second = setup.worker(model, lease=1), setup.worker(model, lease=1)
+    runner = threading.Thread(target=first.run_once)
+    runner.start()
+    try:
+        deadline = time.monotonic() + 30
+        while not model.loaded and time.monotonic() < deadline:
+            time.sleep(0.02)
+        taken = []
+        while runner.is_alive():
+            taken.append(second.run_once())
+            time.sleep(0.2)
+    finally:
+        runner.join(timeout=60)
+    assert len(taken) > 5 and not any(taken)
+    row = job(setup, queued["id"])
+    assert (row["state"], row["attempts"], row["fence"]) == ("done", 1, 1)
+    assert len(model.chats) == 1
+
+
+def test_a_worker_that_lost_its_lease_does_not_save_its_scan(setup, monkeypatch):
+    scan, _ = jobs.enqueue_project_job(setup.engine, setup.project.database_key, "scan", None)
+
+    def slow_scan(directory):
+        expire(setup.database, scan["id"])
+        assert jobs.claim(setup.engine, "new") is not None
+        time.sleep(1.0)  # Long enough for the next renewal to be refused.
+        return setup.report, setup.binding
+
+    monkeypatch.setattr(worker_module, "scan_for_review", slow_scan)
+    assert setup.worker(lease=1).run_once()
+    row = job(setup, scan["id"])
+    assert (row["state"], row["lease_owner"]) == ("running", "new")
+    assert admin(setup.database, "SELECT count(*) FROM tainttrace.scans") == [(0,)]
+
+
+class Refused:
+    """Stands for jobs.renew while the database is away."""
+
+    def __init__(self, failures):
+        self.failures, self.calls = failures, 0
+
+    def __call__(self, *args):
+        self.calls += 1
+        if self.calls <= self.failures:
+            raise DatabaseProblem("down")
+        return True
+
+
+def test_the_heartbeat_survives_a_database_interruption(monkeypatch):
+    renew = Refused(failures=1)
+    monkeypatch.setattr(jobs, "renew", renew)
+    claim = jobs.Claim("x", "scan", "p", None, None, 1, "o", None)
+    with worker_module._Heartbeat(None, claim, 0.6) as beat:
+        time.sleep(0.9)
+        assert renew.calls >= 3 and not beat.lost
+
+
+def test_a_lease_that_cannot_be_renewed_in_time_counts_as_lost(monkeypatch):
+    monkeypatch.setattr(jobs, "renew", Refused(failures=1000))
+    claim = jobs.Claim("x", "scan", "p", None, None, 1, "o", None)
+    with worker_module._Heartbeat(None, claim, 0.3) as beat:
+        assert not beat.lost
+        time.sleep(0.5)
+        assert beat.lost
+
+
+@pytest.mark.parametrize("held", ["database", "file"])
+def test_either_heavy_lock_alone_keeps_a_second_model_run_away(setup, monkeypatch, held):
+    """The database lock covers workers. The file lock also covers the command line on SQLite."""
+    queued = queue_scan_and_alert(setup, monkeypatch)
+    server = Ollama()
+    if held == "database":
+        with open_checkpoints(setup.database) as other:
+            assert other.try_lock(_RUN)
+            assert setup.worker(server).run_once()
+    else:
+        with review_store._file_lock(review_store.HEAVY_LOCK, wait=0, busy="held")():
+            assert setup.worker(server).run_once()
+    row = job(setup, queued["id"])
+    assert (row["wait_reason"], row["attempts"]) == ("another_investigation_running", 0)
+    assert server.chats == []
+
+
+# Retries, waiting and finished cases
+
+
+def test_a_broken_model_server_waits_and_uses_no_attempt(setup, monkeypatch):
+    queued = queue_scan_and_alert(setup, monkeypatch)
+    server = Ollama()
+
+    def broken(endpoint, payload, *, timeout):
+        if endpoint == "/api/ps":
+            raise ConnectionResetError
+        return server(endpoint, payload, timeout=timeout)
+
+    assert setup.worker(broken).run_once()
+    row = job(setup, queued["id"])
+    assert (row["state"], row["wait_reason"], row["attempts"]) == (
+        "waiting", "model_server_unavailable", 0,
+    )  # fmt: skip
+
+
+def test_an_unexpected_error_before_the_attempt_ends_after_two_runs(setup, monkeypatch):
+    queued = queue_scan_and_alert(setup, monkeypatch)
+    worker = setup.worker()
+
+    def broken():
+        raise RuntimeError("private")
+
+    worker._model = broken
+    runs = 0
+    while runs < 6 and worker.run_once():
+        runs += 1
+        due_now(setup.database, queued["id"])
+    row = job(setup, queued["id"])
+    assert (runs, row["state"], row["attempts"], row["last_error"]) == (
+        2, "failed", 2, "internal_error",
+    )  # fmt: skip
+
+
+def test_a_crash_after_the_case_is_complete_still_finishes_the_job(setup, monkeypatch):
+    """The process dies on its last attempt, after the case is saved and before the job is."""
+    queued = queue_scan_and_alert(setup, monkeypatch)
+    admin(setup.database, "UPDATE tainttrace.jobs SET attempts = 1, last_error = 'lease_expired' "
+                          "WHERE id = %s", queued["id"])  # fmt: skip
+
+    def dies(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(jobs, "finish", dies)
+        with pytest.raises(KeyboardInterrupt):
+            setup.worker().run_once()
+    expire(setup.database, queued["id"])
+    setup.worker().run_once()
+    row = job(setup, queued["id"])
+    assert (row["state"], row["attempts"], row["last_error"]) == ("done", 2, None)
+
+
+def test_a_saved_reply_is_used_while_the_model_server_is_away(setup, monkeypatch):
+    queued = queue_scan_and_alert(setup, monkeypatch)
+    server = Ollama()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(review_steps(), "_check", broken_check)
+        assert setup.worker(server).run_once()
+    assert (len(server.chats), job(setup, queued["id"])["state"]) == (1, "queued")
+    due_now(setup.database, queued["id"])
+    server.changes["down"] = True
+    assert setup.worker(server).run_once()
+    assert (len(server.chats), job(setup, queued["id"])["state"]) == (1, "done")
+
+
+def review_steps():
+    from tainttrace.method_review import MethodReviewWorkflow
+
+    return MethodReviewWorkflow
+
+
+def broken_check(self, state):
+    raise RuntimeError("private")
+
+
+@pytest.mark.parametrize("closed", [False, True])
+def test_an_existing_investigation_cannot_be_started_again(setup, monkeypatch, closed):
+    from test_method_review import decision
+
+    queued = queue_scan_and_alert(setup, monkeypatch)
+    key = str(queued["investigation_id"])
+    assert setup.worker().run_once()
+    server = Ollama()
+    with open_database_review(
+        setup.repository, database=setup.database, project=setup.project.database_key,
+        model=LocalModel(server, lambda: ROOM),
+    ) as flow:  # fmt: skip
+        if closed:
+            flow.submit(key, decision())
+        before = flow.get(key)
+        with pytest.raises(ReviewConflict, match="already exists"):
+            flow.start(setup.alert, scan_binding=setup.binding, investigation_id=key)
+        assert flow.get(key) == before and flow.problem(key) is None
+    assert server.chats == []
+
+
+def test_the_model_is_not_freed_while_another_review_uses_it(setup, monkeypatch):
+    """Low memory frees other models, but never during another investigation."""
+    queue_scan_and_alert(setup, monkeypatch)
+    server = Ollama(loaded=["another-model"])
+    with review_store._file_lock(review_store.HEAVY_LOCK, wait=0, busy="held")():
+        assert setup.worker(server, memory=4 * 1024**3).run_once()
+    assert server.freed == []
+
+
+# Stopping
+
+
+def test_ctrl_c_finishes_the_current_job_and_then_stops(setup, monkeypatch, capfd):
+    queued = queue_scan_and_alert(setup, monkeypatch)
+    second, _ = jobs.enqueue_project_job(setup.engine, setup.project.database_key, "scan", None)
+    model = Slow(1.5)
+    monkeypatch.setattr(cli, "load", lambda path: config_for(setup.project))
+    monkeypatch.setattr(cli, "_database", lambda: setup.database)
+    monkeypatch.setattr(worker_module, "LocalModel", lambda: LocalModel(model, lambda: ROOM))
+
+    def press_ctrl_c():
+        deadline = time.monotonic() + 30
+        while not model.loaded and time.monotonic() < deadline:
+            time.sleep(0.02)
+        time.sleep(0.3)  # The model is answering now.
+        _thread.interrupt_main()
+
+    threading.Thread(target=press_ctrl_c, daemon=True).start()
+    assert cli.work(None) == 0
+    row = job(setup, queued["id"])
+    assert (row["state"], row["attempts"]) == ("done", 1)
+    assert job(setup, second["id"])["state"] == "queued"  # It did not start another job.
+    assert "Stopping after the current job" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "problem, advice",
+    [
+        ("The database schema (0002) does not fit this version of TaintTrace. Use `db migrate`.",
+         "db migrate"),
+        ("The private database on port 54329 did not accept the connection. Use `db start`.",
+         "db start"),
+    ],
+)  # fmt: skip
+def test_the_command_line_names_the_right_database_command(monkeypatch, capsys, problem, advice):
+    def refused(path):
+        raise DatabaseProblem(problem)
+
+    monkeypatch.setattr(cli, "work", refused)
+    assert cli.main(["worker"]) == 1
+    text = capsys.readouterr().err
+    assert advice in text
+    assert ("db start" in text) == (advice == "db start")

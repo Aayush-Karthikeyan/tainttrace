@@ -2,8 +2,12 @@
 
 import argparse
 import json
+import os
+import signal
 import sys
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import psycopg
@@ -11,7 +15,7 @@ import sqlalchemy as sa
 
 from tainttrace.app import security
 from tainttrace.app.cluster import APP, HOME, Database, DatabaseProblem
-from tainttrace.app.config import CONFIG, ConfigProblem, load
+from tainttrace.app.config import CONFIG, AppConfig, ConfigProblem, load
 from tainttrace.app.schema import check_versions, engine_for
 
 TOKEN_FILE = Path(".local/app/startup-token.txt")
@@ -65,8 +69,29 @@ def serve(config_path: Path) -> int:
     return 0
 
 
+@contextmanager
+def _finish_on_ctrl_c(stop: threading.Event) -> Iterator[None]:
+    """The first Ctrl+C lets the current job end. The second one stops the program at once."""
+
+    def handle(number, frame) -> None:
+        if stop.is_set():
+            raise KeyboardInterrupt
+        stop.set()
+        # A plain write is safe here, even if the signal arrives while the program prints.
+        os.write(2, b"Stopping after the current job. Press Ctrl+C again to stop at once.\n")
+
+    numbers = [getattr(signal, n) for n in ("SIGINT", "SIGTERM", "SIGBREAK") if hasattr(signal, n)]
+    before = {number: signal.signal(number, handle) for number in numbers}
+    try:
+        yield
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
+
+
 def work(config_path: Path) -> int:
     from tainttrace.app.worker import Worker
+    from tainttrace.review_cli import _interruptible
 
     config = load(config_path)
     database = _database()
@@ -77,25 +102,26 @@ def work(config_path: Path) -> int:
         f"Worker {worker.owner} is waiting for jobs. Ctrl+C finishes the current job, then stops."
     )
     try:
-        worker.run_forever(stop)
+        with _finish_on_ctrl_c(stop):
+            # Jobs run in a second thread, because Windows cannot interrupt a slow model reply.
+            _interruptible(lambda: worker.run_forever(stop))
     except KeyboardInterrupt:
-        print("Stopping after the current step.", file=sys.stderr)
-        stop.set()
-    finally:
-        worker.close()
+        print("Stopped. The unfinished job continues when a worker runs again.", file=sys.stderr)
+        return 1
+    worker.close()
     return 0
 
 
-def openapi(output: Path | None) -> int:
+def openapi_text() -> str:
+    """The API description. It depends on the code only, and not on a database or a configuration."""
     from tainttrace.app.api import create_app
 
-    config = load(CONFIG) if CONFIG.exists() else None
-    if config is None:
-        from tainttrace.app.config import AppConfig
+    app = create_app(AppConfig({}), _database(), token=security.new_token())
+    return json.dumps(app.openapi(), indent=2, sort_keys=True) + "\n"
 
-        config = AppConfig({})
-    spec = create_app(config, _database(), token=security.new_token()).openapi()
-    text = json.dumps(spec, indent=2, sort_keys=True) + "\n"
+
+def openapi(output: Path | None) -> int:
+    text = openapi_text()
     if output is None:
         print(text, end="")
     else:
@@ -126,7 +152,10 @@ def main(words: list[str]) -> int:
     except ConfigProblem as error:
         print(f"tainttrace: {error}", file=sys.stderr)
         return 1
-    except (DatabaseProblem, psycopg.Error, sa.exc.SQLAlchemyError) as error:
+    except DatabaseProblem as error:  # Its message names the command that helps.
+        print(f"tainttrace: {error}", file=sys.stderr)
+        return 1
+    except (psycopg.Error, sa.exc.SQLAlchemyError) as error:
         print(f"tainttrace: the database is not available ({type(error).__name__}). "
               "Start it with `python -m tainttrace db start`.", file=sys.stderr)  # fmt: skip
         return 1

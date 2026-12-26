@@ -17,6 +17,7 @@ from tainttrace.app.config import AppConfig
 from tainttrace.app.errors import ApiError, install
 from tainttrace.app.schema import check_versions, engine_for
 from tainttrace.app.schemas import (
+    ErrorOut,
     FindingPage,
     HealthOut,
     InvestigationOut,
@@ -30,6 +31,7 @@ from tainttrace.app.schemas import (
     SessionIn,
 )
 from tainttrace.app.security import (
+    HEADER_PARAMETER,
     SESSION_COOKIE,
     SESSION_SECONDS,
     Sessions,
@@ -50,6 +52,50 @@ from tainttrace.semgrep import ScanError, ScanReport, parse_semgrep_json
 MAX_IMPORT_BYTES = 2 * 1024 * 1024
 MAX_IMPORT_FINDINGS = 2000
 PREFIX = "/api/v1"
+ERRORS = {
+    401: "There is no session, or the startup token is wrong.",
+    403: "The host, the website or the X-TaintTrace-Request header is not accepted.",
+    404: "No configured project has this item.",
+    409: "The request does not fit the current state. Nothing was changed, except that a decision "
+    "on changed source is recorded as refused.",
+    413: "The report is larger than 2 MiB.",
+    415: "The report is not sent as application/json.",
+    422: "The request does not match the API.",
+    500: "An unexpected failure. No private detail is included.",
+    503: "The database or the project folder is not available.",
+}
+WRITE_HEADER = {"parameters": [HEADER_PARAMETER]}
+IMPORT_BODY = {
+    **WRITE_HEADER,
+    "requestBody": {
+        "required": True,
+        "description": "A Semgrep JSON report of at most 2 MiB.",
+        "content": {"application/json": {"schema": {"type": "object", "title": "SemgrepReport"}}},
+    },
+}
+
+
+def errors(*codes: int) -> dict:
+    """The failures of a route. Every route checks the caller and can fail unexpectedly."""
+    return {code: {"model": ErrorOut, "description": ERRORS[code]}
+            for code in sorted({401, 403, 500, *codes})}  # fmt: skip
+
+
+def queued(*codes: int) -> dict:
+    """A route that queues work also answers 200, with the work that is already there."""
+    existing = {200: {"model": JobAccepted, "description": "The same work already exists."}}
+    return {**existing, **errors(422, 503, *codes)}
+
+
+def _cannot_be_stored(value: object) -> bool:
+    """Whether a text holds a null character or half of a surrogate pair."""
+    if isinstance(value, dict):
+        return any(map(_cannot_be_stored, value.values()))
+    if isinstance(value, list):
+        return any(map(_cannot_be_stored, value))
+    return isinstance(value, str) and (
+        "\0" in value or any("\ud800" <= c <= "\udfff" for c in value)
+    )
 
 
 def parse_import(raw: bytes) -> tuple[ScanReport, str]:
@@ -60,6 +106,8 @@ def parse_import(raw: bytes) -> tuple[ScanReport, str]:
         raise ApiError(
             422, "invalid_report", "This is not a Semgrep report that TaintTrace reads."
         ) from error
+    if _cannot_be_stored(report.model_dump(mode="json")):
+        raise ApiError(422, "invalid_report", "The report holds characters that cannot be stored.")
     if len(report.findings) > MAX_IMPORT_FINDINGS:
         raise ApiError(422, "report_too_large", "The report has too many alerts for one import.")
     return report, hashlib.sha256(raw).hexdigest()
@@ -102,6 +150,7 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        generate_unique_id_function=lambda route: route.name,
     )
     app.state.config = config
     app.state.database = database
@@ -126,17 +175,24 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
         return app.state.engine
 
     def workflow_for(project, repository=None):
+        """Without a repository, saved cases can be read even if the project folder is missing."""
         return open_database_review(
-            repository or RepositoryEvidence(project.path),
-            database=database,
-            project=project.database_key,
-            catch_up=False,
+            repository, database=database, project=project.database_key, catch_up=False
         )
 
-    @app.post(f"{router_prefix}/session", response_model=Session, tags=["session"])
-    def start_session(body: SessionIn, request: Request, response: Response) -> Session:
+    def newest_job(connection, investigation_id):
+        query = sa.select(job_table).where(job_table.c.investigation_id == investigation_id)
+        return (
+            connection.execute(query.order_by(job_table.c.created_at.desc()).limit(1))
+            .mappings()
+            .first()
+        )
+
+    @app.post(f"{router_prefix}/session", response_model=Session, tags=["session"],
+              responses=errors(422), openapi_extra=WRITE_HEADER,
+              dependencies=[Depends(require_request_header)])  # fmt: skip
+    def start_session(body: SessionIn, response: Response) -> Session:
         """Exchange the startup token for a session cookie. The token is in a local file."""
-        require_request_header(request)
         if not same_token(body.token, app.state.token):
             raise ApiError(401, "invalid_token", "The startup token is not valid.")
         response.set_cookie(
@@ -150,21 +206,24 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
         return Session(expires_in=SESSION_SECONDS)
 
     @app.get(f"{router_prefix}/projects", response_model=list[ProjectOut], tags=["projects"],
-             dependencies=[Depends(require_session)])  # fmt: skip
+             responses=errors(), dependencies=[Depends(require_session)])  # fmt: skip
     def list_projects() -> list[ProjectOut]:
         """The projects in the local configuration. Folder paths are never shown."""
         return [ProjectOut(key=p.key, label=p.label) for p in projects_by_key().values()]
 
     @app.post(f"{router_prefix}/projects/{{key}}/scans", response_model=JobAccepted,
+              status_code=202, responses=queued(404, 409), openapi_extra=WRITE_HEADER,
               tags=["projects"], dependencies=[Depends(require_write)])  # fmt: skip
     def queue_scan(key: str, response: Response) -> JobAccepted:
+        """Queue a scan. While one is active, the same request returns it and an import is refused."""
         project = project_or_404(key)
         row, created = jobs.enqueue_project_job(engine(), project.database_key, "scan", None)
         response.status_code = 202 if created else 200
         return JobAccepted(job=views.job_out(row, config), created=created)
 
     @app.post(f"{router_prefix}/projects/{{key}}/imports", response_model=JobAccepted,
-              status_code=202, tags=["projects"], dependencies=[Depends(require_write)])  # fmt: skip
+              status_code=202, responses=queued(404, 409, 413, 415), openapi_extra=IMPORT_BODY,
+              tags=["projects"], dependencies=[Depends(require_write)])  # fmt: skip
     async def queue_import(key: str, request: Request, response: Response) -> JobAccepted:
         """Accept a Semgrep JSON report of at most 2 MiB. Nothing is parsed before the size check."""
         project = project_or_404(key)
@@ -187,7 +246,7 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
         return JobAccepted(job=views.job_out(row, config), created=created)
 
     @app.get(f"{router_prefix}/projects/{{key}}/jobs", response_model=JobPage, tags=["projects"],
-             dependencies=[Depends(require_session)])  # fmt: skip
+             responses=errors(404, 422, 503), dependencies=[Depends(require_session)])  # fmt: skip
     def list_jobs(key: str, limit: int = Query(25, ge=1, le=views.MAX_PAGE),
                   cursor: str | None = None) -> JobPage:  # fmt: skip
         project = project_or_404(key)
@@ -195,7 +254,7 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
             return views.job_page(connection, config, project, cursor, limit)
 
     @app.get(f"{router_prefix}/findings", response_model=FindingPage, tags=["findings"],
-             dependencies=[Depends(require_session)])  # fmt: skip
+             responses=errors(404, 422, 503), dependencies=[Depends(require_session)])  # fmt: skip
     def list_findings(project: str = Query(..., max_length=40),
                       limit: int = Query(25, ge=1, le=views.MAX_PAGE),
                       cursor: str | None = None) -> FindingPage:  # fmt: skip
@@ -205,9 +264,10 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
             return views.finding_page(connection, config, found, cursor, limit)
 
     @app.post(f"{router_prefix}/findings/{{finding_id}}/investigations", response_model=JobAccepted,
+              status_code=202, responses=queued(404), openapi_extra=WRITE_HEADER,
               tags=["investigations"], dependencies=[Depends(require_write)])  # fmt: skip
     def queue_investigation(finding_id: UUID, response: Response) -> JobAccepted:
-        """Queue one investigation. The job holds the investigation's identifier from the start."""
+        """Queue one investigation, or continue the open one. An open case is never opened twice."""
         with engine().connect() as connection:
             row = (
                 connection.execute(sa.select(findings).where(findings.c.id == finding_id))
@@ -221,86 +281,41 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
         return JobAccepted(job=views.job_out(job, config), created=created)
 
     @app.get(f"{router_prefix}/investigations/{{investigation_id}}", response_model=InvestigationOut,
-             tags=["investigations"], dependencies=[Depends(require_session)])  # fmt: skip
+             responses=errors(404, 409, 422, 503), tags=["investigations"], dependencies=[Depends(require_session)])  # fmt: skip
     def read_investigation(investigation_id: UUID) -> InvestigationOut:
         return _investigation(investigation_id)
 
     def _investigation(investigation_id: UUID) -> InvestigationOut:
+        key = str(investigation_id)
         with engine().connect() as connection:
-            row = (
-                connection.execute(
-                    sa.select(investigations).where(investigations.c.id == investigation_id)
-                )
+            job = newest_job(connection, investigation_id)
+            query = sa.select(investigations.c.finding_id, investigations.c.project_key)
+            case = (
+                connection.execute(query.where(investigations.c.id == investigation_id))
                 .mappings()
                 .first()
             )
-            job_row = (
-                connection.execute(
-                    sa.select(job_table).where(job_table.c.investigation_id == investigation_id)
-                )
-                .mappings()
-                .first()
-            )
-            finding = None
-            if row is not None or job_row is not None:
-                finding = (
-                    connection.execute(
-                        sa.select(findings).where(findings.c.id == (row or job_row)["finding_id"])
-                    )
-                    .mappings()
-                    .first()
-                )
-        if row is None and job_row is None:
-            raise ApiError(404, "investigation_not_found", "No investigation has that identifier.")
-        key = (row or job_row)["project_key"]
-        project = config.by_database_key().get(key)
+        project = config.by_database_key().get((case or job or {}).get("project_key"))
         if project is None:
             raise ApiError(404, "investigation_not_found", "No investigation has that identifier.")
+        record = blocked = None
         with workflow_for(project) as workflow:
-            sid = str(investigation_id)
-            if not workflow.has_case(sid):
-                return _queued_view(investigation_id, job_row, project, finding)
-            blocked = workflow.problem(sid)
-            if blocked:
-                return _blocked_view(investigation_id, project, blocked, finding)
-            record = workflow.get(sid)
-            step = workflow.next_step(sid)
-            with engine().connect() as connection:
-                summary = views.summaries(connection, config, [finding])[0]
-            return views.build_investigation(
-                investigation_id, project, record, step, summary,
-                current=views.source_is_current(project, record),
-            )  # fmt: skip
-
-    def _queued_view(investigation_id, job_row, project, finding) -> InvestigationOut:
-        """A job that has not started its investigation yet, or one that failed before a checkpoint."""
-        failed = job_row is not None and job_row["state"] == "failed"
-        summary = None
-        if finding is not None:
-            with engine().connect() as connection:
-                summary = views.summaries(connection, config, [finding])[0]
-        return InvestigationOut(
-            id=investigation_id, project=project.key,
-            state=job_row["state"] if job_row else "missing", next_step=None,
-            disposition=None, revision=0,
-            wait_reason=job_row["wait_reason"] if job_row else None,
-            failure_reason=job_row["last_error"] if failed else None,
-            blocked_reason=None, finding=summary, missing_code=[], source_current=False,
-            evidence=None, recommendation=None, guard=None, model=None, history=[],
-        )  # fmt: skip
-
-    def _blocked_view(investigation_id, project, reason, finding) -> InvestigationOut:
+            if workflow.has_case(key) and (blocked := workflow.problem(key)) is None:
+                record, step = workflow.get(key), workflow.next_step(key)
         with engine().connect() as connection:
+            query = sa.select(findings).where(findings.c.id == (case or job)["finding_id"])
+            finding = connection.execute(query).mappings().first()
             summary = views.summaries(connection, config, [finding])[0] if finding else None
-        return InvestigationOut(
-            id=investigation_id, project=project.key, state="blocked", next_step=None,
-            disposition=None, revision=0, wait_reason=None, failure_reason=None,
-            blocked_reason=reason, finding=summary, missing_code=[], source_current=False,
-            evidence=None, recommendation=None, guard=None, model=None, history=[],
+        if record is None:
+            return views.without_case(investigation_id, project, summary, job, blocked)
+        return views.build_investigation(
+            investigation_id, project, record, step, summary, job,
+            current=views.source_is_current(project, record),
         )  # fmt: skip
 
     @app.post(f"{router_prefix}/investigations/{{investigation_id}}/reviews",
               response_model=InvestigationOut, tags=["investigations"],
+              responses=errors(404, 409, 422, 503), openapi_extra=WRITE_HEADER,
               dependencies=[Depends(require_write)])  # fmt: skip
     def submit_review(investigation_id: UUID, body: ReviewIn) -> InvestigationOut:
         """Record a person's decision. It needs the revision that was shown and a reason."""
@@ -318,19 +333,19 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
         if project is None:
             raise ApiError(404, "investigation_not_found", "No investigation has that identifier.")
         submission = ReviewSubmission(**body.model_dump())
-        with workflow_for(project) as workflow:
+        with workflow_for(project, RepositoryEvidence(project.path)) as workflow:
             record = workflow.submit(str(investigation_id), submission)
         last = record.human_history[-1] if record.human_history else None
         if last and last.outcome == "source_unverified" and last.submission == submission:
             raise ApiError(
                 409, "source_changed",
                 "The project changed after this case was opened. The attempt is recorded. "
-                "Restore the files or open a new case.",
+                "Restore the files, or scan the project again and investigate the new alert.",
             )  # fmt: skip
         return _investigation(investigation_id)
 
     @app.get(f"{router_prefix}/jobs/{{job_id}}", response_model=JobOut, tags=["jobs"],
-             dependencies=[Depends(require_session)])  # fmt: skip
+             responses=errors(404, 422, 503), dependencies=[Depends(require_session)])  # fmt: skip
     def read_job(job_id: UUID) -> JobOut:
         """Poll a job. This works before its investigation identifier is known to the page."""
         with engine().connect() as connection:
@@ -344,7 +359,7 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
         return views.job_out(row, config)
 
     @app.get(f"{router_prefix}/health", response_model=HealthOut, tags=["system"],
-             dependencies=[Depends(require_session)])  # fmt: skip
+             responses=errors(), dependencies=[Depends(require_session)])  # fmt: skip
     def health() -> HealthOut:
         """Database, model and queue state. It never changes anything."""
         database_state = "ok"

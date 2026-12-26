@@ -7,7 +7,8 @@ is safe because the copy is repeatable and checked.
 import base64
 import binascii
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from datetime import datetime
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -30,6 +31,7 @@ from tainttrace.app.schemas import (
     RecommendationOut,
 )
 from tainttrace.app.tables import findings, investigations, jobs
+from tainttrace.citations import lines as source_lines
 from tainttrace.evidence import EvidenceError, RepositoryEvidence
 from tainttrace.findings import Finding
 from tainttrace.review import ReviewRecord
@@ -48,16 +50,46 @@ def cursor_out(*values) -> str:
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
-def cursor_in(text: str | None, size: int) -> tuple | None:
+def _text(value: object) -> str:
+    if not isinstance(value, str) or "\0" in value:
+        raise ValueError
+    value.encode()  # Refuses half of a surrogate pair, which the database cannot store.
+    return value
+
+
+def _line(value: object) -> int:
+    if type(value) is not int or not 0 < value < 2**31:
+        raise ValueError
+    return value
+
+
+def _moment(value: object) -> datetime:
+    moment = datetime.fromisoformat(_text(value))
+    if moment.tzinfo is None:
+        raise ValueError
+    return moment
+
+
+def _identifier(value: object) -> UUID:
+    return UUID(_text(value))
+
+
+def cursor_in(text: str | None, *parts: Callable[[object], object]) -> tuple | None:
+    """Read a cursor back. A client can send anything, so each part is checked for its type."""
     if text is None:
         return None
     try:
         values = json.loads(base64.urlsafe_b64decode(text + "=" * (-len(text) % 4)))
-    except (ValueError, TypeError, binascii.Error) as error:
+        if not isinstance(values, list) or len(values) != len(parts):
+            raise ValueError
+        return tuple(part(value) for part, value in zip(parts, values, strict=True))
+    except (ValueError, TypeError, RecursionError, binascii.Error) as error:
         raise ApiError(422, "invalid_cursor", "The page cursor is not valid.") from error
-    if not isinstance(values, list) or len(values) != size:
-        raise ApiError(422, "invalid_cursor", "The page cursor is not valid.")
-    return tuple(values)
+
+
+def _place(columns: Sequence[sa.Column], values: tuple) -> sa.Tuple:
+    """The place where a page starts, compared with the types of its columns and not as text."""
+    return sa.tuple_(*values, types=[column.type for column in columns])
 
 
 def job_out(row, config: AppConfig) -> JobOut:
@@ -78,24 +110,38 @@ def job_out(row, config: AppConfig) -> JobOut:
     )
 
 
+def _progress(case, job) -> tuple[UUID | None, str | None]:
+    """The newest investigation of an alert. A failed job is shown as failed and not as unfinished."""
+    if job is not None and job["state"] == "failed":
+        same = case is not None and case["id"] == job["investigation_id"]
+        decided = same and (case["disposition"] != "PENDING" or case["status"] == "await_review")
+        if not decided and (case is None or same or job["created_at"] > case["created_at"]):
+            return job["investigation_id"], "failed"
+    if case is None:
+        return None, None
+    return case["id"], "closed" if case["disposition"] != "PENDING" else case["status"]
+
+
 def summaries(connection, config: AppConfig, rows: Sequence) -> list[FindingSummary]:
     """Build findings with their newest investigation and any active job, in a fixed number of queries."""
     ids = [row["id"] for row in rows]
-    latest, active = {}, {}
+    cases, newest = {}, {}
     if ids:
+        columns = ("id", "finding_id", "status", "disposition", "created_at")
+        query = sa.select(*(investigations.c[name] for name in columns))
+        # The newest one of each alert is read last.
         for row in connection.execute(
-            sa.select(investigations)
-            .where(investigations.c.finding_id.in_(ids))
-            .order_by(investigations.c.created_at)
+            query.where(investigations.c.finding_id.in_(ids)).order_by(investigations.c.created_at)
         ).mappings():
-            latest[row["finding_id"]] = row  # The newest one is read last.
+            cases[row["finding_id"]] = row
         for row in connection.execute(
-            sa.select(jobs).where(jobs.c.finding_id.in_(ids), jobs.c.state.in_(ACTIVE))
+            sa.select(jobs).where(jobs.c.finding_id.in_(ids)).order_by(jobs.c.created_at)
         ).mappings():
-            active[row["finding_id"]] = job_out(row, config)
+            newest[row["finding_id"]] = row
     items = []
     for row in rows:
-        last = latest.get(row["id"])
+        job = newest.get(row["id"])
+        latest, state = _progress(cases.get(row["id"]), job)
         items.append(
             FindingSummary(
                 id=row["id"],
@@ -107,9 +153,9 @@ def summaries(connection, config: AppConfig, rows: Sequence) -> list[FindingSumm
                 severity=row["severity"],
                 message=row["message"],
                 scan_id=row["scan_id"],
-                latest_investigation_id=last["id"] if last else None,
-                latest_state=_state_of(last) if last else None,
-                active_job=active.get(row["id"]),
+                latest_investigation_id=latest,
+                latest_state=state,
+                active_job=job_out(job, config) if job and job["state"] in ACTIVE else None,
             )
         )
     return items
@@ -119,17 +165,10 @@ def finding_page(
     connection: sa.Connection, config: AppConfig, project: Project, cursor, limit: int
 ) -> FindingPage:
     query = sa.select(findings).where(findings.c.project_key == project.database_key)
-    if after := cursor_in(cursor, 3):
-        query = query.where(
-            sa.tuple_(findings.c.path, findings.c.start_line, findings.c.id) > sa.tuple_(*after)
-        )
-    rows = (
-        connection.execute(
-            query.order_by(findings.c.path, findings.c.start_line, findings.c.id).limit(limit + 1)
-        )
-        .mappings()
-        .all()
-    )
+    order = (findings.c.path, findings.c.start_line, findings.c.id)
+    if after := cursor_in(cursor, _text, _line, _identifier):
+        query = query.where(sa.tuple_(*order) > _place(order, after))
+    rows = connection.execute(query.order_by(*order).limit(limit + 1)).mappings().all()
     page, more = rows[:limit], len(rows) > limit
     next_cursor = None
     if more and page:
@@ -138,14 +177,11 @@ def finding_page(
     return FindingPage(items=summaries(connection, config, page), next_cursor=next_cursor)
 
 
-def _state_of(row) -> str:
-    return "closed" if row["disposition"] != "PENDING" else row["status"]
-
-
 def job_page(connection, config: AppConfig, project: Project, cursor, limit: int) -> JobPage:
     query = sa.select(jobs).where(jobs.c.project_key == project.database_key)
-    if after := cursor_in(cursor, 2):
-        query = query.where(sa.tuple_(jobs.c.created_at, jobs.c.id) < sa.tuple_(*after))
+    order = (jobs.c.created_at, jobs.c.id)
+    if after := cursor_in(cursor, _moment, _identifier):
+        query = query.where(sa.tuple_(*order) < _place(order, after))
     rows = (
         connection.execute(
             query.order_by(jobs.c.created_at.desc(), jobs.c.id.desc()).limit(limit + 1)
@@ -182,7 +218,7 @@ def _lines(record: ReviewRecord) -> list[EvidenceOut]:
     for item in trace.evidence:
         reference = item.span.reference
         lines = []
-        for number, text in enumerate(item.span.text.splitlines(), reference.start_line):
+        for number, text in enumerate(source_lines(item.span.text), reference.start_line):
             lines.append(
                 LineOut(
                     number=number,
@@ -231,20 +267,44 @@ def _recommendation(record: ReviewRecord) -> RecommendationOut | None:
     )
 
 
+def without_case(
+    investigation_id: UUID,
+    project: Project,
+    finding: FindingSummary | None,
+    job=None,
+    blocked: str | None = None,
+) -> InvestigationOut:
+    """An investigation that has no saved step yet, or one whose saved steps cannot be trusted."""
+    state = job["state"] if job is not None and blocked is None else "blocked"
+    if state == "done":
+        state, blocked = "blocked", "The job is done, but no saved case exists."
+    return InvestigationOut(
+        id=investigation_id, project=project.key, state=state, next_step=None, disposition=None,
+        revision=0, wait_reason=job["wait_reason"] if state == "waiting" else None,
+        failure_reason=job["last_error"] if state == "failed" else None, blocked_reason=blocked,
+        finding=finding, source_current=None, missing_code=None, evidence=None,
+        recommendation=None, guard=None, model=None, history=[],
+    )  # fmt: skip
+
+
 def build_investigation(
     investigation_id: UUID,
     project: Project,
     record: ReviewRecord,
     next_step: str | None,
     finding: FindingSummary,
+    job,
     *,
     current: bool,
 ) -> InvestigationOut:
+    """Show a saved case. When the source has changed, only the facts and the decisions remain."""
     trace = record.investigation
     if record.disposition != "PENDING":
         state = "closed"
     elif next_step == "await_review":
         state = "awaiting_review"
+    elif job is not None and job["state"] in ("queued", "waiting", "failed"):
+        state = job["state"]  # The case is not finished, and this says why.
     else:
         state = "in_progress"
     model = next((event for event in reversed(trace.model_history) if event.digest), None)
@@ -267,16 +327,16 @@ def build_investigation(
         next_step=next_step,
         disposition=record.disposition,
         revision=len(record.human_history),
-        wait_reason=None,
-        failure_reason=None,
+        wait_reason=job["wait_reason"] if state == "waiting" else None,
+        failure_reason=job["last_error"] if state == "failed" else None,
         blocked_reason=None,
         finding=finding,
-        missing_code=list(trace.uncertainty),
         source_current=current,
+        missing_code=list(trace.uncertainty) if current else None,
         evidence=_lines(record) if current else None,
-        recommendation=_recommendation(record),
+        recommendation=_recommendation(record) if current else None,
         guard=GuardOut(verdict=record.guard.verdict, reason=record.guard.reason)
-        if record.guard
+        if current and record.guard
         else None,
         model=ModelOut(name=model.model, digest=model.digest, seconds=model.seconds)
         if model

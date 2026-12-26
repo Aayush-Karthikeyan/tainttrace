@@ -40,6 +40,28 @@ def empty_database(cluster):
 
 
 @pytest.fixture(scope="session")
+def migrated_template(cluster):
+    from tainttrace.app.schema import upgrade
+
+    template = cluster.create_database("tainttrace_test_template")
+    upgrade(template)
+    return template
+
+
+@pytest.fixture
+def migrated_database(cluster, migrated_template):
+    """A new database with the current tables. Copying a migrated one is faster than migrating."""
+    from tainttrace.app.cluster import ADMIN, APP, OWNER, Database
+
+    name = f"tainttrace_test_{next(_NUMBERS)}"
+    with Database(cluster.home, cluster.port, "postgres").connect(ADMIN, autocommit=True) as admin:
+        admin.execute(f"CREATE DATABASE {name} OWNER {OWNER} TEMPLATE {migrated_template.name}")
+        admin.execute(f"REVOKE ALL ON DATABASE {name} FROM PUBLIC")
+        admin.execute(f"GRANT CONNECT ON DATABASE {name} TO {APP}")
+    return Database(cluster.home, cluster.port, name)
+
+
+@pytest.fixture(scope="session")
 def database(cluster):
     """One migrated database for tests that use a project of their own."""
     from tainttrace.app.schema import upgrade
