@@ -1,6 +1,68 @@
 # Checkpoint 5D review
 
-**Status:** CI workflows are implemented. The [first hosted runs](#first-hosted-runs) passed for Frontend and Security and failed for Python and Containers. The corrections of checkpoint 5D.1 passed local checks only. **No hosted run has confirmed them yet.** Maintainer acceptance is pending. The prior published commit is `189367ed46459ca3e029bc2db9bd716f1e635f5a` on `main`. The [5C maintainer acceptance](phase-5c-review.md#maintainer-acceptance) covers the restricted local scripted demonstration.
+**Status:** CI workflows are implemented. The [second hosted runs](#second-hosted-runs) confirmed the corrections of 5D.1 on Linux and in Compose. Two steps still failed: the Windows database tests and the restart in the container browser test. The corrections of 5D.2 passed local checks only. **No hosted run has confirmed them yet.** Maintainer acceptance is pending. The prior published commit is `189367ed46459ca3e029bc2db9bd716f1e635f5a` on `main`. The [5C maintainer acceptance](phase-5c-review.md#maintainer-acceptance) covers the restricted local scripted demonstration.
+
+## Second hosted runs
+
+All four workflows ran on December 27, 2026 for commit `44d6fe681f9720e23ed6d0ea313512a6789b77ad`.
+
+| Workflow | Result | Job time |
+| --- | --- | --- |
+| Frontend, Security | Passed | 91 s for the longest Security job |
+| [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52078331396), Linux | Passed: 778 passed, 3 skipped | 1 min 59 s |
+| Python, Windows | Failed: 551 passed, 1 failed, 1 skipped, 228 errors. PostgreSQL started, and then refused the password. The browser step did not run | 2 min 52 s |
+| [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52078331443) | All Compose checks passed in 111 s, with the network isolation. The browser test failed at its restart | 4 min 13 s |
+
+The test counts and error texts come from the maintainer's reading of the logs. Step results, times and log line numbers are public.
+
+### Windows: PostgreSQL password
+
+**Cause: `PGPASSWORD`.** The [setup script of the runner image](https://github.com/actions/runner-images/blob/main/images/windows/scripts/build/Install-PostgreSQL.ps1) sets `PGUSER=postgres` and `PGPASSWORD=root` for the whole machine. They are public defaults for its own server. PostgreSQL's client library reads a password file only when it has no other password, so it sent `root` instead of the generated password. With these two values, a temporary server on the development computer gave the same message for `tainttrace_admin`. Without them it accepted the password file. The file, its encoding and `initdb` were correct.
+
+Other inherited settings also interfered. Each was tried alone:
+
+| Inherited setting | Effect before the correction |
+| --- | --- |
+| `PGPASSWORD`, or `PGSERVICE` with a password | Wrong password |
+| `PGHOSTADDR` | Another address was asked |
+| `PGSERVICE` with an unknown name, `PGCHANNELBINDING`, `PGSSLNEGOTIATION`, `PGTARGETSESSIONATTRS` | Connection refused by the client |
+| `PGCLIENTENCODING`, `PGDATESTYLE`, `PGTZ` | Other text encoding, unreadable times, other time zone |
+| `PGUSER`, `PGHOST`, `PGPORT`, `PGDATABASE`, `PGPASSFILE`, `PGOPTIONS`, `PGSSLMODE`, `PGREQUIREAUTH`, `PGGSSENCMODE`, `PGDATA` | None. TaintTrace names them itself |
+
+**Correction.** TaintTrace removes every `PG…` variable from its own process before it connects or starts a PostgreSQL program. The terminal and other programs keep theirs. SCRAM, the restricted roles, the password files and the folder permissions are unchanged. Nine tests cover the settings, the database shell, and that an inherited password cannot replace a wrong password file.
+
+### Container browser test: restart
+
+**Cause: a port check that was too strict on Linux.** Before a start, TaintTrace checks that nothing uses port 3000. A closed connection keeps its port reserved for about a minute (`TIME_WAIT`) on the side that closed first. On native Linux, [Docker's own proxy program](https://github.com/moby/moby/blob/v28.0.4/cmd/docker-proxy/tcp_proxy_linux.go) holds the connections to `127.0.0.1` and closes first when the project stops. The browser still had connections open, so the check called the free port occupied.
+
+What supports this:
+
+- The check gave the wrong answer in a Linux container after such a connection, and the right one when the client closed first. The Compose check script always closes first, and the same restart passed there minutes earlier.
+- The whole hosted step printed 58 lines. Stopping prints 38, and a start more than 60. So it ended before any container started. Only the preflight can do that, and the port is the only part of it that a browser changes.
+- Memory limits, exit codes, saved records and ended sessions are not the cause. A problem there is recorded and the restart goes on, so the start would have been in the log.
+- Docker Desktop redirects these connections without a proxy program. With three open connections the port was free at once, which is why the fault never appeared locally.
+
+The hosted message itself was not in the log, so this is a conclusion and not a quotation.
+
+**Correction.** On Linux the check now sets `SO_REUSEADDR`. Docker, PostgreSQL and the API set the same option when they open a port, so the check agrees with them. Linux still refuses a port on which any program listens, and tests cover this for `127.0.0.1` and for all addresses. Nothing waits and no program is stopped. Windows is unchanged.
+
+**Better messages.** A failed command in this browser test now shows its exit code and the end of both outputs. Text with the length of a TaintTrace password, token or session is replaced, and so is the home folder.
+
+### Local results for 5D.2
+
+| Check | Result on December 27, 2026 |
+| --- | --- |
+| Python on Windows, with the PostgreSQL variables of the runner | 789 passed, 3 skipped (792 tests) |
+| Python in the Linux test image, from a clean copy | 790 passed, 3 skipped (793 tests) |
+| New tests without the corrections, in a copy | They fail, as intended |
+| Native browser test with the runner's variables, container browser test with restart | Both passed in Edge |
+| Vitest, TypeScript, ESLint for the tests | 20 passed, no problem found |
+
+### Still uncertain
+
+- Only the next hosted run can show the browser restart on native Linux.
+- The native browser test has still never run on a Windows runner.
+- On Windows, the port check does not notice a program that listens on all addresses (`0.0.0.0`). The new tests showed this. It is older than 5D and does not affect the hosted jobs. It is left for a separate decision.
 
 ## First hosted runs
 
@@ -74,7 +136,7 @@ The native browser test on Windows has never run on GitHub. Its website build an
 | Container browser test on a new project, native browser test | Both passed in Edge |
 | Ruff, `pip check`, TypeScript, ESLint for the changed files, workflow syntax | No problem found |
 
-### Still uncertain
+### Uncertain at that time
 
 - Docker 28.0.4 and Compose 2.38.2 on Ubuntu run the new networks for the first time on GitHub. The mode `isolated` was confirmed in the source code of that Docker version.
 - The Windows cause was reproduced with the same access rights, not as an administrator. If the setup still fails, the log now says why.
