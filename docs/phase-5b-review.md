@@ -272,11 +272,13 @@ For the Python tests on Linux, build the test image and mount only what the test
 
 ```powershell
 docker build --target test -t tainttrace-test:local .
-$paths = 'src','tests','docs/api','scripts','containers','pyproject.toml','requirements-win.lock','Dockerfile','.dockerignore','compose.yaml',
+$paths = '.github','src','tests','docs/api','scripts','containers','pyproject.toml','requirements-win.lock','Dockerfile','.dockerignore','compose.yaml',
   'frontend/src','frontend/next.config.ts','frontend/Dockerfile','frontend/.dockerignore'
 $mounts = $paths | ForEach-Object { '--mount'; "type=bind,source=$PWD/$_,target=/work/$_,readonly" }
 docker run --rm --init --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v /tmp @mounts tainttrace-test:local
 ```
+
+The image brings the package metadata of TaintTrace itself. Build it again after a change of the version in `pyproject.toml`.
 
 To remove only these images: `docker image rm tainttrace-api:local tainttrace-worker:local tainttrace-web:local tainttrace-test:local`.
 Do not use `docker system prune`. It also deletes things of other projects.

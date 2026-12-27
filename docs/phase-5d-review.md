@@ -1,6 +1,84 @@
 # Checkpoint 5D review
 
-**Status:** CI workflows are implemented. Maintainer acceptance is pending the actual GitHub-hosted runs. The prior published commit is `189367ed46459ca3e029bc2db9bd716f1e635f5a` on `main`. The [5C maintainer acceptance](phase-5c-review.md#maintainer-acceptance) covers the restricted local scripted demonstration.
+**Status:** CI workflows are implemented. The [first hosted runs](#first-hosted-runs) passed for Frontend and Security and failed for Python and Containers. The corrections of checkpoint 5D.1 passed local checks only. **No hosted run has confirmed them yet.** Maintainer acceptance is pending. The prior published commit is `189367ed46459ca3e029bc2db9bd716f1e635f5a` on `main`. The [5C maintainer acceptance](phase-5c-review.md#maintainer-acceptance) covers the restricted local scripted demonstration.
+
+## First hosted runs
+
+All four workflows ran on December 27, 2026 for commit `3425a0f0e571bbef0813ac4bdfeb2bfa66446260`.
+
+| Workflow | Result | Job time |
+| --- | --- | --- |
+| Frontend | Passed | 40 s |
+| Security | All three jobs passed | 80 s for the longest |
+| [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52072914899), Windows | Failed: 534 passed, 1 skipped, 228 setup errors. The browser step did not run | 3 min 52 s |
+| Python, Linux | Failed: 655 passed, 2 skipped, 106 failed | 2 min 57 s |
+| [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52072915003) | Builds and image checks passed. The Compose check and the browser test failed | 7 min 1 s |
+
+**Where the evidence comes from.** GitHub shows job logs only to signed-in people. This work used no GitHub account. The test counts and the Python error texts come from the maintainer's reading of the logs. Step results, times and the log line number of each failure are public. Every cause below was reproduced on the development computer. The Containers logs have not been compared line by line.
+
+### Causes and corrections
+
+The failures have four causes. One of them is a real isolation gap on native Linux.
+
+| Failed | Cause | Correction | Regression test |
+| --- | --- | --- | --- |
+| 228 Windows setup errors | `initdb` could not create its data folder below pytest's private folders | `Cluster.create` makes the empty data folder first | A real server below folders that only administrators may open |
+| 106 Linux tests | The test image had no package metadata for TaintTrace | The image installs the metadata of the wheel that it builds | The installed metadata must name the version in `pyproject.toml` |
+| Compose check | Containers could open connections to the Linux host | Internal networks use Docker's `isolated` mode. A small relay replaces the website on the open network | The check runs a harmless program on the Linux host and tries it from every service, on Docker Desktop too |
+| Container browser test | An earlier check had already investigated the alert that the test looks for | The browser test gets a new fixture project | The order of the workflow steps is tested |
+
+### Windows: PostgreSQL setup
+
+Hosted Windows jobs run as an administrator. PostgreSQL's `initdb` gives up administrator rights before it works. Since Python 3.12.4, a folder made with mode `0o700` admits only the system, administrators and its owner, and a folder that an administrator makes usually belongs to the administrators group. pytest nests three such folders. `initdb` checks every parent of a missing data folder, cannot see the inner ones, tries to create one and stops:
+
+```text
+initdb: error: could not create directory ".../pytest-0": File exists
+```
+
+A normal Windows account owns pytest's folders itself, so the fault never appeared locally. It was reproduced with three nested folders that admit only the system and administrators. The data folder now exists before `initdb` starts, so no parent is checked. It inherits the three access entries of the server folder: this account, the system and administrators. No protection changed. Locale, missing libraries and the PostgreSQL files were not the cause.
+
+The logs of the failed server were deleted with its folder. A failed setup now prints their last lines, without passwords, account name and personal folders.
+
+### Linux: package metadata
+
+TaintTrace stores its own version with every case and reads it from the installed package metadata. The test image mounts the source and never installed the package. Local runs passed because the mounted `src` folder also held `tainttrace.egg-info`, an ignored leftover of the local Windows installation. A clean checkout has no such folder.
+
+The workflow's own command gave the same result on an exported copy of the commit: 655 passed, 2 skipped, 106 failed. The wrong states, the HTTP 409 answers and the timeouts were consequences: the worker could not store a case, so its job was retried or failed. With only the metadata added, all 320 tests that use the database passed, with two processors for each of nine parallel parts. The whole suite then passed with the corrected image. No state, retry or timing code changed.
+
+**Memory rule.** The scripted fixtures bring their own memory value, and the production rule is unchanged. The worker, API, record and workflow tests also ran on Windows with the real reading fixed at 8 GB. The only failure was the test of the replaced reading function itself.
+
+### Website and host on native Linux
+
+On native Linux the bridges of Docker belong to the host. The host owns an address on each network, also on an internal one, and a program that listens on every address can be reached there. [Docker documents this](https://docs.docker.com/engine/network/port-publishing/). With a listener in the network of Docker Desktop's Linux machine, the API reached the host on three networks, the worker and the website on two, and the scripted service on one. Those are the eight combinations that the hosted check had to report. The assertion was right, and it stays.
+
+- `front`, `app`, `data` and `model` now use the gateway mode `isolated`. The host has no address on them. This needs Docker 28, and the launcher checks it.
+- A published port needs an address of the host. The website therefore left that network. The new service `door` passes bytes between the published port and the website. [Its program](../containers/door.py) has one fixed destination. The container has no password, source code or connection to the API and database.
+- **What remains:** on native Linux, `door` can reach the host at the address of the network `edge`. Docker offers no setting against this, only a firewall rule on the host. The check states this result openly and allows nothing else. Docker Desktop on Windows is the supported way, and there `door` reaches no Windows program.
+
+### Container browser test
+
+The step before it investigates the same fixture alerts. The button "Start investigation" was gone, and the test waited until its time limit of 200 seconds. The same order reproduced it. The workflow now deletes the fixture project and starts a new one first. Missing buttons are reported after 30 seconds.
+
+### Precaution
+
+The native browser test on Windows has never run on GitHub. Its website build and start took 54 of the allowed 60 seconds on the busy development computer. The start may now take 240 seconds. No assertion changed.
+
+### Local results for the corrections
+
+| Check | Result on December 27, 2026 |
+| --- | --- |
+| Python on Windows | 779 passed, 2 skipped (781 tests, 18 new) |
+| Python in the Linux test image, from a clean copy | 778 passed, 3 skipped |
+| Compose check, all parts | 0 problems |
+| Compose check without the `isolated` mode, in a copy | 9 problems, as intended |
+| Container browser test on a new project, native browser test | Both passed in Edge |
+| Ruff, `pip check`, TypeScript, ESLint for the changed files, workflow syntax | No problem found |
+
+### Still uncertain
+
+- Docker 28.0.4 and Compose 2.38.2 on Ubuntu run the new networks for the first time on GitHub. The mode `isolated` was confirmed in the source code of that Docker version.
+- The Windows cause was reproduced with the same access rights, not as an administrator. If the setup still fails, the log now says why.
+- The native browser test on the Windows runner is new territory.
 
 ## CI and delivery
 
@@ -38,7 +116,7 @@ flowchart LR
 
 Both Playwright suites use fixtures and scripted answers. They exercise sign-in, project selection, scanner results, evidence and citations, human decisions, persistence, accessibility and responsive layout. Windows gets field-tested PostgreSQL 17.12 from the checksum-pinned EDB archive on each runner. Linux gets the same PostgreSQL version from the digest-pinned test image. Tests create temporary clusters. Compose uses only `tainttrace-check` and its fixture volume, removed by a cleanup step after a run.
 
-Docker Desktop bridges live inside a VM. Native Linux bridges can expose an address on the runner itself. The new test puts a temporary TCP listener on each fixture bridge gateway, checks from the host that it is listening, and requires service containers to be unable to connect. The existing checks still verify service reachability, unpublished ports and blocked internet connections. Docker documents that a bridge address can permit connections to host services. A failure in the hosted test needs investigation before 5D acceptance. [Docker network documentation](https://docs.docker.com/engine/network/port-publishing/)
+Docker Desktop bridges live inside a VM. Native Linux bridges belong to the runner itself. The check starts a temporary program in the network of the Linux host. It listens on every address and never answers. The host must have no address on an internal network, and no service may connect to the program. Only `door` reaches it, at the published network, which also shows that the program can be reached. The other checks verify service reachability, unpublished ports and blocked internet connections.
 
 ## Actions and spending
 
@@ -66,7 +144,7 @@ The [exception manifest](../.github/advisory-exceptions.json) identifies each ac
 
 There are 222 API, 229 worker, 217 web and 494 PostgreSQL advisory/package pairs from the 5C reports. Multiple binaries can share one source advisory, so pair counts differ from the 5C severity table. None of these exceptions authorizes hosting the application publicly. [5B findings](phase-5b-review.md#critical-and-high-findings), [5C risk register](phase-5c-review.md#risk-register)
 
-## Local verification
+## Local verification before the first hosted runs
 
 On December 27, 2026, 111 focused Python tests and 17 frontend unit tests passed. Ruff lint and formatting, Windows pip consistency, the frontend generated OpenAPI check, TypeScript without emission and ESLint for the changed Playwright files passed. The four workflow files parsed, including 21 Bash and five PowerShell command blocks. The reviewed exception pairs matched the four 5C scanner reports, and all four Linux lockfiles passed the offline consistency check. Isolated failing assertions returned exit code 1 in pytest and Vitest. Fixtures also exercised the missing PostgreSQL tag, missing digest, wrong image and advisory-service and scanner failures.
 

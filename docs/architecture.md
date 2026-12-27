@@ -666,7 +666,8 @@ The [5B review](phase-5b-review.md) has the build diagram, the evidence and the 
 
 ```mermaid
 flowchart LR
-    Browser["Browser"] -- "127.0.0.1:3000" --> Web["web"]
+    Browser["Browser"] -- "127.0.0.1:3000" --> Door["door, fixed relay"]
+    Door -- "network front" --> Web["web"]
     Web -- "network app" --> API["api"]
     API -- "network data" --> DB[("db, own volume")]
     Migrate["migrate, runs once"] -- "network data" --> DB
@@ -681,8 +682,10 @@ flowchart LR
   real model off. No address can be typed in. Without the switch, everything works as on Windows, and an unknown value is an error.
 - **Memory rule, everywhere.** Unknown free memory refuses the real model. The 16 GiB threshold is unchanged. A container cannot measure
   the memory of Windows.
-- **Closed networks.** Only `web` publishes a port. `app`, `data` and `model` are internal. The network of the port has a default route to an
-  address that no machine has, so `web` cannot open connections to the internet or to Windows.
+- **Closed networks.** Only `door` publishes a port. It passes bytes to the website and has no other destination, password or source. The
+  networks `front`, `app`, `data` and `model` are internal, and Docker's `isolated` mode gives the host no address on them. The network of the
+  port has a default route to an address that no machine has, so `door` cannot reach the internet or Windows. On native Linux the
+  host keeps one address there, which Docker needs to forward the port.
 - **Passwords as files.** The API and the worker receive the restricted role only. `migrate` alone receives all three. `web` receives none.
 - **Host and Origin.** The API also accepts the Host `api:8000`, which the website uses. It is never accepted as an Origin.
 - **Source.** Projects must be below `/projects`, after links are resolved. Each is one read-only mount.

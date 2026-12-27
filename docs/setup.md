@@ -93,7 +93,7 @@ npm.cmd --prefix frontend run test:e2e
 model runs. The rest is the same: scan, evidence, citation checks, guard and your decision. It has a database of its own and never opens
 the private Windows one.
 
-You need Docker Desktop with Linux containers, about 10 GB of free disk space, and about 650 MB of downloads for the first build.
+You need Docker Desktop with Linux containers (Docker 28 or later), about 10 GB of free disk space, and about 650 MB of downloads for the first build.
 
 ```powershell
 .\scripts\compose.ps1 build     # once, and after a code change
@@ -123,7 +123,7 @@ If the pinned digest is missing, the preflight prints the exact download command
 
 ```powershell
 .\scripts\compose.ps1 status    # health of each service
-.\scripts\compose.ps1 logs api  # or db, migrate, scripted-model, worker, web
+.\scripts\compose.ps1 logs api  # or db, migrate, scripted-model, worker, web, door
 .\scripts\compose.ps1 restart
 .\scripts\compose.ps1 stop      # your demonstration records stay
 ```

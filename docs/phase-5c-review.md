@@ -35,10 +35,15 @@ Both use `127.0.0.1:3000`, so only one can run at a time.
 
 ## How it fits together
 
+Checkpoint 5D.1 added `door` and closed the internal networks to the host. [Why](phase-5d-review.md#website-and-host-on-native-linux)
+
 ```mermaid
 flowchart LR
-    Browser["Edge on this computer"] -- "127.0.0.1:3000" --> Web
+    Browser["Edge on this computer"] -- "127.0.0.1:3000" --> Door
     subgraph edge["Network edge: one published port, no way out"]
+        Door["door · fixed relay"]
+    end
+    subgraph front["Network front, internal"]
         Web["web · Next.js"]
     end
     subgraph app["Network app, internal"]
@@ -52,7 +57,7 @@ flowchart LR
     subgraph model["Network model, internal"]
         Scripted["scripted-model · fixed rule, no AI"]
     end
-    Web --> API --> DB
+    Door --> Web --> API --> DB
     Migrate --> DB
     Worker --> DB
     API -- "status only" --> Scripted
@@ -62,7 +67,7 @@ flowchart LR
     Java --> Worker
 ```
 
-`web` is on `edge` and `app`. `api` is on `app`, `data` and `model`. `worker` is on `data` and `model`.
+`door` is on `edge` and `front`. `web` is on `front` and `app`. `api` is on `app`, `data` and `model`. `worker` is on `data` and `model`.
 
 | Service | Image | Passwords it receives | Limits: memory, processors |
 | --- | --- | --- | --- |
@@ -72,8 +77,10 @@ flowchart LR
 | `api` | `tainttrace-api` | Restricted application role | 512 MB, 1 |
 | `worker` | `tainttrace-worker` | Restricted application role | 1536 MB, 2 |
 | `web` | `tainttrace-web` | None | 512 MB, 1 |
+| `door` | `tainttrace-api`, only its Python, with [containers/door.py](../containers/door.py) | None | 128 MB, 0.5 |
 
-Order: `db` is healthy, `migrate` ends without an error, `api` is healthy, then `worker` and `web` start.
+Order: `db` is healthy, `migrate` ends without an error, `api` is healthy, then `worker` and `web` start. `door` opens the port when
+`web` is healthy.
 
 ## Commands
 
@@ -279,7 +286,7 @@ The first command needs a free port 3000 and takes about three minutes. The seco
 .\.venv\Scripts\python.exe scripts/check_images.py images
 
 . .\scripts\use-tools.ps1
-.\.venv\Scripts\python.exe scripts/check_compose.py start
+.\.venv\Scripts\python.exe scripts/check_compose.py remove start  # the browser test needs a new project
 cd frontend; npx.cmd playwright test --config playwright.compose.config.ts; cd ..
 .\.venv\Scripts\python.exe scripts/check_compose.py remove
 ```
