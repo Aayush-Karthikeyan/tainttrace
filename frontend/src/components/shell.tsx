@@ -28,7 +28,7 @@ function Brand() {
   );
 }
 
-function Login({ expired, onLogin }: { expired: boolean; onLogin: () => Promise<void> }) {
+function Login({ expired, tokenFile, onLogin }: { expired: boolean; tokenFile: string; onLogin: () => Promise<void> }) {
   const [token, setToken] = useState('');
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -75,7 +75,7 @@ function Login({ expired, onLogin }: { expired: boolean; onLogin: () => Promise<
             {busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={16} aria-hidden="true" />
           </button>
         </form>
-        <p id="token-help" className="help">Find the token in <code>.local/app/startup-token.txt</code>. Restarting the API creates a new token and requires a new session.</p>
+        <p id="token-help" className="help">Find the token in <code>{tokenFile}</code>. Restarting the API creates a new token and requires a new session.</p>
       </div>
       <p className="local-label"><ShieldCheck size={15} aria-hidden="true" /> Local connection · 127.0.0.1</p>
     </main>
@@ -85,7 +85,7 @@ function Login({ expired, onLogin }: { expired: boolean; onLogin: () => Promise<
 type Session = { state: 'loading' } | { state: 'locked'; expired: boolean }
   | { state: 'open'; projects: Schema['ProjectOut'][] } | { state: 'offline'; error: unknown };
 
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({ children, demonstration = false }: { children: ReactNode; demonstration?: boolean }) {
   const [session, setSession] = useState<Session>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [pendingReviews] = useState(() => new Map<string, Schema['ReviewIn']>());
@@ -123,7 +123,8 @@ export function Shell({ children }: { children: ReactNode }) {
     );
   }
   if (session.state === 'locked') {
-    return <Login expired={session.expired} onLogin={async () => {
+    const tokenFile = demonstration ? '.local/compose/startup-token.txt' : '.local/app/startup-token.txt';
+    return <Login expired={session.expired} tokenFile={tokenFile} onLogin={async () => {
       const projects = await api.projects();
       setSession({ state: 'open', projects });
     }} />;

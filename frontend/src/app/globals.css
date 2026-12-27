@@ -74,6 +74,7 @@
 .notice { border: 1px solid #455c70; border-left-width: 3px; background: #192b3a; color: var(--text); border-radius: 6px; padding: .65rem .8rem; display: grid; gap: .55rem; }
 .notice.danger { color: var(--danger); border-color: #895059; background: #302128; }
 .notice.warning { color: var(--warning); border-color: #947145; background: #2b251e; }
+.demonstration { margin: 0; padding: .55rem 1rem; text-align: center; color: var(--warning); background: #2b251e; border-bottom: 1px solid #947145; }
 .notice p, .loading { display: flex; align-items: center; gap: .6rem; }
 .loading { color: var(--muted); }
 .loading svg { animation: spin 1.4s linear infinite; }

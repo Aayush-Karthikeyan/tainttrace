@@ -124,6 +124,7 @@ export function Evidence({ report, target, select }: {
   const records = report.source_current === true ? report.evidence : null;
   const current = records?.find((record) => record.evidence_id === target?.evidenceId) ?? records?.[0];
   const citations = report.recommendation?.citations ?? [];
+  const citer = report.model?.scripted ? 'Rule' : 'Model'; // The container demonstration has no model.
   const selectedLine = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (target?.line !== undefined && selectedLine.current) {
@@ -146,7 +147,7 @@ export function Evidence({ report, target, select }: {
         </div>
         <div className="legend">
           <span><i className="scanner" aria-hidden="true" />S · Scanner-reported line</span>
-          <span><i className="model" aria-hidden="true" />M · Model-cited line</span>
+          <span><i className="model" aria-hidden="true" />{citer[0]} · {citer}-cited line</span>
         </div>
       </div>
       <p className="help">Unusual whitespace and control characters appear as Unicode codes.</p>
@@ -158,8 +159,8 @@ export function Evidence({ report, target, select }: {
             return <li key={line.number} ref={chosen ? selectedLine : undefined} tabIndex={-1}
               className={'code-line' + (line.alert ? ' scanner-line' : '') + (line.quoted ? ' model-line' : '')}>
               <span className="number"><span className="sr-only">Line </span>{line.number}</span>
-              <span className="markers"><span aria-hidden="true">{line.alert && 'S '}{line.quoted && 'M'}</span>
-                <span className="sr-only">{line.alert && 'Scanner-reported. '}{line.quoted && 'Model-cited.'}</span></span>
+              <span className="markers"><span aria-hidden="true">{line.alert && 'S '}{line.quoted && citer[0]}</span>
+                <span className="sr-only">{line.alert && 'Scanner-reported. '}{line.quoted && citer + '-cited.'}</span></span>
               <code dir="ltr">{renderSource(line.text, quotes)}</code>
             </li>;
           })}
@@ -193,10 +194,12 @@ export function Recommendation({ report, select }: { report: Case; select: (targ
   const sourceChanged = report.source_current === false;
   const support = recommendation?.support;
   const supported = support !== undefined && support !== null && supportedReasons.has(support);
-  return <Panel id="recommendation" title="AI recommendation">
+  const scripted = report.model?.scripted === true;
+  return <Panel id="recommendation" title={scripted ? 'Scripted demonstration answer' : 'AI recommendation'}>
     {sourceChanged ? <p>Recommendation and guard results are unavailable because the current source could not be verified.</p> : <>
       {recommendation ? <>
-        <h3>{outcomes[recommendation.verdict]}</h3>
+        <h3>{scripted ? outcomes[recommendation.verdict].replace('AI recommendation', 'Scripted answer') : outcomes[recommendation.verdict]}</h3>
+        {scripted && <p className="notice warning">No AI model produced this answer. A fixed rule quoted the reported line.</p>}
         <p className="explanation">{visibleText(recommendation.explanation)}</p>
         <p className={supported ? 'notice' : 'notice warning'}>
           {supported ? 'Evidence checks passed. The conclusion still requires human review.'
@@ -205,9 +208,9 @@ export function Recommendation({ report, select }: { report: Case; select: (targ
         </p>
       </> : <p>{activeCase(report.state) ? 'No recommendation is available yet.' : 'No decisive AI recommendation.'}</p>}
       {report.model && <dl className="keyvals">
-        <div><dt>Model</dt><dd><code>{visibleText(report.model.name)}</code></dd></div>
-        {report.model.seconds !== null && <div><dt>Inference time</dt><dd>{report.model.seconds.toFixed(1)} s</dd></div>}
-        <div className="col-span-full"><dt>Model digest</dt><dd><code>{visibleText(report.model.digest)}</code></dd></div>
+        <div><dt>{scripted ? 'Answer source' : 'Model'}</dt><dd><code>{visibleText(report.model.name)}</code></dd></div>
+        {!scripted && report.model.seconds !== null && <div><dt>Inference time</dt><dd>{report.model.seconds.toFixed(1)} s</dd></div>}
+        {!scripted && <div className="col-span-full"><dt>Model digest</dt><dd><code>{visibleText(report.model.digest)}</code></dd></div>}
       </dl>}
       {recommendation && <div className="grid gap-2">
         <h3>Citations</h3>

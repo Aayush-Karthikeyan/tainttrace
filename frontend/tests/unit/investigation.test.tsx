@@ -7,7 +7,7 @@ export const base: Schema['InvestigationOut'] = {
   id: 'fixture-case', project: 'demo', state: 'awaiting_review', next_step: 'await_review',
   disposition: 'PENDING', revision: 0, wait_reason: null, failure_reason: null, blocked_reason: null,
   finding: null, source_current: true, missing_code: [], history: [], guard: null,
-  model: { name: 'gpt-oss:20b', digest: 'fixture-digest', seconds: 0.2 },
+  model: { name: 'gpt-oss:20b', digest: 'fixture-digest', seconds: 0.2, scripted: false },
   evidence: [{
     evidence_id: 'E1', kind: 'reported method', path: 'Sample.java',
     lines: [{ number: 41, text: '<source-fixture>\u202e', alert: true, quoted: true }],
@@ -51,6 +51,17 @@ describe('evidence and recommendations', () => {
   ] as const)('uses the model wording for %s', (verdict, title) => {
     render(<Recommendation report={{ ...base, recommendation: { ...base.recommendation!, verdict } }} select={vi.fn()} />);
     expect(screen.getByRole('heading', { name: title })).toBeVisible();
+  });
+
+  it('never presents a scripted answer as the work of a model', () => {
+    const report = { ...base, model: { name: 'scripted-demonstration', digest: 'not-a-model', seconds: 3, scripted: true } };
+    const { container } = render(<><Evidence report={report} select={vi.fn()} />
+      <Recommendation report={report} select={vi.fn()} /></>);
+    expect(screen.getByRole('heading', { name: 'Scripted demonstration answer' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Scripted answer — likely vulnerable' })).toBeVisible();
+    expect(screen.getByText(/No AI model produced this answer/)).toBeVisible();
+    expect(screen.getByText('R · Rule-cited line')).toBeVisible();
+    expect(container).not.toHaveTextContent(/AI recommendation|Model-cited|digest|Inference/);
   });
 
   it('keeps source, guard and model text hidden when the source is stale', () => {

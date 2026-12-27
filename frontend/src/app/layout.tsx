@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
 import { Shell } from '@/components/shell';
+import { scriptedDemonstration } from '@/lib/loopback';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -15,7 +16,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html lang="en">
       <body>
         <a className="skip-link" href="#main">Skip to main content</a>
-        <Shell>{children}</Shell>
+        {scriptedDemonstration && <p className="demonstration" role="note">
+          <strong>Scripted demonstration.</strong> No AI model runs here. A fixed rule writes every recommendation.
+        </p>}
+        <Shell demonstration={scriptedDemonstration}>{children}</Shell>
       </body>
     </html>
   );

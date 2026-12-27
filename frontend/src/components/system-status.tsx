@@ -29,15 +29,16 @@ export function SystemStatus() {
           : info.database === 'ok' ? 'Available' : info.database === 'out_of_date' ? 'Migration required' : 'Unavailable'}</dd></div>
         <div><dt>Background worker</dt><dd>{health.error || !info || info.worker === 'unknown' ? 'Status unavailable'
           : info.worker === 'connected' ? 'Connected to PostgreSQL' : 'No worker connected'}</dd></div>
-        <div><dt>Available memory</dt><dd>{health.error || info?.free_memory_gb == null ? 'Status unavailable'
+        <div><dt>Available memory</dt><dd>{health.error || info?.free_memory_gb == null ? (info?.scripted ? 'Not measured in containers' : 'Status unavailable')
           : info.free_memory_gb.toLocaleString() + ' GiB'}</dd></div>
       </dl>
     </Panel>
     {info && !health.error && <>
-      <Panel id="model" title="Ollama and model">
+      <Panel id="model" title={info.scripted ? 'Scripted demonstration' : 'Ollama and model'}>
+        {info.scripted && <p>No AI model runs here. A fixed rule answers every investigation. Ollama is not connected.</p>}
         <dl className="keyvals">
-          <div><dt>Configured model</dt><dd><code>{info.model_name}</code></dd></div>
-          <div><dt>Readiness</dt><dd>{label(info.model)}</dd></div>
+          <div><dt>{info.scripted ? 'Answer source' : 'Configured model'}</dt><dd><code>{info.model_name}</code></dd></div>
+          <div><dt>Readiness</dt><dd>{info.scripted && info.model === 'ready' ? 'Demonstration ready' : info.scripted && info.model === 'checking' ? 'Checking' : label(info.model)}</dd></div>
           {info.model_digest && <div className="col-span-full"><dt>Installed model digest</dt><dd><code>{info.model_digest}</code></dd></div>}
         </dl>
       </Panel>
