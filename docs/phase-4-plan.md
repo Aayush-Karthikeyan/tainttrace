@@ -1,6 +1,6 @@
 # Phase 4 plan: a local review application
 
-**Status. Checkpoints 4A through 4D are published. Checkpoint 4E is implemented for maintainer review. The [hardening report](phase-4e-review.md) records open runtime and dependency findings.** The maintainer approved the plan's direction on December 25, 2026 with these decisions:
+**Status. Complete. The maintainer [accepted Phase 4](phase-4e-review.md#maintainer-acceptance), including Checkpoint 4E, on December 26, 2026. Open dependency findings continue in the [5A review](phase-5a-review.md).** The maintainer approved the plan's direction on December 25, 2026 with these decisions:
 
 - A separate private PostgreSQL cluster in 4B. The existing PostgreSQL data is not touched.
 - A person confirms every final decision, including alerts that the guard accepts. The guard's code does not change.

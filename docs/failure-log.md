@@ -82,3 +82,10 @@ Benchmark evaluation begins in Phase 1B. For each verified failure, record the r
 | Real model thermal behavior | The maintainer reported 98 degrees C and throttling in the saved live demonstration. | Record the demonstrated result and use scripted replies for all remaining verification. |
 | Dependency advisory review | PostgreSQL 17.9, pip, MCP and wcmatch have applicable version advisories. | Document the pending maintenance, version constraints and relevant code paths. |
 | Build and live frontend overlap | The existing Next.js process held the prior asset index while a build replaced the output directory. Two requests returned HTTP 500. | Browser verification now builds into its own ignored directory. Regular startup checks occupied ports before rebuilding. |
+
+## Checkpoint 5A
+
+| Check | Observation | Resolution |
+| --- | --- | --- |
+| Runtime versions | The 4E review checked packages and PostgreSQL. It did not check Node.js or CPython, and both are behind their security releases. | Added both to the 5A review. The Phase 5 plan checks runtime versions in CI every week. |
+| Memory check on Linux | `free_memory()` returns "unknown" outside Windows, and unknown counts as enough. The 16 GB rule would be off in a Linux container. | Not a fault in the supported Windows setup. Recorded as a requirement for 5C. |

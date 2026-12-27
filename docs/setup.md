@@ -1,6 +1,6 @@
 # Windows setup
 
-TaintTrace uses CPython 3.13, Node.js 24.13.1 or a newer Node 24 release, and PostgreSQL 17 tools. Use the locked versions in the project. The security review found that PostgreSQL 17.9 is behind the supported 17.12 release. Choose patched PostgreSQL 17 tools for a fresh setup and see the audit for the Windows installation that was tested. [Hardening report](phase-4e-review.md)
+TaintTrace uses CPython 3.13, Node.js 24.13.1 or a newer Node 24 release, and PostgreSQL 17 tools. Use the locked versions in the project. The security review found that PostgreSQL 17.9 is behind the supported 17.12 release. It also found that Node.js 24.13.1 is behind the 24.24.0 security release. For a fresh setup, choose the patched PostgreSQL 17 and Node.js 24 releases. TaintTrace itself has been tested with PostgreSQL 17.9 and Node.js 24.13.1. [Security review](phase-5a-review.md)
 
 ## Install once
 

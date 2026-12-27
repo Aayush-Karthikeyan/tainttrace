@@ -1,5 +1,17 @@
 # Checkpoint 4E engineering review
 
+## Maintainer acceptance
+
+The maintainer accepted Phase 4, including Checkpoint 4E, on December 26, 2026. Phase 4 is complete for its student-project scope. The maintainer personally verified:
+
+- the production website, the startup-token login, and the FastAPI, PostgreSQL and worker connections;
+- an actual Semgrep scan and the retrieval of source evidence;
+- real GPT-OSS 20B inference in 50.1 seconds, the exact citation check and the deterministic guard;
+- a submitted human decision, which retained and closed the case;
+- the local launcher and an application restart. The original investigation and its complete review history were still there afterwards.
+
+The dependency findings below stay open. The [5A review](phase-5a-review.md) continues them. It also adds two findings that this report missed: Node.js 24.13.1 and CPython 3.13.7 are behind their security releases.
+
 ## Verified live demonstration
 
 The maintainer exercised the production local website and verified authentication, service connectivity, project selection, an actual Semgrep scan, source display, GPT-OSS inference, citation validation, the deterministic guard and review history.
@@ -45,7 +57,7 @@ The threat model assumes one trusted local Windows account and excludes other so
 - npm audit found zero known vulnerabilities in the pinned npm dependency graph. The installed Next.js 16.5.3 includes the December 2026 security fixes. [Next.js advisory](https://nextjs.org/blog/december-2026-security-release)
 - The 113 Python pins matched the installed environment, and pip check found compatible requirements. No installed Python auditing CLI was available. A separate OSV lookup of all 113 public package versions returned 19 records covering 13 distinct advisories across pip, MCP and wcmatch. [OSV API](https://google.github.io/osv.dev/api/)
   - pip 25.2 is an installation-time dependency. The latest fix among the matches is in 26.2.0. [pip advisory](https://github.com/advisories/GHSA-qwm4-qh6w-59xr)
-  - Semgrep pins MCP 1.29.0. Matching advisories are fixed on the 1.x line in 1.30.0. TaintTrace starts the local scan CLI and does not start an MCP server or OAuth client. [MCP advisory](https://github.com/advisories/GHSA-qx49-fqc8-xw99)
+  - Semgrep pins MCP 1.29.0. Matching advisories are fixed on the 1.x line in 1.30.0. TaintTrace starts the local scan CLI and does not start an MCP server or OAuth client. A scan does load the package's code. The 5A review measured this. [MCP advisory](https://github.com/advisories/GHSA-qx49-fqc8-xw99)
   - Semgrep requires wcmatch 8.x. The pattern-matching fixes cited by OSV are in incompatible major versions 11.2 and 13.0. The local scan uses bundled rules and a process timeout. A supported Semgrep release or compatible backport needs separate review. [wcmatch advisory 1](https://github.com/advisories/GHSA-53pm-wgxf-c6qf) · [wcmatch advisory 2](https://github.com/advisories/GHSA-5fhc-4v76-7q52)
 - The installed Starlette 1.11.2 and LangGraph checkpoint 4.4.1 include the selected Host parsing and legacy checkpoint deserialization fixes. [Starlette advisory](https://github.com/Kludex/starlette/security/advisories/GHSA-86qp-5c8j-p5mr) · [LangGraph advisory](https://github.com/langchain-ai/langgraph/security/advisories/GHSA-p437-qqcj-92cc)
 - The PostgreSQL runtime used for testing was 17.9. The current supported 17 release is 17.12 and includes security fixes after 17.9. This is an open platform dependency finding. Updating the installed tools requires separate maintenance and review of the release notes. [PostgreSQL version policy](https://www.postgresql.org/support/versioning/) · [17.12 release notes](https://www.postgresql.org/docs/release/17.12/)
