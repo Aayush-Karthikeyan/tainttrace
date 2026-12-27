@@ -3,7 +3,7 @@
 import { FileUp, Radar, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { api, type Schema } from '@/lib/api';
 import { maxImportBytes } from '@/lib/loopback';
 import { activeCase, activeJob, lineRange, shortId, visibleText } from '@/lib/presentation';
@@ -23,6 +23,8 @@ const projectHref = (key: string, job?: string) => '/?' + new URLSearchParams(
 export function Findings({ project, jobId }: { project?: string; jobId?: string }) {
   const { projects } = useWorkspace();
   const router = useRouter();
+  // Until the page has changed, an action would still use the previous project.
+  const [switching, startSwitch] = useTransition();
   const selected = projects.find((item) => item.key === project) ?? projects[0];
 
   return (
@@ -34,12 +36,15 @@ export function Findings({ project, jobId }: { project?: string; jobId?: string 
         <div className="toolbar">
           <div className="field project-picker">
             <label htmlFor="project">Authorized project</label>
-            <select id="project" value={selected.key} onChange={(event) => router.push(projectHref(event.target.value))}>
+            <select id="project" value={selected.key} onChange={(event) => {
+              const { value } = event.target;
+              startSwitch(() => router.push(projectHref(value)));
+            }}>
               {projects.map((item) => <option key={item.key} value={item.key}>{visibleText(item.label)}</option>)}
             </select>
           </div>
         </div>
-        <ProjectQueue key={selected.key} project={selected.key} jobId={jobId} />
+        <ProjectQueue key={selected.key} project={selected.key} jobId={jobId} switching={switching} />
       </> : (
         <Panel id="no-projects" title="No authorized projects">
           <p>Add a Java source directory to <code>.local/app/projects.json</code> and restart the API and worker.</p>
@@ -60,7 +65,7 @@ function usePages() {
   };
 }
 
-function ProjectQueue({ project, jobId }: { project: string; jobId?: string }) {
+function ProjectQueue({ project, jobId, switching }: { project: string; jobId?: string; switching: boolean }) {
   const router = useRouter();
   const findingPages = usePages();
   const jobPages = usePages();
@@ -130,7 +135,7 @@ function ProjectQueue({ project, jobId }: { project: string; jobId?: string }) {
     void queue('import', (signal) => api.import(project, file, signal));
   }
 
-  const isBusy = !!running;
+  const isBusy = !!running || switching;
   const loaded = findings.data?.items ?? [];
   const filtered = loaded.filter((item) => {
     const query = search.trim().toLowerCase();
