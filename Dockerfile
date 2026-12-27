@@ -81,6 +81,10 @@ RUN pip --python /opt/tainttrace/bin/python install --no-deps -r requirements-te
 COPY --from=postgres /usr/lib/postgresql/17 /usr/lib/postgresql/17
 COPY --from=postgres /usr/share/postgresql /usr/share/postgresql
 COPY --from=postgres /usr/lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu
+# TaintTrace reads its own version from the package metadata. Only the metadata of the same wheel is
+# installed here. The code still comes from the mounted source.
+RUN --mount=type=bind,from=application,source=/application,target=/application \
+    cp -r /application/tainttrace-*.dist-info /opt/tainttrace/lib/python3.13/site-packages/
 ENV PATH=/opt/tainttrace/bin:$PATH HOME=/tmp PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /work
 USER 10001:10001
