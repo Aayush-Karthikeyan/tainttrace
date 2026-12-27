@@ -1,8 +1,7 @@
-import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { promisify } from 'node:util';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { run } from './command';
 
 const home = '../.local/compose-check/';
 
@@ -62,8 +61,7 @@ test('scripted demonstration in containers, with a full stop and start', async (
   await page.screenshot({ path: testInfo.outputPath('scripted-investigation.png'), fullPage: true });
 
   const python = process.platform === 'win32' ? '../.venv/Scripts/python.exe' : 'python3';
-  const { stdout } = await promisify(execFile)(python, ['../scripts/check_compose.py', 'restart']);
-  expect(stdout).toContain('0 problems');
+  expect(await run(python, ['../scripts/check_compose.py', 'restart'])).toContain('0 problems');
   await page.reload();
   await signIn(page);
   await expect(page).toHaveURL(address);
