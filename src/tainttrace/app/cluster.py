@@ -58,6 +58,16 @@ class DatabaseProblem(ValueError):
     """The private database cannot be used. The message never contains stored data."""
 
 
+def ignore_inherited_settings() -> None:
+    """Forget the PostgreSQL settings of the terminal, such as PGPASSWORD, PGHOSTADDR or PGSERVICE.
+
+    They belong to another server. PostgreSQL's client library would prefer PGPASSWORD to our password
+    file, and it takes every setting that a connection does not name from these variables.
+    """
+    for name in [name for name in os.environ if name.upper().startswith("PG")]:
+        os.environ.pop(name, None)
+
+
 @dataclass(frozen=True)
 class Database:
     """Where one database is and which password files belong to it."""
@@ -94,6 +104,7 @@ class Database:
     def connect(self, role: str, **options) -> psycopg.Connection:
         if not self.password_file(role).is_file():
             raise DatabaseProblem("The private database does not exist yet. Use `db init`.")
+        ignore_inherited_settings()
         try:
             return psycopg.connect(self.conninfo(role), **options)
         except psycopg.OperationalError as error:
@@ -143,6 +154,7 @@ class Cluster:
         # of its own keeps Ctrl+C and a closed terminal from stopping the server.
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         flags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        ignore_inherited_settings()
         with self.tools.open("wb") as output:
             return subprocess.run(
                 [programs() / program, *arguments],

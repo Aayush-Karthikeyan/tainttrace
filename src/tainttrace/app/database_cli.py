@@ -17,6 +17,7 @@ from tainttrace.app.cluster import (
     Cluster,
     Database,
     DatabaseProblem,
+    ignore_inherited_settings,
     port_is_free,
     programs,
     version,
@@ -69,6 +70,7 @@ def _shell(cluster: Cluster, writable: bool, statement: str | None) -> int:
         print("You are the restricted application role. \\dt lists the tables and \\q leaves.")
         print("Changes are possible." if writable else "This session is read-only.")
     info = cluster.database.conninfo(APP, schema="tainttrace", read_only=not writable)
+    ignore_inherited_settings()
     environment = {**os.environ, "PGCLIENTENCODING": "UTF8"}
     words = [programs() / "psql", "-X", "-P", "pager=off", info]
     if statement is not None:

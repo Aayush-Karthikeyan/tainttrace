@@ -18,7 +18,7 @@ from alembic.migration import MigrationContext
 from conftest import server_report
 from psycopg import errors
 
-from tainttrace.app import schema
+from tainttrace.app import database_cli, schema
 from tainttrace.app.cluster import ADMIN, APP, OWNER, Cluster, Database, DatabaseProblem
 from tainttrace.app.tables import SCHEMA, metadata
 from tainttrace.app.tools import restrict
@@ -85,6 +85,72 @@ def test_the_server_is_local_private_and_needs_a_password(cluster, tmp_path):
     wrong.chmod(0o600)  # Outside Windows, libpq skips a file that others can read.
     with pytest.raises(DatabaseProblem, match="did not accept"):
         Database(tmp_path, cluster.port, "postgres").connect(APP)
+
+
+SERVICE = "[other]\nuser=postgres\npassword=root\nhostaddr=127.0.0.9\n"
+
+
+@pytest.mark.parametrize(
+    "inherited",
+    [
+        {
+            "PGUSER": "postgres",
+            "PGPASSWORD": "root",
+        },  # The public defaults of GitHub's Windows runner.
+        {"PGHOSTADDR": "127.0.0.9", "PGHOST": "127.0.0.9", "PGPORT": "1", "PGDATABASE": "other"},
+        {"PGSERVICE": "other", "PGSERVICEFILE": "services.conf"},
+        {"PGSERVICE": "missing"},
+        {"PGCHANNELBINDING": "require", "PGSSLNEGOTIATION": "direct"},
+        {"PGTARGETSESSIONATTRS": "standby", "PGOPTIONS": "-c search_path=other"},
+        {"PGCLIENTENCODING": "LATIN1", "PGDATESTYLE": "German", "PGTZ": "Asia/Tokyo"},
+    ],
+    ids=lambda inherited: next(iter(inherited)),
+)
+def test_settings_of_another_postgresql_server_are_ignored(
+    cluster, tmp_path, monkeypatch, inherited
+):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "services.conf").write_text(SERVICE, encoding="ascii")
+    server = Database(cluster.home, cluster.port, "postgres")
+    question = (
+        "SELECT current_user, inet_server_port(), current_database(), "
+        "current_setting('client_encoding'), current_setting('timezone'), now()"
+    )
+    with server.connect(ADMIN) as admin:
+        usual = admin.execute(question).fetchone()
+    assert usual[:4] == (ADMIN, cluster.port, "postgres", "UTF8")
+    for name, value in inherited.items():
+        monkeypatch.setenv(name, value)
+    with server.connect(ADMIN) as admin:
+        found = admin.execute(question).fetchone()
+    assert found[:-1] == usual[:-1]
+    for name, value in inherited.items():
+        monkeypatch.setenv(name, value)
+    assert cluster.running()  # The PostgreSQL programs do not receive them either.
+    assert not inherited.keys() & os.environ.keys()
+
+
+def test_the_database_shell_ignores_an_inherited_password(cluster, database, monkeypatch, capfd):
+    for name, value in {"PGUSER": "postgres", "PGPASSWORD": "root"}.items():
+        monkeypatch.setenv(name, value)
+    server = Cluster(cluster.home, cluster.port)
+    server.database = database
+    assert database_cli._shell(server, False, "SELECT current_user") == 0
+    assert APP in capfd.readouterr().out
+
+
+def test_an_inherited_password_cannot_replace_the_password_file(cluster, tmp_path, monkeypatch):
+    right = cluster.database.password_file(ADMIN).read_text("ascii").strip().rsplit(":", 1)[1]
+    file = tmp_path / f"{ADMIN}.pgpass"
+    file.write_text(f"127.0.0.1:{cluster.port}:*:{ADMIN}:wrong\n", encoding="ascii")
+    file.chmod(0o600)
+    monkeypatch.setenv("PGPASSWORD", right)
+    refused = False
+    try:
+        Database(tmp_path, cluster.port, "postgres").connect(ADMIN).close()
+    except DatabaseProblem:
+        refused = True
+    assert refused  # Written so that a failure never shows the password.
 
 
 def test_other_accounts_cannot_read_the_server_folder(cluster):
