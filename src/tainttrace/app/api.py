@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from fastapi import Depends, FastAPI, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from tainttrace.app import jobs, views
+from tainttrace.app import jobs, scripted_model, views
 from tainttrace.app.cluster import APP, Database, DatabaseProblem
 from tainttrace.app.config import AppConfig
 from tainttrace.app.errors import ApiError, install
@@ -146,7 +146,10 @@ class ModelStatus:
             self._value, self._at, self._busy = value, time.monotonic(), False
 
 
-def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
+def create_app(
+    config: AppConfig, database: Database, *, token: str, scripted: bool = False
+) -> FastAPI:
+    model = scripted_model.ScriptedModel() if scripted else LocalModel()
     app = FastAPI(
         title="TaintTrace local API",
         version="1.0.0",
@@ -160,7 +163,7 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
     app.state.engine = engine_for(database, APP)
     app.state.sessions = Sessions()
     app.state.token = token
-    app.state.model_status = ModelStatus(lambda: LocalModel().problem())
+    app.state.model_status = ModelStatus(model.problem)
     app.add_middleware(LimitReviewJson)
     app.middleware("http")(check_host_and_origin)
     install(app)
@@ -396,8 +399,9 @@ def create_app(config: AppConfig, database: Database, *, token: str) -> FastAPI:
         return HealthOut(
             database=database_state,
             model=model_status,
-            model_name=NAME,
-            model_digest=DIGEST if model_status == "ready" else None,
+            model_name=scripted_model.NAME if scripted else NAME,
+            model_digest=DIGEST if model_status == "ready" and not scripted else None,
+            scripted=scripted,
             worker=worker,
             free_memory_gb=round(free / 1024**3, 1) if free is not None else None,
             jobs=[LineCount(state=state, count=count) for state, count in counts],

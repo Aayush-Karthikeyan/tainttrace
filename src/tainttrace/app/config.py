@@ -30,21 +30,29 @@ class Project:
 class AppConfig:
     projects: dict[str, Project]
     ports: tuple[int, int] = PORTS
+    names: tuple[str, ...] = ()  # More Host values. They are never accepted as an Origin.
 
     def by_database_key(self) -> dict[str, Project]:
         return {project.database_key: project for project in self.projects.values()}
 
     @property
-    def hosts(self) -> frozenset[str]:
+    def _loopback(self) -> frozenset[str]:
         return frozenset(f"{host}:{port}" for host in HOSTS for port in self.ports)
 
     @property
+    def hosts(self) -> frozenset[str]:
+        return self._loopback | frozenset(self.names)
+
+    @property
     def origins(self) -> frozenset[str]:
-        return frozenset(f"http://{host}" for host in self.hosts)
+        return frozenset(f"http://{host}" for host in self._loopback)
 
 
-def load(path: Path = CONFIG) -> AppConfig:
-    """Read the projects. Each folder must be an existing, authorized Java source root."""
+def load(path: Path = CONFIG, *, within: Path | None = None) -> AppConfig:
+    """Read the projects. Each folder must be an existing, authorized Java source root.
+
+    `within` names a folder that must contain all of them, after links are resolved.
+    """
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
@@ -59,6 +67,8 @@ def load(path: Path = CONFIG) -> AppConfig:
         folder = Path(str(entry.get("path", "")))
         if not folder.is_absolute():
             raise ConfigProblem(f"The folder for {key!r} must be an absolute path.")
+        if within and within.resolve() not in folder.resolve().parents:
+            raise ConfigProblem(f"The folder for {key!r} is outside {within}.")
         try:
             RepositoryEvidence(folder)
             database_key = project_key(folder)

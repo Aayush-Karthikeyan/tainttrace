@@ -4,11 +4,9 @@ It uses the installed PostgreSQL programs with its own data directory, port and 
 command names that directory, so no other server can be started, stopped or changed from here.
 """
 
-import csv
 import os
 import secrets
 import shutil
-import socket
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,9 +15,17 @@ import psycopg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
-from tainttrace.app.tools import CONFIG, POSTGRES, ToolProblem, chosen_folder
+from tainttrace.app.tools import (
+    CONFIG,
+    HOST,
+    POSTGRES,
+    ToolProblem,
+    chosen_folder,
+    port_is_free,
+)
+from tainttrace.app.tools import restrict as _restrict
 
-HOST, PORT, NAME = "127.0.0.1", 54329, "tainttrace"
+PORT, NAME = 54329, "tainttrace"
 HOME = Path(".local/postgres")
 MAJOR = "17"
 ADMIN, OWNER, APP = "tainttrace_admin", "tainttrace_owner", "tainttrace_app"
@@ -28,7 +34,6 @@ _INSTALLED = (
     / MAJOR
     / "bin"
 )  # The second one is the usual folder on Debian.
-_SYSTEM, _ADMINISTRATORS = "*S-1-5-18", "*S-1-5-32-544"
 
 # Errors are logged as short codes. Statements and row values could contain source text.
 _SETTINGS = """
@@ -60,6 +65,7 @@ class Database:
     home: Path
     port: int = PORT
     name: str = NAME
+    host: str = HOST
 
     def conninfo(self, role: str, *, schema: str = "", read_only: bool = False) -> str:
         """Build connection settings that name a password file and never hold a password."""
@@ -69,7 +75,7 @@ class Database:
         if read_only:
             options.append("-c default_transaction_read_only=on")
         return make_conninfo(
-            host=HOST,
+            host=self.host,
             port=self.port,
             dbname=self.name,
             user=role,
@@ -121,34 +127,6 @@ def version(folder: Path) -> str:
         [folder / "postgres", "--version"], capture_output=True, text=True, timeout=20
     )
     return result.stdout.strip()
-
-
-def port_is_free(port: int) -> bool:
-    with socket.socket() as probe:
-        if os.name == "nt":
-            probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        try:
-            probe.bind((HOST, port))
-        except OSError:
-            return False
-        return True
-
-
-def _restrict(folder: Path) -> None:
-    """Allow only this Windows account, the system and administrators."""
-    if os.name != "nt":
-        folder.chmod(0o700)
-        return
-    who = subprocess.run(
-        ["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, check=True
-    )
-    user = f"*{next(csv.reader([who.stdout.strip()]))[1]}"
-    grants = [f"{name}:(OI)(CI)F" for name in (user, _SYSTEM, _ADMINISTRATORS)]
-    subprocess.run(
-        ["icacls", str(folder), "/inheritance:r", "/grant:r", *grants],
-        capture_output=True,
-        check=True,
-    )
 
 
 class Cluster:
@@ -228,26 +206,39 @@ class Cluster:
             raise DatabaseProblem("The server did not stop.")
 
     def create_roles(self) -> None:
-        """Add the migration owner and the restricted application role."""
-        with Database(self.home, self.port, "postgres").connect(ADMIN, autocommit=True) as admin:
-            for role in (OWNER, APP):
-                password = self.database.password_file(role).read_text("ascii").strip()
-                admin.execute(
-                    sql.SQL(
-                        "CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION "
-                        "NOBYPASSRLS PASSWORD {}"
-                    ).format(sql.Identifier(role), sql.Literal(password.rsplit(":", 1)[1]))
-                )
+        add_roles(Database(self.home, self.port, "postgres"))
 
     def create_database(self, name: str = NAME) -> Database:
-        """Add an empty database that only the two project roles can open."""
-        database = sql.Identifier(name)
-        with Database(self.home, self.port, "postgres").connect(ADMIN, autocommit=True) as admin:
+        add_database(Database(self.home, self.port, "postgres"), name)
+        return Database(self.home, self.port, name)
+
+
+def add_roles(server: Database, *, missing_only: bool = False) -> None:
+    """Add the migration owner and the restricted application role."""
+    with server.connect(ADMIN, autocommit=True) as admin:
+        for role in (OWNER, APP):
+            found = admin.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
+            if missing_only and found:
+                continue
+            password = server.password_file(role).read_text("ascii").strip()
+            admin.execute(
+                sql.SQL(
+                    "CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION "
+                    "NOBYPASSRLS PASSWORD {}"
+                ).format(sql.Identifier(role), sql.Literal(password.rsplit(":", 1)[1]))
+            )
+
+
+def add_database(server: Database, name: str, *, missing_only: bool = False) -> None:
+    """Add an empty database that only the two project roles can open."""
+    database = sql.Identifier(name)
+    with server.connect(ADMIN, autocommit=True) as admin:
+        found = admin.execute("SELECT 1 FROM pg_database WHERE datname = %s", (name,)).fetchone()
+        if not (missing_only and found):
             admin.execute(
                 sql.SQL("CREATE DATABASE {} OWNER {}").format(database, sql.Identifier(OWNER))
             )
-            admin.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(database))
-            admin.execute(
-                sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(database, sql.Identifier(APP))
-            )
-        return Database(self.home, self.port, name)
+        admin.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(database))
+        admin.execute(
+            sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(database, sql.Identifier(APP))
+        )

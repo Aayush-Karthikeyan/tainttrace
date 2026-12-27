@@ -15,6 +15,7 @@ from tainttrace.app.cluster import (
     NAME,
     PORT,
     Cluster,
+    Database,
     DatabaseProblem,
     port_is_free,
     programs,
@@ -50,10 +51,10 @@ def _status(cluster: Cluster) -> int:
     return 0
 
 
-def _verify(cluster: Cluster) -> int:
-    engine = engine_for(cluster.database, APP)
+def _verify(database: Database) -> int:
+    engine = engine_for(database, APP)
     try:
-        with open_checkpoints(cluster.database) as checkpoints:
+        with open_checkpoints(database) as checkpoints:
             count, blocked = RecordCopier(engine, checkpoints).verify()
     finally:
         engine.dispose()
@@ -111,7 +112,9 @@ def main(words: list[str]) -> int:
             upgrade(cluster.database)
             print("The tables are up to date.")
         elif args.action == "verify":
-            return _verify(cluster)
+            from tainttrace.app.cli import _database
+
+            return _verify(_database())
         else:
             return _shell(cluster, args.writable, args.sql)
     except (psycopg.Error, sa.exc.SQLAlchemyError) as error:

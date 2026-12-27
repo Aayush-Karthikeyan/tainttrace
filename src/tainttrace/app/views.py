@@ -30,6 +30,7 @@ from tainttrace.app.schemas import (
     ModelOut,
     RecommendationOut,
 )
+from tainttrace.app.scripted_model import NAME as SCRIPTED
 from tainttrace.app.tables import findings, investigations, jobs, scans
 from tainttrace.citations import lines as source_lines
 from tainttrace.evidence import EvidenceError, RepositoryEvidence
@@ -358,7 +359,12 @@ def build_investigation(
         guard=GuardOut(verdict=record.guard.verdict, reason=record.guard.reason)
         if current and record.guard
         else None,
-        model=ModelOut(name=model.model, digest=model.digest, seconds=model.seconds)
+        model=ModelOut(
+            name=model.model,
+            digest=model.digest,
+            seconds=model.seconds,
+            scripted=model.model == SCRIPTED,
+        )
         if model
         else None,
         history=history,

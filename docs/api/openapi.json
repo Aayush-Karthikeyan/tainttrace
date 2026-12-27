@@ -448,6 +448,10 @@
             "title": "Model Name",
             "type": "string"
           },
+          "scripted": {
+            "title": "Scripted",
+            "type": "boolean"
+          },
           "worker": {
             "enum": [
               "connected",
@@ -463,6 +467,7 @@
           "model",
           "model_name",
           "model_digest",
+          "scripted",
           "worker",
           "free_memory_gb",
           "jobs"
@@ -909,6 +914,10 @@
             "title": "Name",
             "type": "string"
           },
+          "scripted": {
+            "title": "Scripted",
+            "type": "boolean"
+          },
           "seconds": {
             "anyOf": [
               {
@@ -924,7 +933,8 @@
         "required": [
           "name",
           "digest",
-          "seconds"
+          "seconds",
+          "scripted"
         ],
         "title": "ModelOut",
         "type": "object"

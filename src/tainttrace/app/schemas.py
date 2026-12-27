@@ -137,6 +137,7 @@ class ModelOut(Out):
     name: str
     digest: str
     seconds: float | None
+    scripted: bool  # A fixed demonstration rule answered, and no AI model.
 
 
 class DecisionOut(Out):
@@ -194,6 +195,7 @@ class HealthOut(Out):
     model: str  # "ready", or a short reason such as model_missing.
     model_name: str
     model_digest: str | None
+    scripted: bool  # The container demonstration answers with a fixed rule.
     worker: Literal["connected", "not_connected", "unknown"]
     free_memory_gb: float | None
     jobs: list[LineCount]

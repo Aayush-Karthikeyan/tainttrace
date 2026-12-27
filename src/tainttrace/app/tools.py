@@ -3,14 +3,21 @@
 An environment variable wins. Otherwise the ignored file .local/app/tools.json supplies the same
 setting, so a new terminal keeps using the chosen programs. A setting that cannot be used is an
 error. It never falls back to another installed version without saying so.
+
+This module needs no installed package, so the launchers can use it too.
 """
 
+import csv
 import json
 import os
+import socket
+import subprocess
 from pathlib import Path
 
 CONFIG = Path(".local/app/tools.json")
 POSTGRES, NODE = "TAINTTRACE_PG_BIN", "TAINTTRACE_NODE_BIN"
+HOST = "127.0.0.1"
+_SYSTEM, _ADMINISTRATORS = "*S-1-5-18", "*S-1-5-32-544"
 
 
 class ToolProblem(ValueError):
@@ -35,3 +42,31 @@ def chosen_folder(name: str) -> Path | None:
     if not isinstance(value, str) or not Path(value).is_absolute():
         raise ToolProblem(f"{name} in {CONFIG} must be an absolute folder path.")
     return Path(value)
+
+
+def port_is_free(port: int) -> bool:
+    with socket.socket() as probe:
+        if os.name == "nt":
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            probe.bind((HOST, port))
+        except OSError:
+            return False
+        return True
+
+
+def restrict(folder: Path) -> None:
+    """Allow only this Windows account, the system and administrators."""
+    if os.name != "nt":
+        folder.chmod(0o700)
+        return
+    who = subprocess.run(
+        ["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, check=True
+    )
+    user = f"*{next(csv.reader([who.stdout.strip()]))[1]}"
+    grants = [f"{name}:(OI)(CI)F" for name in (user, _SYSTEM, _ADMINISTRATORS)]
+    subprocess.run(
+        ["icacls", str(folder), "/inheritance:r", "/grant:r", *grants],
+        capture_output=True,
+        check=True,
+    )

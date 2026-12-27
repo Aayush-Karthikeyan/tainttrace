@@ -376,6 +376,8 @@ export interface components {
             model_digest: string | null;
             /** Model Name */
             model_name: string;
+            /** Scripted */
+            scripted: boolean;
             /**
              * Worker
              * @enum {string}
@@ -505,6 +507,8 @@ export interface components {
             digest: string;
             /** Name */
             name: string;
+            /** Scripted */
+            scripted: boolean;
             /** Seconds */
             seconds: number | null;
         };
