@@ -611,8 +611,8 @@ Checkpoints still decide the record. The worker copies the checkpoint into the t
 - A worker that loses its lease may still finish one model step. Its later writes are refused, and the heavy lock keeps
   two investigations from running together.
 - Import payloads stay in the `jobs` table after the job is done. They are not yet removed.
-- Windows with the private PostgreSQL cluster is the supported setup. The [container images](#container-images) are tested only in
-  isolation.
+- Windows with the private PostgreSQL cluster is the supported setup for real reviews. The [containers](#container-demonstration) are a
+  scripted demonstration.
 
 ## Trust boundaries
 
@@ -658,6 +658,35 @@ image is used without change.
 - The programs run as user 10001 and work with a read-only root and without added rights.
 - The same application code runs on Windows and Linux. The images are not a second version of TaintTrace.
 
-The containers cannot yet work on separate networks, because the addresses are fixed to 127.0.0.1. The 16 GB memory check does not work
-on Linux yet, so no real model may be used from a container. Both belong to 5C. The [5B review](phase-5b-review.md) has the build diagram,
-the evidence and the scan findings.
+The [5B review](phase-5b-review.md) has the build diagram, the evidence and the scan findings.
+
+## Container demonstration
+
+[compose.yaml](../compose.yaml) connects the images. A fixed rule takes the place of the AI model.
+
+```mermaid
+flowchart LR
+    Browser["Browser"] -- "127.0.0.1:3000" --> Web["web"]
+    Web -- "network app" --> API["api"]
+    API -- "network data" --> DB[("db, own volume")]
+    Migrate["migrate, runs once"] -- "network data" --> DB
+    Worker["worker"] -- "network data" --> DB
+    Worker -- "network model" --> Scripted["scripted-model, no AI"]
+    API -- "network model, status only" --> Scripted
+    Java["Two Java fixtures, read-only"] --> API
+    Java --> Worker
+```
+
+- **One switch.** The images set `TAINTTRACE_RUNTIME=container`. It selects fixed addresses (`db:5432`, `api:8000`, `model:8090`), and it switches the
+  real model off. No address can be typed in. Without the switch, everything works as on Windows, and an unknown value is an error.
+- **Memory rule, everywhere.** Unknown free memory refuses the real model. The 16 GiB threshold is unchanged. A container cannot measure
+  the memory of Windows.
+- **Closed networks.** Only `web` publishes a port. `app`, `data` and `model` are internal. The network of the port has a default route to an
+  address that no machine has, so `web` cannot open connections to the internet or to Windows.
+- **Passwords as files.** The API and the worker receive the restricted role only. `migrate` alone receives all three. `web` receives none.
+- **Host and Origin.** The API also accepts the Host `api:8000`, which the website uses. It is never accepted as an Origin.
+- **Source.** Projects must be below `/projects`, after links are resolved. Each is one read-only mount.
+- **Saved origin of an answer.** The name `scripted-demonstration` is stored with the case, so the website and the records can always tell it
+  from GPT-OSS.
+
+The [5C review](phase-5c-review.md) has the tests, limits and the risk register.

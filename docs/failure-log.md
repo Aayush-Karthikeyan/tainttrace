@@ -107,3 +107,16 @@ Benchmark evaluation begins in Phase 1B. For each verified failure, record the r
 | Stop signal | The image test expected exit code 0 from the API and got 143. | Uvicorn shuts down cleanly and then repeats the signal. This was confirmed with a small program, and the test accepts it. |
 | Resource estimate | Downloads were 820 MB instead of 630 MB. Docker's disk file grew by 8.7 GB instead of at most 5 GB. This was noticed at the final measurement. | Recorded the real numbers. Later checkpoints measure the disk file after every build and stop at the approved limit. |
 | Memory check on Linux | Still open: unknown free memory counts as enough. | A mandatory acceptance criterion of 5C. No real model runs in a container before that. |
+
+## Checkpoint 5C
+
+| Check | Observation | Resolution |
+| --- | --- | --- |
+| Memory check on Linux | Unknown free memory counted as enough, so the 16 GB rule was off in a container. | Unknown is refused on every system. Containers cannot contact the real model at all. Tests cover unknown, too little and enough memory. |
+| Way out of the website network | Address translation was switched off to close the published network. On Docker Desktop the website could still reach the internet and programs on Windows' own `127.0.0.1`. | Gave the network a default route that leads nowhere. A test tries the internet and a harmless Windows program from every container. |
+| Cross-file fixture | Its scan failed, because two mounts were joined to one project. TaintTrace refuses a project on several file systems. | Kept the refusal. The fixture is one mount now, and its expected answers are covered. |
+| Existing model tests | Several tests passed "unknown memory" as a shortcut and would have hidden the rule. | They name an amount now. New tests expect the refusal. |
+| Image size after a change | Each code change copied all packages into a new layer. That was one cause of the storage growth in 5B. | Packages and application are separate layers. The rebuilds did not enlarge Docker's disk file. |
+| Browser test settings | The first settings file for the container test also built and started the native test website. | The container test has its own complete settings. |
+| Project change in the browser | The container browser test passed once and then failed. A click on Scan project directly after a project change still used the previous project. The fault is older than 5C. | The buttons are disabled until the page has changed. The test delays the change on purpose. |
+| Stop of the scripted service | One of two complete runs ended with exit code 137. With 128 MB, a health check pushed the container to its limit thousands of times, and the stop became too slow. | Reproduced it, raised this limit to 256 MB, and got 20 clean stops of 20. The check script now fails when any service reaches its memory limit. |

@@ -1,7 +1,7 @@
 # Checkpoint 5B: container images
 
-**Status: implemented for maintainer review.** Three images are built, checked and tested on one computer. They are not a
-finished container application. Starting them together with one command belongs to 5C.
+**Status: accepted on December 26, 2026** for isolated local development. Three images are built, checked and tested on one computer.
+[5C](phase-5c-review.md) starts them together. This page describes the state at the end of 5B.
 
 ## In simple English
 
@@ -51,7 +51,7 @@ Solid arrows exist now. Dotted arrows are the connections that 5C will make.
 | `containers/requirements-*-linux.lock` | Hashed lockfiles for building, the API, the worker and the tests |
 | `scripts/linux_locks.py` | Writes and checks the lockfiles |
 | `scripts/check_images.py` | Inspects build contexts and finished images |
-| `scripts/smoke_images.py` | Runs the images together once, isolated and with a scripted model |
+| `scripts/smoke_images.py` | Ran the images together once, isolated and with a scripted model. 5C replaced it with `scripts/check_compose.py` |
 | `tests/test_containers.py` | 12 checks of these files that need no Docker |
 
 ## Base images
@@ -206,7 +206,10 @@ and for PostgreSQL also in gnutls28, less, libxslt, llvm and p11-kit. They were 
 
 ### Proposed risk acceptance
 
-The maintainer decides. The proposal is to accept these findings **for local use only**, for these reasons: no fix exists for
+**Decided on December 26, 2026:** accepted for restricted local use only. It covers no public and no AWS deployment. The current list is
+the [risk register](phase-5c-review.md#risk-register) of 5C.
+
+The proposal was to accept these findings **for local use only**, for these reasons: no fix exists for
 Debian 13, the containers have no added rights and a read-only root, and no port is published.
 
 - Scan again before 5C is accepted, before every new digest, and weekly once 5D has the workflow.
@@ -240,7 +243,7 @@ file does not shrink alone. Docker Desktop and WSL settings were not changed.
 
 ## Required in 5C
 
-These are acceptance criteria for the next checkpoint. None of them is done.
+These were the acceptance criteria for the next checkpoint. The [5C review](phase-5c-review.md#verification) has the results.
 
 - **Unknown available memory must prevent real model inference in containers.** Today `free_memory()` returns "unknown" on Linux
   and the application accepts that.
@@ -251,7 +254,7 @@ These are acceptance criteria for the next checkpoint. None of them is done.
 - Login, Host, Origin and header checks and the deterministic guards stay as they are.
 - Compose sets the read-only root, the dropped rights, the users, the limits and the init process.
 
-**Deferred tests, not passed:** containers with separate networks, a published port, health checks and start order, recovery after a
+**Deferred by 5B, not passed at that time:** containers with separate networks, a published port, health checks and start order, recovery after a
 stop during a job, stored data after a restart, and any contact with Ollama. Inside its own container the website listens
 only on `127.0.0.1`, so it cannot be reached from outside until 5C.
 
@@ -262,14 +265,14 @@ Docker Desktop must run. The commands use no model and no private data.
 ```powershell
 .\.venv\Scripts\python.exe scripts/check_images.py context
 .\.venv\Scripts\python.exe scripts/check_images.py images
-.\.venv\Scripts\python.exe scripts/smoke_images.py
+.\.venv\Scripts\python.exe scripts/check_compose.py
 ```
 
 For the Python tests on Linux, build the test image and mount only what the tests read:
 
 ```powershell
 docker build --target test -t tainttrace-test:local .
-$paths = 'src','tests','docs/api','scripts','containers','pyproject.toml','requirements-win.lock','Dockerfile','.dockerignore',
+$paths = 'src','tests','docs/api','scripts','containers','pyproject.toml','requirements-win.lock','Dockerfile','.dockerignore','compose.yaml',
   'frontend/src','frontend/next.config.ts','frontend/Dockerfile','frontend/.dockerignore'
 $mounts = $paths | ForEach-Object { '--mount'; "type=bind,source=$PWD/$_,target=/work/$_,readonly" }
 docker run --rm --init --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v /tmp @mounts tainttrace-test:local

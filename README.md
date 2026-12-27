@@ -43,7 +43,19 @@ Install the pinned dependencies and configure an authorized local project as des
 
 For a fresh private database, use `.\scripts\local.ps1 start -Initialize` once. Open `http://127.0.0.1:3000` and sign in with the token from `.local/app/startup-token.txt`. Press Ctrl+C in the launcher's terminal to stop the services it started. [Setup guide](docs/setup.md) · [Manual startup and review walkthrough](docs/frontend-walkthrough.md)
 
-Container images for the API, the worker and the website can be built and tested. They do not replace this launcher yet. [Container review](docs/phase-5b-review.md)
+## Try it in containers
+
+Docker Compose starts the whole application with one command, as a **scripted demonstration**. No AI model runs in it. A fixed rule takes
+the model's place, and every page says so. Scanning, evidence, citation checks and your decisions work as in the Windows application.
+
+```powershell
+.\scripts\compose.ps1 build    # once
+.\scripts\compose.ps1 start
+.\scripts\compose.ps1 stop
+```
+
+Real reviews with GPT-OSS use the Windows launcher above. Both use port 3000, so run one at a time.
+[Container guide](docs/setup.md#container-demonstration) · [Design, tests and open risks](docs/phase-5c-review.md)
 
 ## Evaluation and live demonstration
 

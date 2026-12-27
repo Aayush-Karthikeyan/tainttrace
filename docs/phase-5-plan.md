@@ -1,7 +1,7 @@
 # Phase 5 plan: containers, CI and deployment
 
-**Status: plan accepted on December 26, 2026. 5A is accepted. 5B is implemented and awaits maintainer review. 5C to 5F are
-plans only.**
+**Status: plan accepted on December 26, 2026. 5A and 5B are accepted. 5C is implemented and awaits maintainer review.
+5D to 5F are plans only.**
 
 Phase 5 lets someone else start TaintTrace with one command, checks every change automatically, and teaches a small, safe
 AWS deployment. It does not change how TaintTrace decides.
@@ -20,7 +20,7 @@ AWS deployment. It does not change how TaintTrace decides.
 | --- | --- | --- | --- | --- |
 | 5A | Reviewed and patched dependencies | Phase 4 | 0.7 GB on `D:`, measured | CAD $0 |
 | 5B | Three hardened images | 5A | 8.7 GB on `E:`, measured. The plan said 3 to 5 GB | CAD $0 |
-| 5C | One-command Compose application | 5B | Below 0.5 GB for data | CAD $0 |
+| 5C | One-command Compose application | 5B | None, measured: the disk file did not grow. At most 3 GB was allowed | CAD $0 |
 | 5D | Automated checks on GitHub | 5B and 5C for the container jobs | None locally | CAD $0 while the repository is public |
 | 5E | AWS study, then an optional short demonstration | 5C, 5D and a separate approval | 20 GB in AWS while it exists | Below CAD $2 for one day |
 | 5F | Verified delivery and final documents | 5A to 5D, and the 5E decision | None | CAD $0 |
@@ -81,6 +81,10 @@ one at a time. **Download.** About 550 MB: compressed bases of 43, 83 and 167 MB
 820 MB were needed. **Approval boundary:** the image downloads, the new lockfiles, and starting Docker Desktop.
 
 ## 5C: Docker Compose
+
+The results, limits and the risk register are in the [5C review](phase-5c-review.md). The text below is the plan. **Changes:** the relay
+to Ollama and its networks were not built, so containers use scripted answers only. The network of the published port needed more than
+planned to have no way out. Evidence is stored in the database, so no second volume was needed.
 
 ```text
 Browser -> 127.0.0.1:3000 -> web -> api -> db <- worker -> relay -> Ollama on Windows
@@ -271,7 +275,8 @@ and explicit approval, with a maximum cost and an end time. This plan is not tha
 | --- | --- | --- |
 | 5A upgrades A1 to A5 | Decided: A1, A2 and A3 approved and done, A4 deferred, A5 accepted for now | Done |
 | Separate API and worker images | Decided and built, from one Dockerfile | Done |
-| Findings in the Debian packages of the images | Accept for local use, with the [review triggers](phase-5b-review.md#proposed-risk-acceptance) | 5C |
-| Live model from containers | Only after the memory and connection tests | 5C |
+| Findings in the Debian packages of the images | Decided: accepted for restricted local use only, with the [risk register](phase-5c-review.md#risk-register) | Again before 5E |
+| Live model from containers | Not built. Real reviews stay native. A later relay needs its own approval | Open |
+| Smaller base images for `api` and `web` | Test distroless with an approved download, after 5D can compare scans | 5E |
 | Repository stays public | Yes, which keeps standard runners free | 5D |
 | AWS demonstration | Decide after 5D and the credit check | 5E |

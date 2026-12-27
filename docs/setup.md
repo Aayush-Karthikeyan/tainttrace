@@ -87,20 +87,40 @@ The Edge integration test creates a fresh temporary configuration and PostgreSQL
 npm.cmd --prefix frontend run test:e2e
 ```
 
-## Container images (optional)
+## Container demonstration
 
-Windows remains the supported way to run TaintTrace. The images are a preparation and are not connected to each other yet, so they do
-not replace the launcher.
+**Real reviews use the Windows application above.** The containers are a demonstration. A fixed rule writes every recommendation, and no AI
+model runs. The rest is the same: scan, evidence, citation checks, guard and your decision. It has a database of its own and never opens
+the private Windows one.
 
-You need Docker Desktop with Linux containers, about 10 GB of free disk space, and about 650 MB of downloads. Build one image at a time:
+You need Docker Desktop with Linux containers, about 10 GB of free disk space, and about 650 MB of downloads for the first build.
 
 ```powershell
-docker build --target api -t tainttrace-api:local .
-docker build --target worker -t tainttrace-worker:local .
-docker build -t tainttrace-web:local frontend
-.\.venv\Scripts\python.exe scripts/check_images.py images
-.\.venv\Scripts\python.exe scripts/smoke_images.py
+.\scripts\compose.ps1 build     # once, and after a code change
+.\scripts\compose.ps1 check     # changes nothing
+.\scripts\compose.ps1 start     # takes about 20 seconds
 ```
 
-The last command starts the images for about 20 seconds with a temporary database and a scripted model, and then removes its containers.
-It never uses `.local`, your PostgreSQL or Ollama. The first run also downloads the official PostgreSQL image. The [5B review](phase-5b-review.md) explains the images and how to remove them.
+1. Open `http://127.0.0.1:3000`. Every page says "Scripted demonstration".
+2. Paste the token from `.local/compose/startup-token.txt`. It is never printed, and each start makes a new one.
+3. Choose a project, scan it, open an investigation and record a decision.
+
+```powershell
+.\scripts\compose.ps1 status    # health of each service
+.\scripts\compose.ps1 logs api  # or db, migrate, scripted-model, worker, web
+.\scripts\compose.ps1 restart
+.\scripts\compose.ps1 stop      # your demonstration records stay
+```
+
+If port 3000 is in use, `start` says so and changes nothing. Stop the Windows application in its own terminal first.
+
+**Delete the demonstration data.** This is the only way to lose its records, and nothing can bring them back. Stop first, then delete the volume and the passwords together:
+
+```powershell
+.\scripts\compose.ps1 stop
+docker volume rm tainttrace_database
+Remove-Item -Recurse .local\compose
+```
+
+Never use `docker system prune`. It also deletes things of other projects. The [5C review](phase-5c-review.md) explains networks, limits and
+risks, and the [5B review](phase-5b-review.md) explains the images.
