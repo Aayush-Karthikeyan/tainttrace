@@ -64,7 +64,7 @@ opentelemetry-util-http==0.66b3
 ormsgpack==1.13.1
 packaging==26.4
 peewee==3.19.0
-pip==25.2
+pip==26.3.1
 pluggy==1.7.0
 protobuf==7.37.1
 psycopg==3.3.11
