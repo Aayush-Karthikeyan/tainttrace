@@ -79,6 +79,25 @@ def test_the_lockfile_check_notices_a_changed_version_and_a_forbidden_package():
     assert len(found) == 2 and "fastapi" in found[0] and "mcp must not be here" in found[1]
 
 
+def test_the_images_run_in_container_mode_and_the_test_image_does_not():
+    python, web = stages("Dockerfile"), stages("frontend/Dockerfile")["web"][1]
+    assert "TAINTTRACE_RUNTIME=container" in python["runtime"][1]
+    assert re.search(r"TAINTTRACE_RUNTIME=container", web)
+    assert "TAINTTRACE_RUNTIME" not in python["test"][1] + python["build"][1]
+
+
+def test_a_new_application_version_does_not_copy_the_packages_again():
+    python = stages("Dockerfile")
+    for name in ("api", "worker"):
+        copies = re.findall(r"^COPY --from=(\S+) (\S+)", python[name][1], re.M)
+        assert copies == [
+            (f"{name}-packages", "/opt/tainttrace"),
+            (f"{name}-checked", "/application"),
+        ]
+        assert "src" not in python[f"{name}-packages"][1]
+        assert "python check" in python[f"{name}-checked"][1]
+
+
 def test_only_the_image_build_asks_for_the_standalone_website():
     config = (ROOT / "frontend/next.config.ts").read_text(encoding="utf-8")
     assert "TAINTTRACE_IMAGE_BUILD === '1' ? 'standalone' : undefined" in config

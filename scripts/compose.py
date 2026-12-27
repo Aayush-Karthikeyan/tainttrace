@@ -1,0 +1,221 @@
+"""Run the scripted container demonstration with Docker Compose. No AI model runs in it.
+
+It needs Docker Desktop and Python, and no installed package. It never opens the private database of
+the Windows application, and it never deletes the volume with the reviews of the demonstration.
+"""
+
+import argparse
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from tainttrace.app.tools import HOST, port_is_free, restrict  # noqa: E402
+
+PORT = 3000
+SERVICES = ("db", "migrate", "scripted-model", "api", "worker", "web")
+BUILT = ("api", "worker", "web")
+SECRETS = ("db_admin_password", "db_owner_password", "db_app_password")
+TOKEN = "/srv/tainttrace/.local/app/startup-token.txt"
+OLDEST_COMPOSE = (2, 24)
+
+
+class ComposeProblem(RuntimeError):
+    """The demonstration cannot continue. The message says what to do and holds no secret."""
+
+
+def docker(*words: str, timeout: int = 60, show: bool = False, env: dict | None = None) -> str:
+    """Run Docker. With `show`, its output goes to the terminal instead of the caller."""
+    try:
+        result = subprocess.run(
+            ["docker", *words], cwd=ROOT, env=env, timeout=timeout, text=True, encoding="utf-8",
+            errors="replace", stdin=subprocess.DEVNULL,
+            stdout=None if show else subprocess.PIPE, stderr=None if show else subprocess.PIPE,
+        )  # fmt: skip
+    except FileNotFoundError as error:
+        raise ComposeProblem("Docker was not found. Install and start Docker Desktop.") from error
+    except subprocess.TimeoutExpired as error:
+        raise ComposeProblem(f"Docker did not finish `{words[0]}` in time.") from error
+    if result.returncode:
+        detail = (result.stderr or "").strip().splitlines()
+        raise ComposeProblem(f"docker {words[0]} failed. {detail[-1] if detail else ''}".strip())
+    return result.stdout or ""
+
+
+@dataclass(frozen=True)
+class Demonstration:
+    """One Compose project with its own containers, volume and private folder."""
+
+    name: str = "tainttrace"
+    home: Path = ROOT / ".local/compose"
+
+    @property
+    def token_file(self) -> Path:
+        return self.home / "startup-token.txt"
+
+    @property
+    def volume(self) -> str:
+        return f"{self.name}_database"
+
+    def compose(self, *words: str, **options) -> str:
+        # Settings of the terminal must not add another file, profile or project.
+        environment = {k: v for k, v in os.environ.items() if not k.startswith("COMPOSE_")}
+        environment |= {"COMPOSE_DISABLE_ENV_FILE": "1"}
+        environment |= {"TAINTTRACE_COMPOSE_HOME": self.home.resolve().as_posix()}
+        fixed = ["--file", str(ROOT / "compose.yaml"), "--project-name", self.name]
+        return docker("compose", *fixed, *words, env=environment, **options)
+
+    def running(self) -> set[str]:
+        return set(self.compose("ps", "--services", "--status", "running").split())
+
+    def volume_exists(self) -> bool:
+        return self.volume in docker("volume", "ls", "--quiet").split()
+
+    def images(self) -> list[str]:
+        return self.compose("config", "--images").split()
+
+    def _private_home(self) -> None:
+        self.home.mkdir(parents=True, exist_ok=True)
+        restrict(self.home)
+
+    # ---- What the commands do. ----
+
+    def prepare_secrets(self) -> None:
+        """Create random passwords once. Existing ones belong to the existing database."""
+        folder = self.home / "secrets"
+        found = [name for name in SECRETS if (folder / name).is_file()]
+        if len(found) == len(SECRETS):
+            return
+        if found or self.volume_exists():
+            raise ComposeProblem(
+                f"The passwords in {folder} do not belong to the existing database, or some are "
+                "missing. Nothing was changed. Restore the folder, or read the reset steps in "
+                "docs/setup.md."
+            )
+        self._private_home()
+        folder.mkdir(exist_ok=True)
+        for name in SECRETS:
+            file = folder / name
+            file.write_text(secrets.token_urlsafe(32), encoding="ascii", newline="\n")
+            if os.name != "nt":  # The folder above is private. A container user must read the file.
+                file.chmod(0o644)
+
+    def check(self) -> None:
+        """Read-only checks. Nothing is started, built or downloaded."""
+        system = docker("version", "--format", "{{.Server.Os}} {{.Server.Version}}").split()
+        if system[0] != "linux":
+            raise ComposeProblem("Switch Docker Desktop to Linux containers.")
+        version = docker("compose", "version", "--short").strip().removeprefix("v")
+        numbers = tuple(int(part) for part in re.findall(r"\d+", version)[:2])
+        if numbers < OLDEST_COMPOSE:
+            raise ComposeProblem(f"Docker Compose 2.24 or later is needed. Found {version}.")
+        missing = []
+        for image in sorted(set(self.images())):
+            try:
+                docker("image", "inspect", "--format", "{{.Id}}", image)
+            except ComposeProblem:
+                missing.append(image.split("@")[0])
+        if missing:
+            raise ComposeProblem(
+                f"Missing images: {', '.join(missing)}. Run `compose.ps1 build` once. "
+                "It downloads about 650 MB on a new computer."
+            )
+        if "web" not in self.running() and not port_is_free(PORT):
+            raise ComposeProblem(
+                f"{HOST}:{PORT} is in use, probably by the native TaintTrace application. Stop that "
+                "program in its own terminal first. Nothing was stopped or started here."
+            )
+        print(f"Docker {system[1]} with Compose {version} is ready. All images are present.")
+        print(f"The website will use http://{HOST}:{PORT}.")
+
+    def build(self) -> None:
+        """Build one image after the other. Docker reuses every unchanged step."""
+        for service in BUILT:
+            print(f"Building {service}.", flush=True)
+            self.compose("build", service, timeout=1800, show=True)
+        for image in self.images():
+            if image.startswith("postgres:"):
+                docker("pull", image, timeout=1800, show=True)
+
+    def start(self) -> None:
+        self.check()
+        self.prepare_secrets()
+        try:
+            self.compose("up", "--detach", "--wait", "--wait-timeout", "180", "--no-build",
+                         timeout=240, show=True)  # fmt: skip
+        except ComposeProblem as error:
+            self.status()
+            raise ComposeProblem(
+                "Not every service became healthy. Use `compose.ps1 logs`."
+            ) from error
+        self.token()
+        print(f"Open http://{HOST}:{PORT}. This is a scripted demonstration without an AI model.")
+
+    def token(self) -> None:
+        """Copy the current token to a private file. It is never printed."""
+        if "api" not in self.running():
+            raise ComposeProblem("The API is not running, so there is no token. Use `start` first.")
+        value = self.compose("exec", "--no-TTY", "api", "cat", TOKEN).strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{32,100}", value):
+            raise ComposeProblem("The API has no token yet. Try again in a moment.")
+        self._private_home()
+        self.token_file.write_text(value, encoding="ascii", newline="\n")
+        print(f"Startup token: {self.token_file}")
+
+    def states(self) -> dict[str, dict]:
+        text = self.compose("ps", "--all", "--format", "json").strip()
+        rows = json.loads(text) if text.startswith("[") else map(json.loads, text.splitlines())
+        return {row["Service"]: row for row in rows}
+
+    def status(self) -> None:
+        states = self.states()
+        for service in SERVICES:
+            row = states.get(service)
+            text = "not created" if row is None else row["Health"] or row["State"]
+            if service == "migrate" and row and row["State"] == "exited":
+                text = "finished" if row["ExitCode"] == 0 else f"failed ({row['ExitCode']})"
+            print(f"{service:15} {text}")
+        print(f"Database volume {self.volume}: {'kept' if self.volume_exists() else 'not created'}")
+
+    def logs(self, service: str | None) -> None:
+        """The programs log short codes only, without source code, passwords or tokens."""
+        words = [service] if service else []
+        self.compose("logs", "--no-color", "--tail", "100", *words, show=True)
+
+    def stop(self) -> None:
+        """Stop in reverse order and remove the containers. The volume with the reviews stays."""
+        self.compose("down", timeout=240, show=True)
+        self.token_file.unlink(missing_ok=True)
+        print(f"Stopped. The volume {self.volume} keeps the reviews.")
+
+
+def main(words: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    actions = ("check", "build", "start", "status", "token", "logs", "stop", "restart")
+    parser.add_argument("command", choices=actions)
+    parser.add_argument("service", nargs="?", choices=SERVICES, help="only for logs")
+    args = parser.parse_args(words)
+    demonstration = Demonstration()
+    try:
+        if args.command == "logs":
+            demonstration.logs(args.service)
+        elif args.command == "restart":
+            demonstration.stop()
+            demonstration.start()
+        else:
+            getattr(demonstration, args.command)()
+    except (ComposeProblem, OSError) as error:
+        print(f"TaintTrace: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,191 @@
+# TaintTrace as a scripted demonstration in containers. NO AI MODEL RUNS HERE.
+# Use scripts/compose.ps1, which also creates the passwords. docs/phase-5c-review.md explains this file.
+# The native Windows application is separate. It has its own database, and this file never opens it.
+name: tainttrace
+
+x-limits: &limits
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: on-failure:5 # After a crash. Not after Docker Desktop starts, and not after a normal stop.
+  pull_policy: never
+  logging:
+    driver: json-file
+    options: { max-size: 1m, max-file: "2" }
+
+x-program: &program
+  <<: *limits
+  init: true
+  user: "10001:10001"
+  pids_limit: 128
+
+x-private-folder: &private-folder /srv/tainttrace/.local:uid=10001,gid=10001,mode=0700,size=16m,noexec,nosuid,nodev
+x-scratch: &scratch /tmp:mode=1777,size=128m,noexec,nosuid,nodev
+
+x-check: &check
+  interval: 30s
+  timeout: 10s
+  retries: 3
+  start_period: 60s
+  start_interval: 1s
+
+# The only source code that the containers can see. All of it is read-only. Each project is one mount,
+# because TaintTrace refuses a project that continues on another file system. The last line covers the
+# expected answers of the second fixture with an unrelated file, so no container can read them.
+x-sources: &sources
+  - { type: bind, source: ./tests/fixtures/java, target: /projects/java, read_only: true, bind: { create_host_path: false } }
+  - { type: bind, source: ./tests/fixtures/evidence_requests, target: /projects/crossfile, read_only: true, bind: { create_host_path: false } }
+  - { type: bind, source: ./containers/projects.json, target: /projects/crossfile/expectations.json, read_only: true, bind: { create_host_path: false } }
+
+x-projects: &projects
+  - { source: projects, target: /etc/tainttrace/projects.json }
+
+services:
+  db:
+    <<: *limits
+    image: postgres:17.12-trixie@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+    user: postgres # Started as this user, so the image never runs its helper program gosu.
+    command:
+      - postgres
+      - -clisten_addresses=*
+      - -cmax_connections=30
+      - -cshared_buffers=32MB
+      - -cmin_wal_size=32MB
+      - -cmax_wal_size=256MB
+      - -cpassword_encryption=scram-sha-256
+      - -clog_error_verbosity=terse
+      - -clog_min_error_statement=panic
+      - -clog_statement=none
+    environment:
+      POSTGRES_USER: tainttrace_admin
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+      POSTGRES_INITDB_ARGS: >-
+        --auth=scram-sha-256 --data-checksums --encoding=UTF8 --locale-provider=builtin --locale=C
+        --builtin-locale=C.UTF-8
+    secrets: [db_admin_password]
+    volumes: ["database:/var/lib/postgresql/data"]
+    tmpfs: ["/run/postgresql:uid=999,gid=999,mode=0700,size=1m", "/tmp:mode=1777,size=16m,noexec,nosuid,nodev"]
+    networks: [data]
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1
+    stop_grace_period: 60s
+    healthcheck:
+      <<: *check
+      # The first start uses a temporary server without a network address, which does not count.
+      test: [CMD, pg_isready, --quiet, --host=127.0.0.1, --username=tainttrace_app, --dbname=postgres]
+
+  migrate: # Runs once at every start, and then ends.
+    <<: *program
+    image: tainttrace-api:local
+    command: [app, prepare]
+    restart: "no"
+    secrets: [db_admin_password, db_owner_password, db_app_password]
+    tmpfs: [*scratch]
+    networks: [data]
+    mem_limit: 256m
+    cpus: 1
+    depends_on:
+      db: { condition: service_healthy }
+
+  scripted-model: # A fixed rule in place of an AI model. It reads no file and calls no other service.
+    <<: *program
+    image: tainttrace-api:local
+    command: [app, scripted-model]
+    tmpfs: [*scratch]
+    networks:
+      model: { aliases: [model] }
+    mem_limit: 256m # Each health check is a second Python process. With 128m a stop could take too long.
+    cpus: 0.5
+    healthcheck:
+      <<: *check
+      test: [CMD, python, -m, tainttrace, app, check, model]
+
+  api:
+    <<: *program
+    build: { context: ., target: api }
+    image: tainttrace-api:local
+    command: [app, serve, --config, /etc/tainttrace/projects.json]
+    secrets: [db_app_password]
+    configs: *projects
+    volumes: *sources
+    tmpfs: [*scratch, *private-folder]
+    networks: [app, data, model]
+    mem_limit: 512m
+    cpus: 1
+    stop_grace_period: 20s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      db: { condition: service_healthy }
+    healthcheck:
+      <<: *check
+      test: [CMD, python, -m, tainttrace, app, check, api]
+
+  worker:
+    <<: *program
+    build: { context: ., target: worker }
+    image: tainttrace-worker:local
+    command: [app, worker, --config, /etc/tainttrace/projects.json]
+    secrets: [db_app_password]
+    configs: *projects
+    volumes: *sources
+    tmpfs: [*scratch, *private-folder]
+    networks: [data, model]
+    mem_limit: 1536m
+    cpus: 2
+    stop_grace_period: 90s # It finishes its current job. A scan may take 60 seconds.
+    depends_on:
+      api: { condition: service_healthy }
+      scripted-model: { condition: service_healthy }
+    healthcheck:
+      <<: *check
+      test: [CMD, python, -m, tainttrace, app, check, worker]
+
+  web:
+    <<: *program
+    build: { context: frontend }
+    image: tainttrace-web:local
+    environment:
+      HOSTNAME: 0.0.0.0 # Every interface of the container. The published port below decides who can call.
+    tmpfs: [*scratch]
+    networks: [edge, app]
+    dns: [127.0.0.1] # Docker answers for the service names itself. Names outside are not looked up.
+    ports: ["127.0.0.1:3000:3000"] # The only published port, and only for this computer.
+    mem_limit: 512m
+    cpus: 1
+    stop_grace_period: 20s
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      <<: *check
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"
+
+networks:
+  # A port can only be published from a network that is not internal. Docker Desktop would then also let
+  # the website open connections to the internet and to programs on this computer. Its default route
+  # therefore points to an address that nobody has. Answers to the published port need no route.
+  edge:
+    ipam:
+      config:
+        - subnet: 172.31.253.0/29
+          gateway: 172.31.253.1
+          aux_addresses: { DefaultGatewayIPv4: 172.31.253.6 }
+  app: { internal: true }
+  data: { internal: true }
+  model: { internal: true }
+
+volumes:
+  database: # `docker compose down` keeps it. Only an explicit --volumes deletes it.
+
+configs:
+  projects: { file: ./containers/projects.json }
+
+secrets: # Files with random passwords, created by scripts/compose.ps1 in an ignored, private folder.
+  db_admin_password: { file: "${TAINTTRACE_COMPOSE_HOME:-./.local/compose}/secrets/db_admin_password" }
+  db_owner_password: { file: "${TAINTTRACE_COMPOSE_HOME:-./.local/compose}/secrets/db_owner_password" }
+  db_app_password: { file: "${TAINTTRACE_COMPOSE_HOME:-./.local/compose}/secrets/db_app_password" }

@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "java": { "label": "Java fixtures", "path": "/projects/java" },
+    "crossfile": { "label": "Cross-file Java fixtures", "path": "/projects/crossfile" }
+  }
+}

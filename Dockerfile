@@ -13,25 +13,34 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1 PIP_ONLY_BINARY=:all: PIP
 WORKDIR /build
 RUN python -m venv --without-pip /opt/tainttrace
 
-FROM build AS wheel
+# The packages and the application are kept apart. A change of the application then adds a small layer
+# to an image, and not a new copy of every package.
+FROM build AS application
 COPY containers/requirements-build-linux.lock ./
 RUN pip install --no-deps -r requirements-build-linux.lock
 COPY pyproject.toml ./
 COPY src ./src
-RUN PIP_REQUIRE_HASHES=0 pip wheel --no-index --no-deps --no-build-isolation --wheel-dir /wheels .
+RUN PIP_REQUIRE_HASHES=0 pip wheel --no-index --no-deps --no-build-isolation --wheel-dir /wheels . \
+    && PIP_REQUIRE_HASHES=0 pip install --no-index --no-deps --target /application /wheels/*.whl \
+    && rm -rf /application/bin
 
 FROM build AS api-packages
 COPY containers/requirements-api-linux.lock ./
 RUN pip --python /opt/tainttrace/bin/python install --no-deps -r requirements-api-linux.lock
-COPY --from=wheel /wheels /wheels
-RUN PIP_REQUIRE_HASHES=0 pip --python /opt/tainttrace/bin/python install --no-index --no-deps /wheels/*.whl \
-    && pip --python /opt/tainttrace/bin/python check
 
 FROM build AS worker-packages
 COPY containers/requirements-worker-linux.lock ./
 RUN pip --python /opt/tainttrace/bin/python install --no-deps -r requirements-worker-linux.lock
-COPY --from=wheel /wheels /wheels
-RUN PIP_REQUIRE_HASHES=0 pip --python /opt/tainttrace/bin/python install --no-index --no-deps /wheels/*.whl \
+
+# The final images take the application from here, so an unmet requirement stops the build.
+FROM api-packages AS api-checked
+COPY --from=application /application /application
+RUN cp -r /application/. /opt/tainttrace/lib/python3.13/site-packages/ \
+    && pip --python /opt/tainttrace/bin/python check
+
+FROM worker-packages AS worker-checked
+COPY --from=application /application /application
+RUN cp -r /application/. /opt/tainttrace/lib/python3.13/site-packages/ \
     && pip --python /opt/tainttrace/bin/python check
 
 # ---- Final images. The program files belong to root, and the programs run as user 10001. ----
@@ -42,18 +51,22 @@ RUN pip uninstall --yes --quiet --root-user-action=ignore pip \
     && groupadd --gid 10001 tainttrace \
     && useradd --uid 10001 --gid 10001 --home-dir /tmp --no-create-home --shell /usr/sbin/nologin tainttrace \
     && install --directory --owner=10001 --group=10001 --mode=0700 /srv/tainttrace/.local
-ENV PATH=/opt/tainttrace/bin:$PATH HOME=/tmp PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# In a container TaintTrace uses the Compose addresses and refuses to ask a real model.
+ENV PATH=/opt/tainttrace/bin:$PATH HOME=/tmp PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    TAINTTRACE_RUNTIME=container
 WORKDIR /srv/tainttrace
 USER 10001:10001
 ENTRYPOINT ["python", "-m", "tainttrace"]
 
-# Also runs the database migrations in 5C. It has no Semgrep, mcp or wcmatch.
+# Also prepares the database and serves the scripted model. It has no Semgrep, mcp or wcmatch.
 FROM runtime AS api
 COPY --from=api-packages /opt/tainttrace /opt/tainttrace
+COPY --from=api-checked /application /opt/tainttrace/lib/python3.13/site-packages
 CMD ["app", "serve"]
 
 FROM runtime AS worker
 COPY --from=worker-packages /opt/tainttrace /opt/tainttrace
+COPY --from=worker-checked /application /opt/tainttrace/lib/python3.13/site-packages
 CMD ["app", "worker"]
 
 # ---- Linux tests only. Never deployed. Source and tests are mounted, not copied. ----

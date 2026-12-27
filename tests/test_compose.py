@@ -1,0 +1,276 @@
+"""Checks of compose.yaml and of its Windows commands. They need no Docker."""
+
+import importlib.util
+import json
+import re
+from ipaddress import ip_address, ip_network
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+TEXT = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+FILE = yaml.safe_load(TEXT)
+SERVICES = FILE["services"]
+spec = importlib.util.spec_from_file_location("compose", ROOT / "scripts/compose.py")
+compose = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(compose)
+
+
+def names(value):
+    return sorted(value)
+
+
+# compose.yaml
+
+
+def test_only_the_website_publishes_a_port_and_only_on_this_computer():
+    ports = {name: service.get("ports") for name, service in SERVICES.items()}
+    assert ports.pop("web") == ["127.0.0.1:3000:3000"]
+    assert set(ports.values()) == {None}
+
+
+def test_the_networks_allow_only_the_needed_connections():
+    networks = FILE["networks"]
+    assert {name for name, value in networks.items() if not value.get("internal")} == {"edge"}
+    (edge,) = networks["edge"]["ipam"]["config"]
+    # The website gets a default route to an address that no machine has.
+    dead_end = ip_address(edge["aux_addresses"]["DefaultGatewayIPv4"])
+    assert dead_end in ip_network(edge["subnet"]) and str(dead_end) != edge["gateway"]
+    assert SERVICES["web"]["dns"] == ["127.0.0.1"]
+    assert {name: names(service["networks"]) for name, service in SERVICES.items()} == {
+        "db": ["data"],
+        "migrate": ["data"],
+        "scripted-model": ["model"],
+        "api": ["app", "data", "model"],
+        "worker": ["data", "model"],
+        "web": ["app", "edge"],
+    }
+
+
+def test_every_service_is_limited_and_never_downloads():
+    for name, service in SERVICES.items():
+        assert service["read_only"] is True and service["cap_drop"] == ["ALL"], name
+        assert service["security_opt"] == ["no-new-privileges:true"], name
+        assert service["pull_policy"] == "never" and service["pids_limit"] <= 128, name
+        assert re.fullmatch(r"\d+m", service["mem_limit"]) and service["cpus"] <= 2, name
+        assert service["user"] == ("postgres" if name == "db" else "10001:10001")
+        assert service["restart"] == ("no" if name == "migrate" else "on-failure:5")
+        assert name == "db" or service["init"] is True
+        assert all("size=" in entry for entry in service["tmpfs"])
+        unsafe = {"privileged", "cap_add", "devices", "network_mode", "pid", "ipc", "extra_hosts"}
+        assert not unsafe & service.keys(), name
+
+
+def test_each_service_receives_only_its_own_passwords_and_only_as_files():
+    everything = ["db_admin_password", "db_app_password", "db_owner_password"]
+    assert {name: names(service.get("secrets", [])) for name, service in SERVICES.items()} == {
+        "db": ["db_admin_password"],
+        "migrate": everything,
+        "scripted-model": [],
+        "api": ["db_app_password"],
+        "worker": ["db_app_password"],
+        "web": [],
+    }
+    assert names(FILE["secrets"]) == everything
+    for secret in FILE["secrets"].values():
+        assert names(secret) == ["file"] and secret["file"].startswith("${TAINTTRACE_COMPOSE_HOME")
+    for service in SERVICES.values():
+        for name, value in service.get("environment", {}).items():
+            assert "PASSWORD" not in name or (name, value) == (
+                "POSTGRES_PASSWORD_FILE",
+                "/run/secrets/db_admin_password",
+            )
+
+
+def test_only_authorized_fixtures_are_mounted_and_only_for_reading():
+    projects = json.loads((ROOT / "containers/projects.json").read_text(encoding="utf-8"))
+    for name, service in SERVICES.items():
+        volumes = service.get("volumes", [])
+        if name == "db":
+            assert volumes == ["database:/var/lib/postgresql/data"]
+            continue
+        assert bool(volumes) == (name in ("api", "worker"))
+        assert all(item["read_only"] is True for item in volumes)
+        assert all(item["bind"] == {"create_host_path": False} for item in volumes)
+        mounted = {item["target"]: item["source"] for item in volumes}
+        # Every project is one mount, and every file that is not Java is covered by the project list.
+        covers = {target for target, source in mounted.items() if source.endswith("/projects.json")}
+        folders = mounted.keys() - covers
+        assert not volumes or folders == {item["path"] for item in projects["projects"].values()}
+        others = set()
+        for target in folders:
+            assert mounted[target].startswith("./tests/fixtures/")
+            folder = ROOT / mounted[target]
+            files = [file for file in folder.rglob("*") if file.is_file()]
+            assert any(file.suffix == ".java" for file in files)
+            names_inside = (file.relative_to(folder) for file in files if file.suffix != ".java")
+            others |= {f"{target}/{name.as_posix()}" for name in names_inside}
+        assert others == covers
+    assert list(FILE["volumes"]) == ["database"]
+
+
+def test_the_services_start_in_a_fixed_order():
+    order = {
+        name: {other: how["condition"] for other, how in service.get("depends_on", {}).items()}
+        for name, service in SERVICES.items()
+    }
+    healthy = "service_healthy"
+    assert order == {
+        "db": {},
+        "migrate": {"db": healthy},
+        "scripted-model": {},
+        "api": {"db": healthy, "migrate": "service_completed_successfully"},
+        "worker": {"api": healthy, "scripted-model": healthy},
+        "web": {"api": healthy},
+    }
+    assert {name for name in SERVICES if "healthcheck" not in SERVICES[name]} == {"migrate"}
+
+
+def test_the_database_uses_the_checked_image_and_the_real_model_is_not_named():
+    base = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert f"FROM {SERVICES['db']['image']} AS postgres" in base
+    assert not re.search(r"ollama|11434|host\.docker\.internal|gpt-oss", TEXT, re.I)
+
+
+# scripts/compose.py
+
+
+class Docker:
+    """Records every command and answers the questions of the script."""
+
+    def __init__(self, **state):
+        self.calls, self.environments = [], []
+        self.running = state.get("running", "")
+        self.volumes = state.get("volumes", "")
+        self.missing = state.get("missing", ())
+        self.token = state.get("token", "t" * 43)
+
+    def __call__(self, *words, env=None, **_):
+        self.calls.append(words)
+        self.environments.append(env)
+        if words[:2] == ("compose", "version"):
+            return "v5.8.1\n"
+        if words[0] == "version":
+            return "linux 29.10.2\n"
+        if words[:2] == ("volume", "ls"):
+            return self.volumes
+        if words[:2] == ("image", "inspect") and words[-1] in self.missing:
+            raise compose.ComposeProblem("No such image")
+        if "--images" in words:
+            return "tainttrace-api:local\ntainttrace-web:local\n"
+        if "exec" in words:
+            return self.token
+        if "json" in words:
+            return ""
+        return self.running if "ps" in words else ""
+
+    def actions(self):
+        """The Compose commands without the fixed options."""
+        return [words[5:] for words in self.calls if words[0] == "compose" and "--file" in words]
+
+
+@pytest.fixture
+def use(monkeypatch, tmp_path):
+    monkeypatch.setattr(compose, "port_is_free", lambda port: True)
+
+    def make(**state):
+        docker = Docker(**state)
+        monkeypatch.setattr(compose, "docker", docker)
+        return docker, compose.Demonstration("tainttrace-test", tmp_path / "home")
+
+    return make
+
+
+def passwords(demonstration):
+    return {file.name: file.read_text() for file in (demonstration.home / "secrets").iterdir()}
+
+
+def test_random_passwords_are_created_once(use):
+    _, demonstration = use()
+    demonstration.prepare_secrets()
+    first = passwords(demonstration)
+    assert names(first) == names(compose.SECRETS) and len(set(first.values())) == 3
+    assert all(re.fullmatch(r"[A-Za-z0-9_-]{43}", value) for value in first.values())
+    demonstration.prepare_secrets()
+    assert passwords(demonstration) == first
+
+
+@pytest.mark.parametrize("lost", ["one", "all"])
+def test_lost_passwords_are_never_replaced_while_the_database_exists(use, lost):
+    _, demonstration = use(volumes="tainttrace-test_database\n")
+    folder = demonstration.home / "secrets"
+    if lost == "one":
+        folder.mkdir(parents=True)
+        for name in compose.SECRETS[1:]:
+            (folder / name).write_text("kept")
+    with pytest.raises(compose.ComposeProblem, match="Nothing was changed"):
+        demonstration.prepare_secrets()
+    assert not folder.exists() or set(passwords(demonstration).values()) == {"kept"}
+
+
+def test_another_program_on_the_port_stops_the_start_before_anything_happens(use, monkeypatch):
+    docker, demonstration = use()
+    monkeypatch.setattr(compose, "port_is_free", lambda port: False)
+    with pytest.raises(compose.ComposeProblem, match="in use, probably by the native"):
+        demonstration.start()
+    assert not demonstration.home.exists()
+    assert not any({"up", "down", "kill", "stop"} & set(words) for words in docker.calls)
+
+
+def test_a_running_demonstration_is_not_a_port_conflict(use, monkeypatch):
+    _, demonstration = use(running="api\nweb\n")
+    monkeypatch.setattr(compose, "port_is_free", lambda port: False)
+    demonstration.check()
+
+
+def test_a_start_builds_nothing_and_never_prints_the_token(use, capsys):
+    docker, demonstration = use(running="api\n")
+    demonstration.start()
+    (up,) = [words for words in docker.actions() if words[0] == "up"]
+    assert "--no-build" in up and "--wait" in up
+    assert not any(words[0] in ("build", "pull") for words in docker.actions())
+    assert demonstration.token_file.read_text() == docker.token
+    printed = capsys.readouterr()
+    assert docker.token not in printed.out + printed.err
+    assert "scripted demonstration" in printed.out
+
+
+def test_missing_images_are_named_and_not_built(use):
+    docker, demonstration = use(missing=("tainttrace-web:local",))
+    with pytest.raises(compose.ComposeProblem, match="Missing images: tainttrace-web:local"):
+        demonstration.start()
+    assert not any(words[0] in ("build", "up", "pull") for words in docker.actions())
+
+
+def test_a_stop_keeps_the_volume_and_removes_the_token_copy(use):
+    docker, demonstration = use(running="api\n")
+    demonstration.token()
+    demonstration.stop()
+    assert docker.actions()[-1] == ("down",)
+    assert not demonstration.token_file.exists()
+
+
+def test_the_images_are_built_one_after_the_other(use):
+    docker, demonstration = use()
+    demonstration.build()
+    built = [words for words in docker.actions() if words[0] == "build"]
+    assert built == [("build", "api"), ("build", "worker"), ("build", "web")]
+
+
+def test_terminal_settings_cannot_change_the_project(use, monkeypatch):
+    monkeypatch.setenv("COMPOSE_FILE", "other.yaml")
+    monkeypatch.setenv("COMPOSE_PROFILES", "*")
+    docker, demonstration = use()
+    demonstration.status()
+    settings = [env for env in docker.environments if env]
+    assert settings
+    for env in settings:
+        assert {name for name in env if name.startswith("COMPOSE_")} == {"COMPOSE_DISABLE_ENV_FILE"}
+        assert env["TAINTTRACE_COMPOSE_HOME"] == demonstration.home.resolve().as_posix()
+
+
+def test_the_script_has_no_destructive_docker_command():
+    source = (ROOT / "scripts/compose.py").read_text(encoding="utf-8")
+    assert not re.search(r"prune|--volumes|--rmi|\"(rm|rmi|kill)\"|volume\", \"rm", source)
