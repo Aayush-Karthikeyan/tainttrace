@@ -145,6 +145,8 @@ class Docker:
         self.running = state.get("running", "")
         self.volumes = state.get("volumes", "")
         self.missing = state.get("missing", ())
+        self.images = state.get("images", "tainttrace-api:local\ntainttrace-web:local\n")
+        self.ids = state.get("ids", {})
         self.token = state.get("token", "t" * 43)
 
     def __call__(self, *words, env=None, **_):
@@ -156,10 +158,12 @@ class Docker:
             return "linux 29.10.2\n"
         if words[:2] == ("volume", "ls"):
             return self.volumes
-        if words[:2] == ("image", "inspect") and words[-1] in self.missing:
-            raise compose.ComposeProblem("No such image")
+        if words[:2] == ("image", "inspect"):
+            if words[-1] in self.missing:
+                raise compose.ComposeProblem("No such image")
+            return self.ids.get(words[-1], "sha256:present")
         if "--images" in words:
-            return "tainttrace-api:local\ntainttrace-web:local\n"
+            return self.images
         if "exec" in words:
             return self.token
         if "json" in words:
@@ -229,7 +233,7 @@ def test_a_start_builds_nothing_and_never_prints_the_token(use, capsys):
     docker, demonstration = use(running="api\n")
     demonstration.start()
     (up,) = [words for words in docker.actions() if words[0] == "up"]
-    assert "--no-build" in up and "--wait" in up
+    assert "--no-build" in up and "--wait" in up and up[-2:] == ("--pull", "never")
     assert not any(words[0] in ("build", "pull") for words in docker.actions())
     assert demonstration.token_file.read_text() == docker.token
     printed = capsys.readouterr()
@@ -242,6 +246,52 @@ def test_missing_images_are_named_and_not_built(use):
     with pytest.raises(compose.ComposeProblem, match="Missing images: tainttrace-web:local"):
         demonstration.start()
     assert not any(words[0] in ("build", "up", "pull") for words in docker.actions())
+
+
+@pytest.mark.parametrize(
+    ("state", "message"),
+    [
+        ("missing tag", "Missing tag"),
+        ("wrong tag", "Tag points to a different image"),
+        ("missing digest", "Missing pinned image"),
+    ],
+)
+def test_pinned_postgres_recovery_is_read_only(use, state, message):
+    image = SERVICES["db"]["image"]
+    tag, digest = image.split("@")
+    pinned = f"postgres@{digest}"
+    missing = {"missing tag": (tag, image), "missing digest": (pinned,)}.get(state, ())
+    ids = {tag: "sha256:different"} if state == "wrong tag" else {}
+    docker, demonstration = use(images=image, missing=missing, ids=ids)
+    with pytest.raises(compose.ComposeProblem, match=message) as error:
+        demonstration.check()
+    assert f"docker tag {pinned} {tag}" in str(error.value)
+    assert (f"docker pull {pinned}" in str(error.value)) == (state == "missing digest")
+    assert docker.actions() == [("config", "--images")]
+    assert all(
+        words[0] in {"version", "compose"} or words[:2] == ("image", "inspect")
+        for words in docker.calls
+    )
+    assert not demonstration.home.exists()
+
+
+def test_a_digest_resolved_by_the_engine_does_not_need_an_extra_tag(use, capsys):
+    image = SERVICES["db"]["image"]
+    tag, _ = image.split("@")
+    docker, demonstration = use(images=image, missing=(tag,))
+    demonstration.check()
+    assert ("image", "inspect", "--format", "{{.Id}}", image) in docker.calls
+    assert "All images are present" in capsys.readouterr().out
+    assert not demonstration.home.exists()
+
+
+def test_image_lookup_propagates_engine_errors(monkeypatch):
+    def unavailable(*words):
+        raise compose.ComposeProblem("Cannot connect to the Docker daemon")
+
+    monkeypatch.setattr(compose, "docker", unavailable)
+    with pytest.raises(compose.ComposeProblem, match="Cannot connect"):
+        compose.local_image("postgres:17.12-trixie")
 
 
 def test_a_stop_keeps_the_volume_and_removes_the_token_copy(use):

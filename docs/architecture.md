@@ -690,3 +690,7 @@ flowchart LR
   from GPT-OSS.
 
 The [5C review](phase-5c-review.md) has the tests, limits and the risk register.
+
+## Hosted checks
+
+Four workflows run on GitHub-hosted runners with disposable databases and tracked fixtures. Windows covers the historical CPython environment and native Edge tests. Ubuntu covers the pinned Linux test image, frontend build, native Docker bridges, container Chromium tests and scheduled security gates. The [CI diagram and runner matrix](phase-5d-review.md#ci-and-delivery) show how the checks lead to maintainer review.

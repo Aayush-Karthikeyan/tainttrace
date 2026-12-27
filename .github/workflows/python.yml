@@ -1,0 +1,125 @@
+name: Python
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  windows:
+    name: Python 3.13.7 / Windows
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13.7'
+      - name: Install Windows Python lock and verify dependencies
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $python = '.\.venv\Scripts\python.exe'
+          & $python -m pip install --only-binary=:all: -r requirements-win.lock
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python -m pip install --no-deps --no-build-isolation -e .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python -m pip check
+      - name: Lint and check formatting
+        shell: pwsh
+        run: |
+          .\.venv\Scripts\python.exe -m ruff check src tests scripts frontend/tests/e2e
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m ruff format --check src tests scripts frontend/tests/e2e
+      - name: Provision PostgreSQL 17.12 and assert the test tools
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'postgresql-17.12-4.zip'
+          $folder = Join-Path $env:RUNNER_TEMP 'tainttrace-postgres'
+          $url = 'https://get.enterprisedb.com/postgresql/postgresql-17.12-4-windows-x64-binaries.zip'
+          $expected = 'a8cc32b7b87f849fe02f53a07a08f5f3fea1941bd607d347f1454e0502806a08'
+          Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 300
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw 'PostgreSQL archive SHA-256 mismatch'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $folder
+          Remove-Item -LiteralPath $archive
+          $postgres = @(Get-ChildItem -LiteralPath $folder -Recurse -Filter postgres.exe -File)
+          if ($postgres.Count -ne 1) { throw 'Expected one postgres.exe in the verified archive' }
+          $version = & $postgres[0].FullName --version
+          if ($LASTEXITCODE -or $version -notmatch '^postgres \(PostgreSQL\) 17\.12\b') {
+            throw "Unexpected PostgreSQL version: $version"
+          }
+          "TAINTTRACE_PG_BIN=$($postgres[0].DirectoryName)" >> $env:GITHUB_ENV
+          $version
+      - name: Full Windows regression suite, PostgreSQL and Python OpenAPI
+        shell: pwsh
+        run: |
+          .\.venv\Scripts\python.exe -c "from tainttrace.app.cluster import programs; print(programs())"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pytest -q -rs -p no:cacheprovider
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install locked frontend dependencies
+        working-directory: frontend
+        run: npm ci --ignore-scripts --strict-peer-deps --no-audit --no-fund
+      - name: Native browser and accessibility tests with Edge
+        working-directory: frontend
+        shell: pwsh
+        run: |
+          $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
+          if (!(Test-Path -LiteralPath $edge)) {
+            npx --no-install playwright install msedge
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          npm run test:e2e
+
+  linux:
+    name: Python 3.13.18 / Ubuntu and pinned test image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build hash-locked Python and PostgreSQL test image
+        run: docker build --target test -t tainttrace-test:local .
+      - name: Full Linux regression suite, PostgreSQL and Python OpenAPI
+        shell: bash
+        run: |
+          paths=(src tests docs/api scripts containers pyproject.toml requirements-win.lock Dockerfile
+                 .dockerignore compose.yaml frontend/src frontend/next.config.ts frontend/Dockerfile
+                 frontend/.dockerignore)
+          mounts=()
+          for path in "${paths[@]}"; do
+            mounts+=(--mount "type=bind,source=$PWD/$path,target=/work/$path,readonly")
+          done
+          docker run --rm --init --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges -v /tmp "${mounts[@]}" \
+            -e TAINTTRACE_PG_BIN=/usr/lib/postgresql/17/bin \
+            tainttrace-test:local sh -ec '
+              test "$(python --version)" = "Python 3.13.18"
+              "$TAINTTRACE_PG_BIN/postgres" --version | grep -E "^postgres \(PostgreSQL\) 17\.12\b"
+              /usr/local/bin/python -m pip --python /opt/tainttrace/bin/python check
+              python -c "from tainttrace.app.cluster import programs; print(programs())"
+              exec python -m pytest -q -rs -p no:cacheprovider
+            '

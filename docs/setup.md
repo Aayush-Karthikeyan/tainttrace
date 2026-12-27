@@ -101,6 +101,22 @@ You need Docker Desktop with Linux containers, about 10 GB of free disk space, a
 .\scripts\compose.ps1 start     # takes about 20 seconds
 ```
 
+The Compose examples above use **PowerShell**. From the repository root, use the command for your shell to run the read-only preflight.
+
+| Shell | Command |
+| --- | --- |
+| PowerShell | `.\scripts\compose.ps1 check` |
+| CMD | `powershell.exe -NoProfile -File scripts\compose.ps1 check` |
+| Git Bash | `"/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -File scripts/compose.ps1 check` |
+
+If preflight finds the pinned PostgreSQL digest locally and says its tag is missing, apply the tag in the same shell and then run preflight again.
+
+```text
+docker tag postgres@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57 postgres:17.12-trixie
+```
+
+If the pinned digest is missing, the preflight prints the exact download command for that digest. If an application image is missing, it prints the build command for that service. See the [5D review](phase-5d-review.md#look-up-the-first-hosted-runs) for the equivalent hosted checks and their results page.
+
 1. Open `http://127.0.0.1:3000`. Every page says "Scripted demonstration".
 2. Paste the token from `.local/compose/startup-token.txt`. It is never printed, and each start makes a new one.
 3. Choose a project, scan it, open an investigation and record a decision.

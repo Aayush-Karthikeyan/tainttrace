@@ -49,6 +49,16 @@ def docker(*words: str, timeout: int = 60, show: bool = False, env: dict | None 
     return result.stdout or ""
 
 
+def local_image(reference: str) -> str | None:
+    """Get an image ID from Docker without interpreting an engine failure as an absent image."""
+    try:
+        return docker("image", "inspect", "--format", "{{.Id}}", reference).strip()
+    except ComposeProblem as error:
+        if not re.search(r"\bno such (image|object)\b", str(error), re.IGNORECASE):
+            raise
+        return None
+
+
 @dataclass(frozen=True)
 class Demonstration:
     """One Compose project with its own containers, volume and private folder."""
@@ -116,17 +126,38 @@ class Demonstration:
         numbers = tuple(int(part) for part in re.findall(r"\d+", version)[:2])
         if numbers < OLDEST_COMPOSE:
             raise ComposeProblem(f"Docker Compose 2.24 or later is needed. Found {version}.")
-        missing = []
+        problems = []
         for image in sorted(set(self.images())):
-            try:
-                docker("image", "inspect", "--format", "{{.Id}}", image)
-            except ComposeProblem:
-                missing.append(image.split("@")[0])
-        if missing:
-            raise ComposeProblem(
-                f"Missing images: {', '.join(missing)}. Run `compose.ps1 build` once. "
-                "It downloads about 650 MB on a new computer."
-            )
+            tag, separator, digest = image.partition("@")
+            if separator:
+                pinned = f"{tag.rsplit(':', 1)[0]}@{digest}"
+                pinned_id = local_image(pinned)
+                if not pinned_id:
+                    problems.append(
+                        f"Missing pinned image: {pinned}. Download only it with `docker pull {pinned}`, "
+                        f"then run `docker tag {pinned} {tag}`."
+                    )
+                else:
+                    tagged_id = local_image(tag)
+                    if tagged_id is not None and tagged_id != pinned_id:
+                        message = "Tag points to a different image"
+                    elif local_image(image) == pinned_id:
+                        # Some engines resolve a combined reference by digest alone.
+                        continue
+                    else:
+                        message = "Missing tag" if tagged_id is None else "Cannot resolve reference"
+                    problems.append(
+                        f"{message}: {tag}. The pinned image is already local. "
+                        f"Run `docker tag {pinned} {tag}`."
+                    )
+            elif local_image(image) is None:
+                service = image.removeprefix("tainttrace-").removesuffix(":local")
+                problems.append(
+                    f"Missing images: {image}. Build only that service with "
+                    f"`docker compose --file compose.yaml build {service}`."
+                )
+        if problems:
+            raise ComposeProblem("\n".join(problems))
         if "web" not in self.running() and not port_is_free(PORT):
             raise ComposeProblem(
                 f"{HOST}:{PORT} is in use, probably by the native TaintTrace application. Stop that "
@@ -148,7 +179,7 @@ class Demonstration:
         self.check()
         self.prepare_secrets()
         try:
-            self.compose("up", "--detach", "--wait", "--wait-timeout", "180", "--no-build",
+            self.compose("up", "--detach", "--wait", "--wait-timeout", "180", "--no-build", "--pull", "never",
                          timeout=240, show=True)  # fmt: skip
         except ComposeProblem as error:
             self.status()

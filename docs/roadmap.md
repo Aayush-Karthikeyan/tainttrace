@@ -23,8 +23,9 @@
 | 4E. Hardening | Local setup, accessibility, defensive corrections and live fixture verification | Complete. The maintainer [accepted Phase 4](phase-4e-review.md#maintainer-acceptance) on December 26, 2026. Open advisories moved to 5A. |
 | 5A. Dependency and platform security | Review of every open advisory, then approved upgrades | Complete and [accepted](phase-5a-review.md#maintainer-acceptance) on December 26, 2026. pip, PostgreSQL and Node.js are [upgraded and verified](phase-5a-review.md#remediation-record). CPython is deferred. Two Semgrep dependencies are [accepted risks](phase-5a-review.md#accepted-risks). |
 | 5B. Container images | Hardened images for the API, the worker and the website, hashed Linux lockfiles | Accepted for isolated local use. [Results, scan findings and limits](phase-5b-review.md) |
-| 5C. Docker Compose | One-command scripted demonstration, separate networks, own database volume, memory safeguard, risk register | Implemented for maintainer review. [Results, risks and limits](phase-5c-review.md) |
-| 5D to 5F. Delivery | CI quality and security checks, optional approved AWS deployment, final verification | [Planned](phase-5-plan.md). Each checkpoint needs approval. |
+| 5C. Docker Compose | One-command scripted demonstration, separate networks, own database volume, memory safeguard, risk register | Accepted for restricted local scripted demonstration use. [Results, risks and limits](phase-5c-review.md) |
+| 5D. CI | Hosted Python, frontend, browser, container and security checks | [Implemented for hosted verification](phase-5d-review.md) |
+| 5E and 5F. Delivery | Optional approved AWS study and final verification | [Planned](phase-5-plan.md). Each checkpoint needs approval. |
 | 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
 | 7. Release | Measured results, limitations, demonstration and licensing review | Planned |
 
@@ -48,7 +49,7 @@ result.
 
 The maintainer accepted Phase 4 on December 26, 2026, after a live review and a restart check. The [acceptance record](phase-4e-review.md#maintainer-acceptance) lists what was verified.
 
-The [Phase 5 plan](phase-5-plan.md) has six checkpoints. 5A and 5B are accepted. [5C](phase-5c-review.md) starts the application in containers with one command, as a scripted demonstration. Real reviews stay on Windows. The maintainer accepted the open Debian, mcp and wcmatch findings for restricted local use only, not for a public or AWS deployment. Next, the maintainer reviews 5C. Checkpoint 5D, automated checks on GitHub, needs its own approval.
+The [Phase 5 plan](phase-5-plan.md) has six checkpoints. 5A and 5B are accepted. [5C](phase-5c-review.md) starts the application in containers with one command, as a scripted demonstration. Real reviews stay on Windows. The maintainer accepted the open Debian, mcp and wcmatch findings for restricted local use only, not for a public or AWS deployment. Checkpoint 5D awaits the first hosted runs and maintainer review.
 
 ## Cost and deployment
 

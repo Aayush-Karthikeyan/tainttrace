@@ -1,0 +1,1591 @@
+{
+  "review_by": "2027-01-26",
+  "review_record": "docs/phase-5d-review.md#advisory-exceptions",
+  "python": {
+    "mcp==1.29.0": [
+      "GHSA-5h93-6whr-6q8j",
+      "GHSA-84m7-p3x7-pcfv",
+      "GHSA-qx49-fqc8-xw99",
+      "GHSA-rwrf-2pqf-9j8j",
+      "GHSA-w4fh-qvv9-3v23"
+    ],
+    "wcmatch==8.5.2": [
+      "GHSA-53pm-wgxf-c6qf",
+      "GHSA-5fhc-4v76-7q52"
+    ]
+  },
+  "images": {
+    "api": {
+      "base": "python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f",
+      "packages": {
+        "pkg:deb/debian/apt@3.0.4?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2011-3374"
+        ],
+        "pkg:deb/debian/bsdutils@1:2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux&sourceversion=2.41.5-0%2Bdeb13u1": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/coreutils@9.7-3?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2017-18018",
+          "DEBIAN-CVE-2025-5278",
+          "DEBIAN-CVE-2026-56391",
+          "DEBIAN-CVE-2026-56392"
+        ],
+        "pkg:deb/debian/dash@0.5.12-12?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-102473",
+          "DEBIAN-CVE-2026-102474"
+        ],
+        "pkg:deb/debian/diffutils@1:3.10-4?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-53910"
+        ],
+        "pkg:deb/debian/dpkg@1.22.22?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-91094"
+        ],
+        "pkg:deb/debian/gcc-14-base@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
+          "DEBIAN-CVE-2026-102010",
+          "DEBIAN-CVE-2026-114690",
+          "DEBIAN-CVE-2026-114691",
+          "DEBIAN-CVE-2026-115455",
+          "DEBIAN-CVE-2026-115456",
+          "DEBIAN-CVE-2026-125709",
+          "DEBIAN-CVE-2026-95619"
+        ],
+        "pkg:deb/debian/libacl1@2.3.2-2%2Bb1?arch=amd64&distro=trixie&source=acl&sourceversion=2.3.2-2": [
+          "DEBIAN-CVE-2026-54369",
+          "DEBIAN-CVE-2026-54370"
+        ],
+        "pkg:deb/debian/libapt-pkg7.0@3.0.4?arch=amd64&distro=trixie&source=apt": [
+          "DEBIAN-CVE-2011-3374"
+        ],
+        "pkg:deb/debian/libattr1@1:2.5.2-3?arch=amd64&distro=trixie&source=attr": [
+          "DEBIAN-CVE-2026-54371"
+        ],
+        "pkg:deb/debian/libblkid1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libbz2-1.0@1.0.8-6?arch=amd64&distro=trixie&source=bzip2": [
+          "DEBIAN-CVE-2026-42250"
+        ],
+        "pkg:deb/debian/libc-bin@2.41-12%2Bdeb13u6?arch=amd64&distro=trixie&source=glibc": [
+          "DEBIAN-CVE-2010-4756",
+          "DEBIAN-CVE-2018-20796",
+          "DEBIAN-CVE-2019-1010022",
+          "DEBIAN-CVE-2019-1010023",
+          "DEBIAN-CVE-2019-1010024",
+          "DEBIAN-CVE-2019-1010025",
+          "DEBIAN-CVE-2019-9192",
+          "DEBIAN-CVE-2026-145112",
+          "DEBIAN-CVE-2026-146837",
+          "DEBIAN-CVE-2026-146838",
+          "DEBIAN-CVE-2026-148716"
+        ],
+        "pkg:deb/debian/libc6@2.41-12%2Bdeb13u6?arch=amd64&distro=trixie&source=glibc": [
+          "DEBIAN-CVE-2010-4756",
+          "DEBIAN-CVE-2018-20796",
+          "DEBIAN-CVE-2019-1010022",
+          "DEBIAN-CVE-2019-1010023",
+          "DEBIAN-CVE-2019-1010024",
+          "DEBIAN-CVE-2019-1010025",
+          "DEBIAN-CVE-2019-9192",
+          "DEBIAN-CVE-2026-145112",
+          "DEBIAN-CVE-2026-146837",
+          "DEBIAN-CVE-2026-146838",
+          "DEBIAN-CVE-2026-148716"
+        ],
+        "pkg:deb/debian/libgcc-s1@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
+          "DEBIAN-CVE-2026-102010",
+          "DEBIAN-CVE-2026-114690",
+          "DEBIAN-CVE-2026-114691",
+          "DEBIAN-CVE-2026-115455",
+          "DEBIAN-CVE-2026-115456",
+          "DEBIAN-CVE-2026-125709",
+          "DEBIAN-CVE-2026-95619"
+        ],
+        "pkg:deb/debian/liblastlog2-2@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libmount1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libncursesw6@6.5%2B20250216-2?arch=amd64&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/libpam-modules-bin@1.7.0-5?arch=amd64&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libpam-modules@1.7.0-5?arch=amd64&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libpam-runtime@1.7.0-5?arch=all&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libpam0g@1.7.0-5?arch=amd64&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libsmartcols1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libsqlite3-0@3.46.1-7%2Bdeb13u2?arch=amd64&distro=trixie&source=sqlite3": [
+          "DEBIAN-CVE-2021-45346",
+          "DEBIAN-CVE-2025-70873",
+          "DEBIAN-CVE-2026-119371",
+          "DEBIAN-CVE-2026-119372",
+          "DEBIAN-CVE-2026-119373",
+          "DEBIAN-CVE-2026-119374",
+          "DEBIAN-CVE-2026-119375",
+          "DEBIAN-CVE-2026-119376",
+          "DEBIAN-CVE-2026-119377",
+          "DEBIAN-CVE-2026-119378",
+          "DEBIAN-CVE-2026-119379",
+          "DEBIAN-CVE-2026-119586",
+          "DEBIAN-CVE-2026-119591",
+          "DEBIAN-CVE-2026-145576",
+          "DEBIAN-CVE-2026-145577",
+          "DEBIAN-CVE-2026-152923",
+          "DEBIAN-CVE-2026-154739",
+          "DEBIAN-CVE-2026-154740",
+          "DEBIAN-CVE-2026-154741",
+          "DEBIAN-CVE-2026-154742",
+          "DEBIAN-CVE-2026-156327",
+          "DEBIAN-CVE-2026-156328",
+          "DEBIAN-CVE-2026-156329",
+          "DEBIAN-CVE-2026-156330",
+          "DEBIAN-CVE-2026-156331",
+          "DEBIAN-CVE-2026-156332",
+          "DEBIAN-CVE-2026-156333",
+          "DEBIAN-CVE-2026-156334",
+          "DEBIAN-CVE-2026-156335",
+          "DEBIAN-CVE-2026-159445",
+          "DEBIAN-CVE-2026-159446",
+          "DEBIAN-CVE-2026-159447",
+          "DEBIAN-CVE-2026-159448",
+          "DEBIAN-CVE-2026-159449",
+          "DEBIAN-CVE-2026-159450",
+          "DEBIAN-CVE-2026-159451",
+          "DEBIAN-CVE-2026-159452",
+          "DEBIAN-CVE-2026-159453",
+          "DEBIAN-CVE-2026-159454",
+          "DEBIAN-CVE-2026-159455",
+          "DEBIAN-CVE-2026-159456",
+          "DEBIAN-CVE-2026-159457",
+          "DEBIAN-CVE-2026-159458",
+          "DEBIAN-CVE-2026-159459",
+          "DEBIAN-CVE-2026-159460",
+          "DEBIAN-CVE-2026-159502",
+          "DEBIAN-CVE-2026-159503",
+          "DEBIAN-CVE-2026-159504",
+          "DEBIAN-CVE-2026-50812",
+          "DEBIAN-CVE-2026-50813"
+        ],
+        "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-120664",
+          "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-95690"
+        ],
+        "pkg:deb/debian/libstdc%2B%2B6@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
+          "DEBIAN-CVE-2026-102010",
+          "DEBIAN-CVE-2026-114690",
+          "DEBIAN-CVE-2026-114691",
+          "DEBIAN-CVE-2026-115455",
+          "DEBIAN-CVE-2026-115456",
+          "DEBIAN-CVE-2026-125709",
+          "DEBIAN-CVE-2026-95619"
+        ],
+        "pkg:deb/debian/libsystemd0@257.13-1~deb13u1?arch=amd64&distro=trixie&source=systemd": [
+          "DEBIAN-CVE-2013-4392",
+          "DEBIAN-CVE-2023-31437",
+          "DEBIAN-CVE-2023-31438",
+          "DEBIAN-CVE-2023-31439",
+          "DEBIAN-CVE-2026-15059",
+          "DEBIAN-CVE-2026-16742"
+        ],
+        "pkg:deb/debian/libtinfo6@6.5%2B20250216-2?arch=amd64&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/libudev1@257.13-1~deb13u1?arch=amd64&distro=trixie&source=systemd": [
+          "DEBIAN-CVE-2013-4392",
+          "DEBIAN-CVE-2023-31437",
+          "DEBIAN-CVE-2023-31438",
+          "DEBIAN-CVE-2023-31439",
+          "DEBIAN-CVE-2026-15059",
+          "DEBIAN-CVE-2026-16742"
+        ],
+        "pkg:deb/debian/libuuid1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/login.defs@1:4.17.5-0%2Bdeb13u1?arch=all&distro=trixie&source=shadow": [
+          "DEBIAN-CVE-2007-5686",
+          "DEBIAN-CVE-2024-56433"
+        ],
+        "pkg:deb/debian/login@1:4.16.0-2%2Breally2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux&sourceversion=2.41.5-0%2Bdeb13u1": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/mount@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/ncurses-base@6.5%2B20250216-2?arch=all&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/ncurses-bin@6.5%2B20250216-2?arch=amd64&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-120664",
+          "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-95690"
+        ],
+        "pkg:deb/debian/openssl@3.5.10-1~deb13u1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-120664",
+          "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-95690"
+        ],
+        "pkg:deb/debian/passwd@1:4.17.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=shadow": [
+          "DEBIAN-CVE-2007-5686",
+          "DEBIAN-CVE-2024-56433"
+        ],
+        "pkg:deb/debian/perl-base@5.40.1-6%2Bdeb13u1?arch=amd64&distro=trixie&source=perl": [
+          "DEBIAN-CVE-2011-4116",
+          "DEBIAN-CVE-2026-139841",
+          "DEBIAN-CVE-2026-139842",
+          "DEBIAN-CVE-2026-139843",
+          "DEBIAN-CVE-2026-139845",
+          "DEBIAN-CVE-2026-148636",
+          "DEBIAN-CVE-2026-151128",
+          "DEBIAN-CVE-2026-151129",
+          "DEBIAN-CVE-2026-15534",
+          "DEBIAN-CVE-2026-40558",
+          "DEBIAN-CVE-2026-82560",
+          "DEBIAN-CVE-2026-9538"
+        ],
+        "pkg:deb/debian/tar@1.35%2Bdfsg-3.1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2005-2541",
+          "DEBIAN-CVE-2026-18477",
+          "DEBIAN-CVE-2026-18508",
+          "DEBIAN-CVE-2026-5704"
+        ],
+        "pkg:deb/debian/util-linux@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ]
+      }
+    },
+    "worker": {
+      "base": "python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f",
+      "packages": {
+        "pkg:deb/debian/apt@3.0.4?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2011-3374"
+        ],
+        "pkg:deb/debian/bsdutils@1:2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux&sourceversion=2.41.5-0%2Bdeb13u1": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/coreutils@9.7-3?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2017-18018",
+          "DEBIAN-CVE-2025-5278",
+          "DEBIAN-CVE-2026-56391",
+          "DEBIAN-CVE-2026-56392"
+        ],
+        "pkg:deb/debian/dash@0.5.12-12?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-102473",
+          "DEBIAN-CVE-2026-102474"
+        ],
+        "pkg:deb/debian/diffutils@1:3.10-4?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-53910"
+        ],
+        "pkg:deb/debian/dpkg@1.22.22?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-91094"
+        ],
+        "pkg:deb/debian/gcc-14-base@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
+          "DEBIAN-CVE-2026-102010",
+          "DEBIAN-CVE-2026-114690",
+          "DEBIAN-CVE-2026-114691",
+          "DEBIAN-CVE-2026-115455",
+          "DEBIAN-CVE-2026-115456",
+          "DEBIAN-CVE-2026-125709",
+          "DEBIAN-CVE-2026-95619"
+        ],
+        "pkg:deb/debian/libacl1@2.3.2-2%2Bb1?arch=amd64&distro=trixie&source=acl&sourceversion=2.3.2-2": [
+          "DEBIAN-CVE-2026-54369",
+          "DEBIAN-CVE-2026-54370"
+        ],
+        "pkg:deb/debian/libapt-pkg7.0@3.0.4?arch=amd64&distro=trixie&source=apt": [
+          "DEBIAN-CVE-2011-3374"
+        ],
+        "pkg:deb/debian/libattr1@1:2.5.2-3?arch=amd64&distro=trixie&source=attr": [
+          "DEBIAN-CVE-2026-54371"
+        ],
+        "pkg:deb/debian/libblkid1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libbz2-1.0@1.0.8-6?arch=amd64&distro=trixie&source=bzip2": [
+          "DEBIAN-CVE-2026-42250"
+        ],
+        "pkg:deb/debian/libc-bin@2.41-12%2Bdeb13u6?arch=amd64&distro=trixie&source=glibc": [
+          "DEBIAN-CVE-2010-4756",
+          "DEBIAN-CVE-2018-20796",
+          "DEBIAN-CVE-2019-1010022",
+          "DEBIAN-CVE-2019-1010023",
+          "DEBIAN-CVE-2019-1010024",
+          "DEBIAN-CVE-2019-1010025",
+          "DEBIAN-CVE-2019-9192",
+          "DEBIAN-CVE-2026-145112",
+          "DEBIAN-CVE-2026-146837",
+          "DEBIAN-CVE-2026-146838",
+          "DEBIAN-CVE-2026-148716"
+        ],
+        "pkg:deb/debian/libc6@2.41-12%2Bdeb13u6?arch=amd64&distro=trixie&source=glibc": [
+          "DEBIAN-CVE-2010-4756",
+          "DEBIAN-CVE-2018-20796",
+          "DEBIAN-CVE-2019-1010022",
+          "DEBIAN-CVE-2019-1010023",
+          "DEBIAN-CVE-2019-1010024",
+          "DEBIAN-CVE-2019-1010025",
+          "DEBIAN-CVE-2019-9192",
+          "DEBIAN-CVE-2026-145112",
+          "DEBIAN-CVE-2026-146837",
+          "DEBIAN-CVE-2026-146838",
+          "DEBIAN-CVE-2026-148716"
+        ],
+        "pkg:deb/debian/libgcc-s1@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
+          "DEBIAN-CVE-2026-102010",
+          "DEBIAN-CVE-2026-114690",
+          "DEBIAN-CVE-2026-114691",
+          "DEBIAN-CVE-2026-115455",
+          "DEBIAN-CVE-2026-115456",
+          "DEBIAN-CVE-2026-125709",
+          "DEBIAN-CVE-2026-95619"
+        ],
+        "pkg:deb/debian/liblastlog2-2@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libmount1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libncursesw6@6.5%2B20250216-2?arch=amd64&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/libpam-modules-bin@1.7.0-5?arch=amd64&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libpam-modules@1.7.0-5?arch=amd64&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libpam-runtime@1.7.0-5?arch=all&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libpam0g@1.7.0-5?arch=amd64&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libsmartcols1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libsqlite3-0@3.46.1-7%2Bdeb13u2?arch=amd64&distro=trixie&source=sqlite3": [
+          "DEBIAN-CVE-2021-45346",
+          "DEBIAN-CVE-2025-70873",
+          "DEBIAN-CVE-2026-119371",
+          "DEBIAN-CVE-2026-119372",
+          "DEBIAN-CVE-2026-119373",
+          "DEBIAN-CVE-2026-119374",
+          "DEBIAN-CVE-2026-119375",
+          "DEBIAN-CVE-2026-119376",
+          "DEBIAN-CVE-2026-119377",
+          "DEBIAN-CVE-2026-119378",
+          "DEBIAN-CVE-2026-119379",
+          "DEBIAN-CVE-2026-119586",
+          "DEBIAN-CVE-2026-119591",
+          "DEBIAN-CVE-2026-145576",
+          "DEBIAN-CVE-2026-145577",
+          "DEBIAN-CVE-2026-152923",
+          "DEBIAN-CVE-2026-154739",
+          "DEBIAN-CVE-2026-154740",
+          "DEBIAN-CVE-2026-154741",
+          "DEBIAN-CVE-2026-154742",
+          "DEBIAN-CVE-2026-156327",
+          "DEBIAN-CVE-2026-156328",
+          "DEBIAN-CVE-2026-156329",
+          "DEBIAN-CVE-2026-156330",
+          "DEBIAN-CVE-2026-156331",
+          "DEBIAN-CVE-2026-156332",
+          "DEBIAN-CVE-2026-156333",
+          "DEBIAN-CVE-2026-156334",
+          "DEBIAN-CVE-2026-156335",
+          "DEBIAN-CVE-2026-159445",
+          "DEBIAN-CVE-2026-159446",
+          "DEBIAN-CVE-2026-159447",
+          "DEBIAN-CVE-2026-159448",
+          "DEBIAN-CVE-2026-159449",
+          "DEBIAN-CVE-2026-159450",
+          "DEBIAN-CVE-2026-159451",
+          "DEBIAN-CVE-2026-159452",
+          "DEBIAN-CVE-2026-159453",
+          "DEBIAN-CVE-2026-159454",
+          "DEBIAN-CVE-2026-159455",
+          "DEBIAN-CVE-2026-159456",
+          "DEBIAN-CVE-2026-159457",
+          "DEBIAN-CVE-2026-159458",
+          "DEBIAN-CVE-2026-159459",
+          "DEBIAN-CVE-2026-159460",
+          "DEBIAN-CVE-2026-159502",
+          "DEBIAN-CVE-2026-159503",
+          "DEBIAN-CVE-2026-159504",
+          "DEBIAN-CVE-2026-50812",
+          "DEBIAN-CVE-2026-50813"
+        ],
+        "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-120664",
+          "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-95690"
+        ],
+        "pkg:deb/debian/libstdc%2B%2B6@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
+          "DEBIAN-CVE-2026-102010",
+          "DEBIAN-CVE-2026-114690",
+          "DEBIAN-CVE-2026-114691",
+          "DEBIAN-CVE-2026-115455",
+          "DEBIAN-CVE-2026-115456",
+          "DEBIAN-CVE-2026-125709",
+          "DEBIAN-CVE-2026-95619"
+        ],
+        "pkg:deb/debian/libsystemd0@257.13-1~deb13u1?arch=amd64&distro=trixie&source=systemd": [
+          "DEBIAN-CVE-2013-4392",
+          "DEBIAN-CVE-2023-31437",
+          "DEBIAN-CVE-2023-31438",
+          "DEBIAN-CVE-2023-31439",
+          "DEBIAN-CVE-2026-15059",
+          "DEBIAN-CVE-2026-16742"
+        ],
+        "pkg:deb/debian/libtinfo6@6.5%2B20250216-2?arch=amd64&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/libudev1@257.13-1~deb13u1?arch=amd64&distro=trixie&source=systemd": [
+          "DEBIAN-CVE-2013-4392",
+          "DEBIAN-CVE-2023-31437",
+          "DEBIAN-CVE-2023-31438",
+          "DEBIAN-CVE-2023-31439",
+          "DEBIAN-CVE-2026-15059",
+          "DEBIAN-CVE-2026-16742"
+        ],
+        "pkg:deb/debian/libuuid1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/login.defs@1:4.17.5-0%2Bdeb13u1?arch=all&distro=trixie&source=shadow": [
+          "DEBIAN-CVE-2007-5686",
+          "DEBIAN-CVE-2024-56433"
+        ],
+        "pkg:deb/debian/login@1:4.16.0-2%2Breally2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux&sourceversion=2.41.5-0%2Bdeb13u1": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/mount@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/ncurses-base@6.5%2B20250216-2?arch=all&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/ncurses-bin@6.5%2B20250216-2?arch=amd64&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-120664",
+          "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-95690"
+        ],
+        "pkg:deb/debian/openssl@3.5.10-1~deb13u1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-120664",
+          "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-95690"
+        ],
+        "pkg:deb/debian/passwd@1:4.17.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=shadow": [
+          "DEBIAN-CVE-2007-5686",
+          "DEBIAN-CVE-2024-56433"
+        ],
+        "pkg:deb/debian/perl-base@5.40.1-6%2Bdeb13u1?arch=amd64&distro=trixie&source=perl": [
+          "DEBIAN-CVE-2011-4116",
+          "DEBIAN-CVE-2026-139841",
+          "DEBIAN-CVE-2026-139842",
+          "DEBIAN-CVE-2026-139843",
+          "DEBIAN-CVE-2026-139845",
+          "DEBIAN-CVE-2026-148636",
+          "DEBIAN-CVE-2026-151128",
+          "DEBIAN-CVE-2026-151129",
+          "DEBIAN-CVE-2026-15534",
+          "DEBIAN-CVE-2026-40558",
+          "DEBIAN-CVE-2026-82560",
+          "DEBIAN-CVE-2026-9538"
+        ],
+        "pkg:deb/debian/tar@1.35%2Bdfsg-3.1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2005-2541",
+          "DEBIAN-CVE-2026-18477",
+          "DEBIAN-CVE-2026-18508",
+          "DEBIAN-CVE-2026-5704"
+        ],
+        "pkg:deb/debian/util-linux@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:pypi/mcp@1.29.0": [
+          "GHSA-5h93-6whr-6q8j",
+          "GHSA-84m7-p3x7-pcfv",
+          "GHSA-qx49-fqc8-xw99",
+          "GHSA-rwrf-2pqf-9j8j",
+          "GHSA-w4fh-qvv9-3v23"
+        ],
+        "pkg:pypi/wcmatch@8.5.2": [
+          "GHSA-53pm-wgxf-c6qf",
+          "GHSA-5fhc-4v76-7q52"
+        ]
+      }
+    },
+    "web": {
+      "base": "node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6",
+      "packages": {
+        "pkg:deb/debian/apt@3.0.4?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2011-3374"
+        ],
+        "pkg:deb/debian/bsdutils@1:2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux&sourceversion=2.41.5-0%2Bdeb13u1": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/coreutils@9.7-3?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2017-18018",
+          "DEBIAN-CVE-2025-5278",
+          "DEBIAN-CVE-2026-56391",
+          "DEBIAN-CVE-2026-56392"
+        ],
+        "pkg:deb/debian/dash@0.5.12-12?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-102473",
+          "DEBIAN-CVE-2026-102474"
+        ],
+        "pkg:deb/debian/diffutils@1:3.10-4?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-53910"
+        ],
+        "pkg:deb/debian/dpkg@1.22.22?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-91094"
+        ],
+        "pkg:deb/debian/gcc-14-base@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
+          "DEBIAN-CVE-2026-102010",
+          "DEBIAN-CVE-2026-114690",
+          "DEBIAN-CVE-2026-114691",
+          "DEBIAN-CVE-2026-115455",
+          "DEBIAN-CVE-2026-115456",
+          "DEBIAN-CVE-2026-125709",
+          "DEBIAN-CVE-2026-95619"
+        ],
+        "pkg:deb/debian/libacl1@2.3.2-2%2Bb1?arch=amd64&distro=trixie&source=acl&sourceversion=2.3.2-2": [
+          "DEBIAN-CVE-2026-54369",
+          "DEBIAN-CVE-2026-54370"
+        ],
+        "pkg:deb/debian/libapt-pkg7.0@3.0.4?arch=amd64&distro=trixie&source=apt": [
+          "DEBIAN-CVE-2011-3374"
+        ],
+        "pkg:deb/debian/libattr1@1:2.5.2-3?arch=amd64&distro=trixie&source=attr": [
+          "DEBIAN-CVE-2026-54371"
+        ],
+        "pkg:deb/debian/libblkid1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libbz2-1.0@1.0.8-6?arch=amd64&distro=trixie&source=bzip2": [
+          "DEBIAN-CVE-2026-42250"
+        ],
+        "pkg:deb/debian/libc-bin@2.41-12%2Bdeb13u6?arch=amd64&distro=trixie&source=glibc": [
+          "DEBIAN-CVE-2010-4756",
+          "DEBIAN-CVE-2018-20796",
+          "DEBIAN-CVE-2019-1010022",
+          "DEBIAN-CVE-2019-1010023",
+          "DEBIAN-CVE-2019-1010024",
+          "DEBIAN-CVE-2019-1010025",
+          "DEBIAN-CVE-2019-9192",
+          "DEBIAN-CVE-2026-145112",
+          "DEBIAN-CVE-2026-146837",
+          "DEBIAN-CVE-2026-146838",
+          "DEBIAN-CVE-2026-148716"
+        ],
+        "pkg:deb/debian/libc6@2.41-12%2Bdeb13u6?arch=amd64&distro=trixie&source=glibc": [
+          "DEBIAN-CVE-2010-4756",
+          "DEBIAN-CVE-2018-20796",
+          "DEBIAN-CVE-2019-1010022",
+          "DEBIAN-CVE-2019-1010023",
+          "DEBIAN-CVE-2019-1010024",
+          "DEBIAN-CVE-2019-1010025",
+          "DEBIAN-CVE-2019-9192",
+          "DEBIAN-CVE-2026-145112",
+          "DEBIAN-CVE-2026-146837",
+          "DEBIAN-CVE-2026-146838",
+          "DEBIAN-CVE-2026-148716"
+        ],
+        "pkg:deb/debian/libgcc-s1@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
+          "DEBIAN-CVE-2026-102010",
+          "DEBIAN-CVE-2026-114690",
+          "DEBIAN-CVE-2026-114691",
+          "DEBIAN-CVE-2026-115455",
+          "DEBIAN-CVE-2026-115456",
+          "DEBIAN-CVE-2026-125709",
+          "DEBIAN-CVE-2026-95619"
+        ],
+        "pkg:deb/debian/liblastlog2-2@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libmount1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libpam-modules-bin@1.7.0-5?arch=amd64&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libpam-modules@1.7.0-5?arch=amd64&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libpam-runtime@1.7.0-5?arch=all&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libpam0g@1.7.0-5?arch=amd64&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libsmartcols1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libsqlite3-0@3.46.1-7%2Bdeb13u2?arch=amd64&distro=trixie&source=sqlite3": [
+          "DEBIAN-CVE-2021-45346",
+          "DEBIAN-CVE-2025-70873",
+          "DEBIAN-CVE-2026-119371",
+          "DEBIAN-CVE-2026-119372",
+          "DEBIAN-CVE-2026-119373",
+          "DEBIAN-CVE-2026-119374",
+          "DEBIAN-CVE-2026-119375",
+          "DEBIAN-CVE-2026-119376",
+          "DEBIAN-CVE-2026-119377",
+          "DEBIAN-CVE-2026-119378",
+          "DEBIAN-CVE-2026-119379",
+          "DEBIAN-CVE-2026-119586",
+          "DEBIAN-CVE-2026-119591",
+          "DEBIAN-CVE-2026-145576",
+          "DEBIAN-CVE-2026-145577",
+          "DEBIAN-CVE-2026-152923",
+          "DEBIAN-CVE-2026-154739",
+          "DEBIAN-CVE-2026-154740",
+          "DEBIAN-CVE-2026-154741",
+          "DEBIAN-CVE-2026-154742",
+          "DEBIAN-CVE-2026-156327",
+          "DEBIAN-CVE-2026-156328",
+          "DEBIAN-CVE-2026-156329",
+          "DEBIAN-CVE-2026-156330",
+          "DEBIAN-CVE-2026-156331",
+          "DEBIAN-CVE-2026-156332",
+          "DEBIAN-CVE-2026-156333",
+          "DEBIAN-CVE-2026-156334",
+          "DEBIAN-CVE-2026-156335",
+          "DEBIAN-CVE-2026-159445",
+          "DEBIAN-CVE-2026-159446",
+          "DEBIAN-CVE-2026-159447",
+          "DEBIAN-CVE-2026-159448",
+          "DEBIAN-CVE-2026-159449",
+          "DEBIAN-CVE-2026-159450",
+          "DEBIAN-CVE-2026-159451",
+          "DEBIAN-CVE-2026-159452",
+          "DEBIAN-CVE-2026-159453",
+          "DEBIAN-CVE-2026-159454",
+          "DEBIAN-CVE-2026-159455",
+          "DEBIAN-CVE-2026-159456",
+          "DEBIAN-CVE-2026-159457",
+          "DEBIAN-CVE-2026-159458",
+          "DEBIAN-CVE-2026-159459",
+          "DEBIAN-CVE-2026-159460",
+          "DEBIAN-CVE-2026-159502",
+          "DEBIAN-CVE-2026-159503",
+          "DEBIAN-CVE-2026-159504",
+          "DEBIAN-CVE-2026-50812",
+          "DEBIAN-CVE-2026-50813"
+        ],
+        "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-120664",
+          "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-95690"
+        ],
+        "pkg:deb/debian/libstdc%2B%2B6@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
+          "DEBIAN-CVE-2026-102010",
+          "DEBIAN-CVE-2026-114690",
+          "DEBIAN-CVE-2026-114691",
+          "DEBIAN-CVE-2026-115455",
+          "DEBIAN-CVE-2026-115456",
+          "DEBIAN-CVE-2026-125709",
+          "DEBIAN-CVE-2026-95619"
+        ],
+        "pkg:deb/debian/libsystemd0@257.13-1~deb13u1?arch=amd64&distro=trixie&source=systemd": [
+          "DEBIAN-CVE-2013-4392",
+          "DEBIAN-CVE-2023-31437",
+          "DEBIAN-CVE-2023-31438",
+          "DEBIAN-CVE-2023-31439",
+          "DEBIAN-CVE-2026-15059",
+          "DEBIAN-CVE-2026-16742"
+        ],
+        "pkg:deb/debian/libtinfo6@6.5%2B20250216-2?arch=amd64&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/libudev1@257.13-1~deb13u1?arch=amd64&distro=trixie&source=systemd": [
+          "DEBIAN-CVE-2013-4392",
+          "DEBIAN-CVE-2023-31437",
+          "DEBIAN-CVE-2023-31438",
+          "DEBIAN-CVE-2023-31439",
+          "DEBIAN-CVE-2026-15059",
+          "DEBIAN-CVE-2026-16742"
+        ],
+        "pkg:deb/debian/libuuid1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/login.defs@1:4.17.5-0%2Bdeb13u1?arch=all&distro=trixie&source=shadow": [
+          "DEBIAN-CVE-2007-5686",
+          "DEBIAN-CVE-2024-56433"
+        ],
+        "pkg:deb/debian/login@1:4.16.0-2%2Breally2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux&sourceversion=2.41.5-0%2Bdeb13u1": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/mount@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/ncurses-base@6.5%2B20250216-2?arch=all&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/ncurses-bin@6.5%2B20250216-2?arch=amd64&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-120664",
+          "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-95690"
+        ],
+        "pkg:deb/debian/passwd@1:4.17.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=shadow": [
+          "DEBIAN-CVE-2007-5686",
+          "DEBIAN-CVE-2024-56433"
+        ],
+        "pkg:deb/debian/perl-base@5.40.1-6%2Bdeb13u1?arch=amd64&distro=trixie&source=perl": [
+          "DEBIAN-CVE-2011-4116",
+          "DEBIAN-CVE-2026-139841",
+          "DEBIAN-CVE-2026-139842",
+          "DEBIAN-CVE-2026-139843",
+          "DEBIAN-CVE-2026-139845",
+          "DEBIAN-CVE-2026-148636",
+          "DEBIAN-CVE-2026-151128",
+          "DEBIAN-CVE-2026-151129",
+          "DEBIAN-CVE-2026-15534",
+          "DEBIAN-CVE-2026-40558",
+          "DEBIAN-CVE-2026-82560",
+          "DEBIAN-CVE-2026-9538"
+        ],
+        "pkg:deb/debian/tar@1.35%2Bdfsg-3.1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2005-2541",
+          "DEBIAN-CVE-2026-18477",
+          "DEBIAN-CVE-2026-18508",
+          "DEBIAN-CVE-2026-5704"
+        ],
+        "pkg:deb/debian/util-linux@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ]
+      }
+    },
+    "postgres": {
+      "base": "postgres:17.12-trixie@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "packages": {
+        "pkg:deb/debian/apt@3.0.4?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2011-3374"
+        ],
+        "pkg:deb/debian/bsdutils@1:2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux&sourceversion=2.41.5-0%2Bdeb13u1": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/coreutils@9.7-3?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2017-18018",
+          "DEBIAN-CVE-2025-5278",
+          "DEBIAN-CVE-2026-56391",
+          "DEBIAN-CVE-2026-56392"
+        ],
+        "pkg:deb/debian/dash@0.5.12-12?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-102473",
+          "DEBIAN-CVE-2026-102474"
+        ],
+        "pkg:deb/debian/diffutils@1:3.10-4?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-53910"
+        ],
+        "pkg:deb/debian/dirmngr@2.4.7-21%2Bdeb13u1%2Bb5?arch=amd64&distro=trixie&source=gnupg2&sourceversion=2.4.7-21%2Bdeb13u1": [
+          "DEBIAN-CVE-2022-3219",
+          "DEBIAN-CVE-2025-68972",
+          "DEBIAN-CVE-2026-105712",
+          "DEBIAN-CVE-2026-24882",
+          "DEBIAN-CVE-2026-57062"
+        ],
+        "pkg:deb/debian/dpkg@1.22.22?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-91094"
+        ],
+        "pkg:deb/debian/gcc-14-base@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
+          "DEBIAN-CVE-2026-102010",
+          "DEBIAN-CVE-2026-114690",
+          "DEBIAN-CVE-2026-114691",
+          "DEBIAN-CVE-2026-115455",
+          "DEBIAN-CVE-2026-115456",
+          "DEBIAN-CVE-2026-125709",
+          "DEBIAN-CVE-2026-95619"
+        ],
+        "pkg:deb/debian/gnupg-l10n@2.4.7-21%2Bdeb13u1?arch=all&distro=trixie&source=gnupg2": [
+          "DEBIAN-CVE-2022-3219",
+          "DEBIAN-CVE-2025-68972",
+          "DEBIAN-CVE-2026-105712",
+          "DEBIAN-CVE-2026-24882",
+          "DEBIAN-CVE-2026-57062"
+        ],
+        "pkg:deb/debian/gnupg@2.4.7-21%2Bdeb13u1?arch=all&distro=trixie&source=gnupg2": [
+          "DEBIAN-CVE-2022-3219",
+          "DEBIAN-CVE-2025-68972",
+          "DEBIAN-CVE-2026-105712",
+          "DEBIAN-CVE-2026-24882",
+          "DEBIAN-CVE-2026-57062"
+        ],
+        "pkg:deb/debian/gpg-agent@2.4.7-21%2Bdeb13u1%2Bb5?arch=amd64&distro=trixie&source=gnupg2&sourceversion=2.4.7-21%2Bdeb13u1": [
+          "DEBIAN-CVE-2022-3219",
+          "DEBIAN-CVE-2025-68972",
+          "DEBIAN-CVE-2026-105712",
+          "DEBIAN-CVE-2026-24882",
+          "DEBIAN-CVE-2026-57062"
+        ],
+        "pkg:deb/debian/gpg@2.4.7-21%2Bdeb13u1%2Bb5?arch=amd64&distro=trixie&source=gnupg2&sourceversion=2.4.7-21%2Bdeb13u1": [
+          "DEBIAN-CVE-2022-3219",
+          "DEBIAN-CVE-2025-68972",
+          "DEBIAN-CVE-2026-105712",
+          "DEBIAN-CVE-2026-24882",
+          "DEBIAN-CVE-2026-57062"
+        ],
+        "pkg:deb/debian/gpgconf@2.4.7-21%2Bdeb13u1%2Bb5?arch=amd64&distro=trixie&source=gnupg2&sourceversion=2.4.7-21%2Bdeb13u1": [
+          "DEBIAN-CVE-2022-3219",
+          "DEBIAN-CVE-2025-68972",
+          "DEBIAN-CVE-2026-105712",
+          "DEBIAN-CVE-2026-24882",
+          "DEBIAN-CVE-2026-57062"
+        ],
+        "pkg:deb/debian/gpgsm@2.4.7-21%2Bdeb13u1%2Bb5?arch=amd64&distro=trixie&source=gnupg2&sourceversion=2.4.7-21%2Bdeb13u1": [
+          "DEBIAN-CVE-2022-3219",
+          "DEBIAN-CVE-2025-68972",
+          "DEBIAN-CVE-2026-105712",
+          "DEBIAN-CVE-2026-24882",
+          "DEBIAN-CVE-2026-57062"
+        ],
+        "pkg:deb/debian/less@668-1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-145754"
+        ],
+        "pkg:deb/debian/libacl1@2.3.2-2%2Bb1?arch=amd64&distro=trixie&source=acl&sourceversion=2.3.2-2": [
+          "DEBIAN-CVE-2026-54369",
+          "DEBIAN-CVE-2026-54370"
+        ],
+        "pkg:deb/debian/libapt-pkg7.0@3.0.4?arch=amd64&distro=trixie&source=apt": [
+          "DEBIAN-CVE-2011-3374"
+        ],
+        "pkg:deb/debian/libattr1@1:2.5.2-3?arch=amd64&distro=trixie&source=attr": [
+          "DEBIAN-CVE-2026-54371"
+        ],
+        "pkg:deb/debian/libblkid1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libbz2-1.0@1.0.8-6?arch=amd64&distro=trixie&source=bzip2": [
+          "DEBIAN-CVE-2026-42250"
+        ],
+        "pkg:deb/debian/libc-bin@2.41-12%2Bdeb13u6?arch=amd64&distro=trixie&source=glibc": [
+          "DEBIAN-CVE-2010-4756",
+          "DEBIAN-CVE-2018-20796",
+          "DEBIAN-CVE-2019-1010022",
+          "DEBIAN-CVE-2019-1010023",
+          "DEBIAN-CVE-2019-1010024",
+          "DEBIAN-CVE-2019-1010025",
+          "DEBIAN-CVE-2019-9192",
+          "DEBIAN-CVE-2026-145112",
+          "DEBIAN-CVE-2026-146837",
+          "DEBIAN-CVE-2026-146838",
+          "DEBIAN-CVE-2026-148716"
+        ],
+        "pkg:deb/debian/libc-l10n@2.41-12%2Bdeb13u6?arch=all&distro=trixie&source=glibc": [
+          "DEBIAN-CVE-2010-4756",
+          "DEBIAN-CVE-2018-20796",
+          "DEBIAN-CVE-2019-1010022",
+          "DEBIAN-CVE-2019-1010023",
+          "DEBIAN-CVE-2019-1010024",
+          "DEBIAN-CVE-2019-1010025",
+          "DEBIAN-CVE-2019-9192",
+          "DEBIAN-CVE-2026-145112",
+          "DEBIAN-CVE-2026-146837",
+          "DEBIAN-CVE-2026-146838",
+          "DEBIAN-CVE-2026-148716"
+        ],
+        "pkg:deb/debian/libc6@2.41-12%2Bdeb13u6?arch=amd64&distro=trixie&source=glibc": [
+          "DEBIAN-CVE-2010-4756",
+          "DEBIAN-CVE-2018-20796",
+          "DEBIAN-CVE-2019-1010022",
+          "DEBIAN-CVE-2019-1010023",
+          "DEBIAN-CVE-2019-1010024",
+          "DEBIAN-CVE-2019-1010025",
+          "DEBIAN-CVE-2019-9192",
+          "DEBIAN-CVE-2026-145112",
+          "DEBIAN-CVE-2026-146837",
+          "DEBIAN-CVE-2026-146838",
+          "DEBIAN-CVE-2026-148716"
+        ],
+        "pkg:deb/debian/libgcc-s1@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
+          "DEBIAN-CVE-2026-102010",
+          "DEBIAN-CVE-2026-114690",
+          "DEBIAN-CVE-2026-114691",
+          "DEBIAN-CVE-2026-115455",
+          "DEBIAN-CVE-2026-115456",
+          "DEBIAN-CVE-2026-125709",
+          "DEBIAN-CVE-2026-95619"
+        ],
+        "pkg:deb/debian/libgcrypt20@1.11.0-7%2Bdeb13u1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2018-6829",
+          "DEBIAN-CVE-2024-2236"
+        ],
+        "pkg:deb/debian/libgnutls30t64@3.8.9-3%2Bdeb13u4?arch=amd64&distro=trixie&source=gnutls28": [
+          "DEBIAN-CVE-2011-3389",
+          "DEBIAN-CVE-2026-127039",
+          "DEBIAN-CVE-2026-127040",
+          "DEBIAN-CVE-2026-127231",
+          "DEBIAN-CVE-2026-67693",
+          "DEBIAN-CVE-2026-88647",
+          "DEBIAN-CVE-2026-88648",
+          "DEBIAN-CVE-2026-95184",
+          "DEBIAN-CVE-2026-95210"
+        ],
+        "pkg:deb/debian/libgssapi-krb5-2@1.21.3-5%2Bdeb13u2?arch=amd64&distro=trixie&source=krb5": [
+          "DEBIAN-CVE-2018-5709",
+          "DEBIAN-CVE-2024-26458",
+          "DEBIAN-CVE-2024-26461",
+          "DEBIAN-CVE-2026-107708",
+          "DEBIAN-CVE-2026-107778",
+          "DEBIAN-CVE-2026-131917",
+          "DEBIAN-CVE-2026-131918",
+          "DEBIAN-CVE-2026-137717",
+          "DEBIAN-CVE-2026-138338",
+          "DEBIAN-CVE-2026-144713",
+          "DEBIAN-CVE-2026-144714",
+          "DEBIAN-CVE-2026-144715",
+          "DEBIAN-CVE-2026-144716"
+        ],
+        "pkg:deb/debian/libicu76@76.1-4?arch=amd64&distro=trixie&source=icu": [
+          "DEBIAN-CVE-2026-137326"
+        ],
+        "pkg:deb/debian/libk5crypto3@1.21.3-5%2Bdeb13u2?arch=amd64&distro=trixie&source=krb5": [
+          "DEBIAN-CVE-2018-5709",
+          "DEBIAN-CVE-2024-26458",
+          "DEBIAN-CVE-2024-26461",
+          "DEBIAN-CVE-2026-107708",
+          "DEBIAN-CVE-2026-107778",
+          "DEBIAN-CVE-2026-131917",
+          "DEBIAN-CVE-2026-131918",
+          "DEBIAN-CVE-2026-137717",
+          "DEBIAN-CVE-2026-138338",
+          "DEBIAN-CVE-2026-144713",
+          "DEBIAN-CVE-2026-144714",
+          "DEBIAN-CVE-2026-144715",
+          "DEBIAN-CVE-2026-144716"
+        ],
+        "pkg:deb/debian/libkrb5-3@1.21.3-5%2Bdeb13u2?arch=amd64&distro=trixie&source=krb5": [
+          "DEBIAN-CVE-2018-5709",
+          "DEBIAN-CVE-2024-26458",
+          "DEBIAN-CVE-2024-26461",
+          "DEBIAN-CVE-2026-107708",
+          "DEBIAN-CVE-2026-107778",
+          "DEBIAN-CVE-2026-131917",
+          "DEBIAN-CVE-2026-131918",
+          "DEBIAN-CVE-2026-137717",
+          "DEBIAN-CVE-2026-138338",
+          "DEBIAN-CVE-2026-144713",
+          "DEBIAN-CVE-2026-144714",
+          "DEBIAN-CVE-2026-144715",
+          "DEBIAN-CVE-2026-144716"
+        ],
+        "pkg:deb/debian/libkrb5support0@1.21.3-5%2Bdeb13u2?arch=amd64&distro=trixie&source=krb5": [
+          "DEBIAN-CVE-2018-5709",
+          "DEBIAN-CVE-2024-26458",
+          "DEBIAN-CVE-2024-26461",
+          "DEBIAN-CVE-2026-107708",
+          "DEBIAN-CVE-2026-107778",
+          "DEBIAN-CVE-2026-131917",
+          "DEBIAN-CVE-2026-131918",
+          "DEBIAN-CVE-2026-137717",
+          "DEBIAN-CVE-2026-138338",
+          "DEBIAN-CVE-2026-144713",
+          "DEBIAN-CVE-2026-144714",
+          "DEBIAN-CVE-2026-144715",
+          "DEBIAN-CVE-2026-144716"
+        ],
+        "pkg:deb/debian/liblastlog2-2@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libldap2@2.6.10%2Bdfsg-1?arch=amd64&distro=trixie&source=openldap": [
+          "DEBIAN-CVE-2015-3276",
+          "DEBIAN-CVE-2017-14159",
+          "DEBIAN-CVE-2017-17740",
+          "DEBIAN-CVE-2020-15719",
+          "DEBIAN-CVE-2026-22185"
+        ],
+        "pkg:deb/debian/libllvm19@1:19.1.7-3%2Bb1?arch=amd64&distro=trixie&source=llvm-toolchain-19&sourceversion=1:19.1.7-3": [
+          "DEBIAN-CVE-2024-7883",
+          "DEBIAN-CVE-2026-13573",
+          "DEBIAN-CVE-2026-13574"
+        ],
+        "pkg:deb/debian/libmount1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libncursesw6@6.5%2B20250216-2?arch=amd64&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/libp11-kit0@0.25.5-3?arch=amd64&distro=trixie&source=p11-kit": [
+          "DEBIAN-CVE-2026-13757",
+          "DEBIAN-CVE-2026-18938"
+        ],
+        "pkg:deb/debian/libpam-modules-bin@1.7.0-5?arch=amd64&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libpam-modules@1.7.0-5?arch=amd64&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libpam-runtime@1.7.0-5?arch=all&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libpam0g@1.7.0-5?arch=amd64&distro=trixie&source=pam": [
+          "DEBIAN-CVE-2025-8941",
+          "DEBIAN-CVE-2026-137898",
+          "DEBIAN-CVE-2026-54411"
+        ],
+        "pkg:deb/debian/libperl5.40@5.40.1-6%2Bdeb13u1?arch=amd64&distro=trixie&source=perl": [
+          "DEBIAN-CVE-2011-4116",
+          "DEBIAN-CVE-2026-139841",
+          "DEBIAN-CVE-2026-139842",
+          "DEBIAN-CVE-2026-139843",
+          "DEBIAN-CVE-2026-139845",
+          "DEBIAN-CVE-2026-148636",
+          "DEBIAN-CVE-2026-151128",
+          "DEBIAN-CVE-2026-151129",
+          "DEBIAN-CVE-2026-15534",
+          "DEBIAN-CVE-2026-40558",
+          "DEBIAN-CVE-2026-82560",
+          "DEBIAN-CVE-2026-9538"
+        ],
+        "pkg:deb/debian/libsasl2-2@2.1.28%2Bdfsg1-9?arch=amd64&distro=trixie&source=cyrus-sasl2": [
+          "DEBIAN-CVE-2026-107161",
+          "DEBIAN-CVE-2026-129483"
+        ],
+        "pkg:deb/debian/libsasl2-modules-db@2.1.28%2Bdfsg1-9?arch=amd64&distro=trixie&source=cyrus-sasl2": [
+          "DEBIAN-CVE-2026-107161",
+          "DEBIAN-CVE-2026-129483"
+        ],
+        "pkg:deb/debian/libsmartcols1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libsqlite3-0@3.46.1-7%2Bdeb13u2?arch=amd64&distro=trixie&source=sqlite3": [
+          "DEBIAN-CVE-2021-45346",
+          "DEBIAN-CVE-2025-70873",
+          "DEBIAN-CVE-2026-119371",
+          "DEBIAN-CVE-2026-119372",
+          "DEBIAN-CVE-2026-119373",
+          "DEBIAN-CVE-2026-119374",
+          "DEBIAN-CVE-2026-119375",
+          "DEBIAN-CVE-2026-119376",
+          "DEBIAN-CVE-2026-119377",
+          "DEBIAN-CVE-2026-119378",
+          "DEBIAN-CVE-2026-119379",
+          "DEBIAN-CVE-2026-119586",
+          "DEBIAN-CVE-2026-119591",
+          "DEBIAN-CVE-2026-145576",
+          "DEBIAN-CVE-2026-145577",
+          "DEBIAN-CVE-2026-152923",
+          "DEBIAN-CVE-2026-154739",
+          "DEBIAN-CVE-2026-154740",
+          "DEBIAN-CVE-2026-154741",
+          "DEBIAN-CVE-2026-154742",
+          "DEBIAN-CVE-2026-156327",
+          "DEBIAN-CVE-2026-156328",
+          "DEBIAN-CVE-2026-156329",
+          "DEBIAN-CVE-2026-156330",
+          "DEBIAN-CVE-2026-156331",
+          "DEBIAN-CVE-2026-156332",
+          "DEBIAN-CVE-2026-156333",
+          "DEBIAN-CVE-2026-156334",
+          "DEBIAN-CVE-2026-156335",
+          "DEBIAN-CVE-2026-159445",
+          "DEBIAN-CVE-2026-159446",
+          "DEBIAN-CVE-2026-159447",
+          "DEBIAN-CVE-2026-159448",
+          "DEBIAN-CVE-2026-159449",
+          "DEBIAN-CVE-2026-159450",
+          "DEBIAN-CVE-2026-159451",
+          "DEBIAN-CVE-2026-159452",
+          "DEBIAN-CVE-2026-159453",
+          "DEBIAN-CVE-2026-159454",
+          "DEBIAN-CVE-2026-159455",
+          "DEBIAN-CVE-2026-159456",
+          "DEBIAN-CVE-2026-159457",
+          "DEBIAN-CVE-2026-159458",
+          "DEBIAN-CVE-2026-159459",
+          "DEBIAN-CVE-2026-159460",
+          "DEBIAN-CVE-2026-159502",
+          "DEBIAN-CVE-2026-159503",
+          "DEBIAN-CVE-2026-159504",
+          "DEBIAN-CVE-2026-50812",
+          "DEBIAN-CVE-2026-50813"
+        ],
+        "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-120664",
+          "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-95690"
+        ],
+        "pkg:deb/debian/libstdc%2B%2B6@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
+          "DEBIAN-CVE-2026-102010",
+          "DEBIAN-CVE-2026-114690",
+          "DEBIAN-CVE-2026-114691",
+          "DEBIAN-CVE-2026-115455",
+          "DEBIAN-CVE-2026-115456",
+          "DEBIAN-CVE-2026-125709",
+          "DEBIAN-CVE-2026-95619"
+        ],
+        "pkg:deb/debian/libsystemd-shared@257.13-1~deb13u1?arch=amd64&distro=trixie&source=systemd": [
+          "DEBIAN-CVE-2013-4392",
+          "DEBIAN-CVE-2023-31437",
+          "DEBIAN-CVE-2023-31438",
+          "DEBIAN-CVE-2023-31439",
+          "DEBIAN-CVE-2026-15059",
+          "DEBIAN-CVE-2026-16742"
+        ],
+        "pkg:deb/debian/libsystemd0@257.13-1~deb13u1?arch=amd64&distro=trixie&source=systemd": [
+          "DEBIAN-CVE-2013-4392",
+          "DEBIAN-CVE-2023-31437",
+          "DEBIAN-CVE-2023-31438",
+          "DEBIAN-CVE-2023-31439",
+          "DEBIAN-CVE-2026-15059",
+          "DEBIAN-CVE-2026-16742"
+        ],
+        "pkg:deb/debian/libtinfo6@6.5%2B20250216-2?arch=amd64&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/libudev1@257.13-1~deb13u1?arch=amd64&distro=trixie&source=systemd": [
+          "DEBIAN-CVE-2013-4392",
+          "DEBIAN-CVE-2023-31437",
+          "DEBIAN-CVE-2023-31438",
+          "DEBIAN-CVE-2023-31439",
+          "DEBIAN-CVE-2026-15059",
+          "DEBIAN-CVE-2026-16742"
+        ],
+        "pkg:deb/debian/libuuid1@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/libxml2@2.12.7%2Bdfsg%2Breally2.9.14-2.1%2Bdeb13u3?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-11979",
+          "DEBIAN-CVE-2026-137067",
+          "DEBIAN-CVE-2026-137068",
+          "DEBIAN-CVE-2026-137069",
+          "DEBIAN-CVE-2026-137072",
+          "DEBIAN-CVE-2026-137073",
+          "DEBIAN-CVE-2026-137074",
+          "DEBIAN-CVE-2026-137075",
+          "DEBIAN-CVE-2026-137082",
+          "DEBIAN-CVE-2026-156182",
+          "DEBIAN-CVE-2026-6653",
+          "DEBIAN-CVE-2026-74860",
+          "DEBIAN-CVE-2026-76781",
+          "DEBIAN-CVE-2026-86138",
+          "DEBIAN-CVE-2026-86140",
+          "DEBIAN-CVE-2026-86141",
+          "DEBIAN-CVE-2026-86142",
+          "DEBIAN-CVE-2026-86143",
+          "DEBIAN-CVE-2026-86144"
+        ],
+        "pkg:deb/debian/libxslt1.1@1.1.35-1.2%2Bdeb13u3?arch=amd64&distro=trixie&source=libxslt": [
+          "DEBIAN-CVE-2015-9019",
+          "DEBIAN-CVE-2025-10911",
+          "DEBIAN-CVE-2025-11731"
+        ],
+        "pkg:deb/debian/locales@2.41-12%2Bdeb13u6?arch=all&distro=trixie&source=glibc": [
+          "DEBIAN-CVE-2010-4756",
+          "DEBIAN-CVE-2018-20796",
+          "DEBIAN-CVE-2019-1010022",
+          "DEBIAN-CVE-2019-1010023",
+          "DEBIAN-CVE-2019-1010024",
+          "DEBIAN-CVE-2019-1010025",
+          "DEBIAN-CVE-2019-9192",
+          "DEBIAN-CVE-2026-145112",
+          "DEBIAN-CVE-2026-146837",
+          "DEBIAN-CVE-2026-146838",
+          "DEBIAN-CVE-2026-148716"
+        ],
+        "pkg:deb/debian/login.defs@1:4.17.5-0%2Bdeb13u1?arch=all&distro=trixie&source=shadow": [
+          "DEBIAN-CVE-2007-5686",
+          "DEBIAN-CVE-2024-56433"
+        ],
+        "pkg:deb/debian/login@1:4.16.0-2%2Breally2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux&sourceversion=2.41.5-0%2Bdeb13u1": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/mount@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=util-linux": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:deb/debian/ncurses-base@6.5%2B20250216-2?arch=all&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/ncurses-bin@6.5%2B20250216-2?arch=amd64&distro=trixie&source=ncurses": [
+          "DEBIAN-CVE-2025-6141",
+          "DEBIAN-CVE-2025-69720"
+        ],
+        "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-120664",
+          "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-95690"
+        ],
+        "pkg:deb/debian/openssl@3.5.10-1~deb13u1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-120664",
+          "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-95690"
+        ],
+        "pkg:deb/debian/passwd@1:4.17.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=shadow": [
+          "DEBIAN-CVE-2007-5686",
+          "DEBIAN-CVE-2024-56433"
+        ],
+        "pkg:deb/debian/perl-base@5.40.1-6%2Bdeb13u1?arch=amd64&distro=trixie&source=perl": [
+          "DEBIAN-CVE-2011-4116",
+          "DEBIAN-CVE-2026-139841",
+          "DEBIAN-CVE-2026-139842",
+          "DEBIAN-CVE-2026-139843",
+          "DEBIAN-CVE-2026-139845",
+          "DEBIAN-CVE-2026-148636",
+          "DEBIAN-CVE-2026-151128",
+          "DEBIAN-CVE-2026-151129",
+          "DEBIAN-CVE-2026-15534",
+          "DEBIAN-CVE-2026-40558",
+          "DEBIAN-CVE-2026-82560",
+          "DEBIAN-CVE-2026-9538"
+        ],
+        "pkg:deb/debian/perl-modules-5.40@5.40.1-6%2Bdeb13u1?arch=all&distro=trixie&source=perl": [
+          "DEBIAN-CVE-2011-4116",
+          "DEBIAN-CVE-2026-139841",
+          "DEBIAN-CVE-2026-139842",
+          "DEBIAN-CVE-2026-139843",
+          "DEBIAN-CVE-2026-139845",
+          "DEBIAN-CVE-2026-148636",
+          "DEBIAN-CVE-2026-151128",
+          "DEBIAN-CVE-2026-151129",
+          "DEBIAN-CVE-2026-15534",
+          "DEBIAN-CVE-2026-40558",
+          "DEBIAN-CVE-2026-82560",
+          "DEBIAN-CVE-2026-9538"
+        ],
+        "pkg:deb/debian/perl@5.40.1-6%2Bdeb13u1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2011-4116",
+          "DEBIAN-CVE-2026-139841",
+          "DEBIAN-CVE-2026-139842",
+          "DEBIAN-CVE-2026-139843",
+          "DEBIAN-CVE-2026-139845",
+          "DEBIAN-CVE-2026-148636",
+          "DEBIAN-CVE-2026-151128",
+          "DEBIAN-CVE-2026-151129",
+          "DEBIAN-CVE-2026-15534",
+          "DEBIAN-CVE-2026-40558",
+          "DEBIAN-CVE-2026-82560",
+          "DEBIAN-CVE-2026-9538"
+        ],
+        "pkg:deb/debian/systemd@257.13-1~deb13u1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2013-4392",
+          "DEBIAN-CVE-2023-31437",
+          "DEBIAN-CVE-2023-31438",
+          "DEBIAN-CVE-2023-31439",
+          "DEBIAN-CVE-2026-15059",
+          "DEBIAN-CVE-2026-16742"
+        ],
+        "pkg:deb/debian/tar@1.35%2Bdfsg-3.1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2005-2541",
+          "DEBIAN-CVE-2026-18477",
+          "DEBIAN-CVE-2026-18508",
+          "DEBIAN-CVE-2026-5704"
+        ],
+        "pkg:deb/debian/util-linux@2.41.5-0%2Bdeb13u1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2022-0563",
+          "DEBIAN-CVE-2026-3184",
+          "DEBIAN-CVE-2026-76642",
+          "DEBIAN-CVE-2026-78408",
+          "DEBIAN-CVE-2026-78409",
+          "DEBIAN-CVE-2026-78410"
+        ],
+        "pkg:golang/go@1.24.6": [
+          "GO-2025-4006",
+          "GO-2025-4007",
+          "GO-2025-4008",
+          "GO-2025-4009",
+          "GO-2025-4010",
+          "GO-2025-4011",
+          "GO-2025-4012",
+          "GO-2025-4013",
+          "GO-2025-4014",
+          "GO-2025-4015",
+          "GO-2025-4155",
+          "GO-2025-4175",
+          "GO-2026-4337",
+          "GO-2026-4340",
+          "GO-2026-4341",
+          "GO-2026-4342",
+          "GO-2026-4601",
+          "GO-2026-4602",
+          "GO-2026-4603",
+          "GO-2026-4864",
+          "GO-2026-4865",
+          "GO-2026-4869",
+          "GO-2026-4870",
+          "GO-2026-4918",
+          "GO-2026-4946",
+          "GO-2026-4947",
+          "GO-2026-4970",
+          "GO-2026-4971",
+          "GO-2026-4976",
+          "GO-2026-4977",
+          "GO-2026-4980",
+          "GO-2026-4981",
+          "GO-2026-4982",
+          "GO-2026-4986",
+          "GO-2026-5026",
+          "GO-2026-5037",
+          "GO-2026-5038",
+          "GO-2026-5039",
+          "GO-2026-5856",
+          "GO-2026-5972",
+          "GO-2026-6088",
+          "GO-2026-6089",
+          "GO-2026-6090",
+          "GO-2026-6091",
+          "GO-2026-6218",
+          "GO-2026-6599",
+          "GO-2026-6600",
+          "GO-2026-6603",
+          "GO-2026-6604",
+          "GO-2026-6605",
+          "GO-2026-6607",
+          "GO-2026-6608",
+          "GO-2026-6609",
+          "GO-2026-6610",
+          "GO-2026-6611",
+          "GO-2026-6612",
+          "GO-2026-6613",
+          "GO-2026-6617",
+          "GO-2026-6809",
+          "GO-2026-6859",
+          "GO-2026-7037",
+          "GO-2026-7039",
+          "GO-2026-7049",
+          "GO-2026-7051",
+          "GO-2026-7052"
+        ],
+        "pkg:golang/golang.org/x/sys@0.1.0": [
+          "GO-2026-5024"
+        ]
+      }
+    }
+  }
+}

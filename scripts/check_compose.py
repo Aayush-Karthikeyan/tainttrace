@@ -162,6 +162,32 @@ print(*ok)""",
 }
 
 
+def _linux_gateways() -> None:
+    """On native Linux, the bridges live on the host, beside the Docker engine."""
+    if (
+        sys.platform != "linux"
+        or "docker desktop" in docker("info", "--format", "{{.OperatingSystem}}").lower()
+    ):
+        return
+    # Only listen on addresses of the fixture project's bridges and never answer requests.
+    for network in ("edge", "app", "data", "model"):
+        name = f"{TEST.name}_{network}"
+        info = json.loads(docker("network", "inspect", name))[0]
+        (gateway,) = [row["Gateway"] for row in info["IPAM"]["Config"] if "." in row["Gateway"]]
+        with socket.create_server((gateway, 0)) as listener:
+            endpoint = listener.getsockname()
+            with socket.create_connection(endpoint, timeout=2):
+                pass  # Positive control. The host can connect to this listener.
+            address = f"{gateway}:{endpoint[1]}"
+            for service in ("api", "worker", "scripted-model", "web"):
+                code = REACH["web" if service == "web" else "other"]
+                expect(
+                    f"{service}: blocked from Linux host on {network}",
+                    inside(service, code, address),
+                    "",
+                )
+
+
 def _networks() -> None:
     """Try every service, the internet and a program on this computer from every container."""
     with socket.create_server(("127.0.0.1", 0)) as windows:  # Harmless. It never answers.
@@ -186,6 +212,7 @@ def _networks() -> None:
             code = REACH["web" if service == "web" else "other"]
             found = inside(service, code, *inner, *outer).split()
             expect(f"{service}: reachable addresses", found, wanted + direct.get(service, []))
+    _linux_gateways()
     own = socket.gethostbyname(socket.gethostname())
     if not own.startswith("127."):
         with socket.socket() as probe:

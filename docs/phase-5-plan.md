@@ -1,7 +1,6 @@
 # Phase 5 plan: containers, CI and deployment
 
-**Status: plan accepted on December 26, 2026. 5A and 5B are accepted. 5C is implemented and awaits maintainer review.
-5D to 5F are plans only.**
+**5A and 5B are accepted. 5C is accepted for restricted local scripted use. 5D workflows are ready for hosted verification. 5E and 5F remain plans.**
 
 Phase 5 lets someone else start TaintTrace with one command, checks every change automatically, and teaches a small, safe
 AWS deployment. It does not change how TaintTrace decides.
@@ -158,13 +157,15 @@ the maintainer decides otherwise.
 
 ## 5D: GitHub Actions
 
+The [5D review](phase-5d-review.md) records the implementation. The hosted runs and maintainer acceptance are pending.
+
 | Workflow | Runner | Checks |
 | --- | --- | --- |
 | Python | Windows and Ubuntu | Ruff, formatting, regression tests, PostgreSQL tests, `pip check` |
 | Frontend | Ubuntu | TypeScript, ESLint, Vitest, OpenAPI consistency, production build |
-| Browser | Windows | Playwright and accessibility, with the scripted model |
-| Containers | Ubuntu | Image builds, Compose test, image vulnerability scan |
-| Security | Ubuntu, also weekly | Python and npm advisories, runtime versions, secret scan |
+| Browser jobs | Windows Edge and Ubuntu Chromium | Native and container Playwright, with scripted answers and accessibility checks |
+| Containers | Ubuntu | Image builds, native Linux isolation and Compose integration |
+| Security | Ubuntu, also weekly | Python and npm advisories, runtime releases, secret and image scans |
 
 **Windows-only tests.** File permissions (`icacls`) in `test_database.py`, the junction test in `test_evidence.py`, the
 Ctrl+Break test in `test_semgrep_integration.py`, and the PowerShell launcher. The browser test uses a Windows Python path and
@@ -178,14 +179,11 @@ Python suite in a Linux container: 685 passed and 2 Windows-only tests were skip
 - Each third-party action is pinned to a full commit SHA. In 2026 a popular scanner action was
   [compromised through moved tags](https://github.com/advisories/GHSA-69fq-xp46-6x23).
 - Each job has a time limit, and a newer push cancels the older run.
-- Artifacts are small, short-lived and only from fixtures.
+- Test artifacts stay on the disposable runner. Persistent caches and artifact uploads are disabled.
 - The held-out cases and private folders are not in Git, so CI cannot read them.
 
 **Free limits.** [Standard runners are free for public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
-A private repository would have a monthly allowance, and Windows minutes cost more. The cache limit is 10 GB. The current
-[Windows 2025 image](https://github.com/actions/runner-images) already has PostgreSQL 17.12, Node.js 24.24.0 and Python
-3.13.17. The first two equal the versions installed in 5A. The deferred CPython upgrade means that CI must select 3.13.7, or the
-maintainer decides on 3.13.17 first.
+Jobs select exact Python and Node versions and provision PostgreSQL 17.12 explicitly. The historical Windows Python version is 3.13.7. The Linux test image uses 3.13.18. See the review for expected runner time and storage usage.
 
 **Acceptance criteria**
 

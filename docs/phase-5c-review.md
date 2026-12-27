@@ -1,6 +1,6 @@
 # Checkpoint 5C: Docker Compose
 
-**Status: implemented for maintainer review.** One command starts TaintTrace in containers as a **scripted demonstration**. No AI
+**Status: [accepted for restricted local scripted use](#maintainer-acceptance).** One command starts TaintTrace in containers as a **scripted demonstration**. No AI
 model runs in it. Real reviews with GPT-OSS still use the native Windows application.
 
 | | Native Windows application | Container demonstration |
@@ -288,4 +288,13 @@ The Python tests on Linux use the test image from the [5B review](phase-5b-revie
 
 ## Before 5D
 
-The maintainer reviews and accepts 5C first. 5D then adds these checks to GitHub, and it needs its own approval.
+The maintainer accepted 5C and approved the [5D GitHub checks](phase-5d-review.md).
+
+## Maintainer acceptance
+
+Akk manually tested the Docker Desktop scripted demonstration for case
+`97e2975d-36e7-4a8f-91c8-42fe2cb0991d`. Docker storage was at `E:\Docker\DockerDesktopWSL`. The maintainer observed startup and healthy database, API, worker, scripted model and frontend services, startup-token authentication, and clear scripted-demo labels. A real Semgrep scan of the cross-file Java fixtures returned eight alerts. The maintainer observed evidence from `Orders.java` and `Keys.java`, exact citation validation, and a human decision recorded as **Retained**. The Compose stop and restart preserved the original findings, closed investigation and completed jobs.
+
+The checkpoint reported 749 Python tests passed and two skipped on each of Windows and Linux, 17 Vitest tests passed, both browser suites passed, and 84 Compose security and integration checks passed. It also reported successful interrupted-worker recovery, the unknown-memory safeguard, disabled real inference in containers, zero Docker virtual-disk growth and CAD $0 additional spending. These are reported results.
+
+The maintainer reviewed all six published 5C commits and accepted 5C for restricted local scripted demonstration use under the [risk register](#risk-register). The temporary vulnerability acceptance is limited to that use. [Checkpoint 5D](phase-5d-review.md) covers the next approved work on CI.

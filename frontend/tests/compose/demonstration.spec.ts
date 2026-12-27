@@ -61,7 +61,8 @@ test('scripted demonstration in containers, with a full stop and start', async (
   await checkPage(page);
   await page.screenshot({ path: testInfo.outputPath('scripted-investigation.png'), fullPage: true });
 
-  const { stdout } = await promisify(execFile)('../.venv/Scripts/python.exe', ['../scripts/check_compose.py', 'restart']);
+  const python = process.platform === 'win32' ? '../.venv/Scripts/python.exe' : 'python3';
+  const { stdout } = await promisify(execFile)(python, ['../scripts/check_compose.py', 'restart']);
   expect(stdout).toContain('0 problems');
   await page.reload();
   await signIn(page);

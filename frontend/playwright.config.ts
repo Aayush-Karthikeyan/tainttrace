@@ -8,7 +8,7 @@ export default defineConfig({
   fullyParallel: false,
   use: {
     baseURL: 'http://127.0.0.1:13000',
-    channel: 'msedge',
+    ...(process.platform === 'win32' ? { channel: 'msedge' } : {}),
     viewport: { width: 1440, height: 960 },
     reducedMotion: 'reduce',
     trace: 'off',

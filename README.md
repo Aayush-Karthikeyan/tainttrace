@@ -1,5 +1,7 @@
 # TaintTrace
 
+[![Python checks](https://github.com/Aayush-Karthikeyan/tainttrace/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/Aayush-Karthikeyan/tainttrace/actions/workflows/python.yml)
+
 **An evidence-first workspace for investigating Java SQL injection alerts.**
 
 A Semgrep match points to a line worth reading. It cannot explain how the query was assembled, which helper methods matter, or whether relevant code is missing. TaintTrace traces an alert to the surrounding Java methods, checks the local model's quotations against the original source, and records the reviewer's decision and rationale.
@@ -234,3 +236,5 @@ improve: the agent sent all 14 alerts to review, and no arm dismissed an alert. 
 - [Roadmap and prerequisites](docs/roadmap.md)
 - [Evaluation and feasibility pilot](docs/evaluation.md)
 - [Failure log](docs/failure-log.md)
+
+The [CI review](docs/phase-5d-review.md) covers hosted Python, frontend, browser, container and security checks and how to inspect them on GitHub.

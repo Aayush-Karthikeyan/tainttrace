@@ -1,0 +1,53 @@
+name: Containers
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  integration:
+    name: Native Linux Docker, Compose and browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install locked frontend dependencies
+        working-directory: frontend
+        run: npm ci --ignore-scripts --strict-peer-deps --no-audit --no-fund
+      - name: Install lockfile-selected Chromium and system libraries
+        working-directory: frontend
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Check build contexts using synthetic private file names
+        run: python3 -B scripts/check_images.py context
+      - name: Build pinned images
+        run: python3 -B scripts/compose.py build
+      - name: Check image contents, privilege limits and dependency separation
+        run: python3 -B scripts/check_images.py images
+      - name: Exercise the isolated Compose project
+        id: compose
+        run: python3 -B scripts/check_compose.py start security workflow recovery restart
+      - name: Test the isolated Compose project with Chromium
+        if: ${{ !cancelled() && steps.compose.outcome != '' && steps.compose.outcome != 'skipped' }}
+        working-directory: frontend
+        run: npx --no-install playwright test --config playwright.compose.config.ts
+      - name: Remove only the fixture Compose project
+        if: ${{ always() && steps.compose.outcome != '' && steps.compose.outcome != 'skipped' }}
+        run: python3 -B scripts/check_compose.py remove
