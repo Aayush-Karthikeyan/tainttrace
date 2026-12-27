@@ -1,6 +1,7 @@
 """The private server, its schema versions and its permissions, on a real temporary server."""
 
 import json
+import os
 from subprocess import run
 from uuid import uuid4
 
@@ -76,11 +77,17 @@ def test_the_server_is_local_private_and_needs_a_password(cluster, tmp_path):
     assert password not in cluster.database.conninfo(APP)
     wrong = tmp_path / f"{APP}.pgpass"
     wrong.write_text(f"127.0.0.1:{cluster.port}:*:{APP}:wrong\n", encoding="ascii")
+    wrong.chmod(0o600)  # Outside Windows, libpq skips a file that others can read.
     with pytest.raises(DatabaseProblem, match="did not accept"):
         Database(tmp_path, cluster.port, "postgres").connect(APP)
 
 
-def test_other_windows_accounts_cannot_read_the_server_folder(cluster):
+def test_other_accounts_cannot_read_the_server_folder(cluster):
+    if os.name != "nt":
+        files = [cluster.database.password_file(role) for role in (ADMIN, OWNER, APP)]
+        assert cluster.home.stat().st_mode & 0o777 == 0o700
+        assert {file.stat().st_mode & 0o777 for file in files} == {0o600}
+        return
     shown = run(["icacls", str(cluster.home)], capture_output=True, text=True).stdout
     entries = [line for line in shown.replace(str(cluster.home), "").splitlines() if ":(" in line]
     assert len(entries) == 3 and "(I)" not in shown  # This account, the system, administrators.

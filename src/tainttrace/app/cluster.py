@@ -23,7 +23,11 @@ HOST, PORT, NAME = "127.0.0.1", 54329, "tainttrace"
 HOME = Path(".local/postgres")
 MAJOR = "17"
 ADMIN, OWNER, APP = "tainttrace_admin", "tainttrace_owner", "tainttrace_app"
-_INSTALLED = Path(r"C:\Program Files\PostgreSQL") / MAJOR / "bin"
+_INSTALLED = (
+    (Path(r"C:\Program Files\PostgreSQL") if os.name == "nt" else Path("/usr/lib/postgresql"))
+    / MAJOR
+    / "bin"
+)  # The second one is the usual folder on Debian.
 _SYSTEM, _ADMINISTRATORS = "*S-1-5-18", "*S-1-5-32-544"
 
 # Errors are logged as short codes. Statements and row values could contain source text.
@@ -41,6 +45,8 @@ log_error_verbosity = terse
 log_min_error_statement = panic
 log_statement = 'none'
 """
+if os.name != "nt":  # TaintTrace connects over loopback only. A socket needs a shared folder.
+    _SETTINGS += "unix_socket_directories = ''\n"
 
 
 class DatabaseProblem(ValueError):
@@ -187,7 +193,9 @@ class Cluster:
         passwords = {role: secrets.token_urlsafe(32) for role in (ADMIN, OWNER, APP)}
         for role, password in passwords.items():
             line = f"{HOST}:{self.port}:*:{role}:{password}\n"
-            self.database.password_file(role).write_text(line, encoding="ascii", newline="\n")
+            file = self.database.password_file(role)
+            file.write_text(line, encoding="ascii", newline="\n")
+            file.chmod(0o600)  # Outside Windows, libpq ignores a file that others can read.
         first = self.home / "first-password"
         first.write_text(passwords[ADMIN], encoding="ascii")
         try:

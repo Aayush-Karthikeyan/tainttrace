@@ -244,6 +244,22 @@ def test_symlink_to_an_inside_file_is_rejected(tree):
         reader.list_java_files()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="The junction test covers folder links on Windows.")
+def test_folder_symlink_cannot_expose_an_external_directory(tree):
+    outside = tree.parent / "outside"
+    outside.mkdir()
+    (outside / "Outside.java").touch()
+    link = tree / "alias"
+    link.symlink_to(outside, target_is_directory=True)
+    reader = RepositoryEvidence(tree)
+    with pytest.raises(EvidenceError):
+        reader.read_span("alias/Outside.java", 1, 1)
+    with pytest.raises(EvidenceError):
+        reader.list_java_files()
+    with pytest.raises(EvidenceError):
+        RepositoryEvidence(link)
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows junction")
 def test_junction_cannot_expose_an_external_directory(tree):
     from _winapi import CreateJunction
