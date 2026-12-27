@@ -213,6 +213,8 @@ improve: the agent sent all 14 alerts to review, and no arm dismissed an alert. 
 - [Manual walkthrough](docs/walkthrough.md): the scanner, the resolver and the first agent, step by step
 - [Database walkthrough](docs/database-walkthrough.md): the private PostgreSQL server and its tables
 - [Phase 4 plan](docs/phase-4-plan.md)
+- [Phase 5 plan](docs/phase-5-plan.md): containers, CI and deployment
+- [Dependency security review](docs/phase-5a-review.md)
 - [Architecture and MVP scope](docs/architecture.md)
 - [Roadmap and prerequisites](docs/roadmap.md)
 - [Evaluation and feasibility pilot](docs/evaluation.md)
