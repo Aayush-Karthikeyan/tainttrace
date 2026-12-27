@@ -22,6 +22,7 @@ from tainttrace.app.worker import Worker
 from tainttrace.local_model import LocalModel
 
 ROOT = Path(__file__).resolve().parents[3]
+os.chdir(ROOT)  # The project tool settings are relative to the repository root.
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "scripts"))
 

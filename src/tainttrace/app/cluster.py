@@ -17,6 +17,8 @@ import psycopg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
+from tainttrace.app.tools import CONFIG, POSTGRES, ToolProblem, chosen_folder
+
 HOST, PORT, NAME = "127.0.0.1", 54329, "tainttrace"
 HOME = Path(".local/postgres")
 MAJOR = "17"
@@ -91,13 +93,18 @@ class Database:
 
 def programs() -> Path:
     """Find the installed PostgreSQL programs and check their major version."""
-    chosen = os.environ.get("TAINTTRACE_PG_BIN")
+    try:
+        chosen = chosen_folder(POSTGRES)
+    except ToolProblem as error:
+        raise DatabaseProblem(str(error)) from error
     found = shutil.which("postgres")
-    folder = Path(chosen) if chosen else _INSTALLED
+    folder = chosen or _INSTALLED
     if not chosen and not folder.is_dir() and found:
         folder = Path(found).parent
     if not (folder / "initdb.exe").is_file() and not (folder / "initdb").is_file():
-        raise DatabaseProblem(f"PostgreSQL {MAJOR} was not found. Set TAINTTRACE_PG_BIN.")
+        raise DatabaseProblem(
+            f"PostgreSQL {MAJOR} was not found in {folder}. Set {POSTGRES} or {CONFIG}."
+        )
     if f" {MAJOR}." not in version(folder):
         raise DatabaseProblem(f"PostgreSQL {MAJOR} is required. Found: {version(folder)}.")
     return folder

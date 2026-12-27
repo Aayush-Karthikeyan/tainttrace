@@ -15,12 +15,15 @@ import psycopg
 import sqlalchemy as sa
 
 from tainttrace.app.cluster import HOST, PORT, Cluster, DatabaseProblem, port_is_free, programs
+from tainttrace.app.cluster import version as postgres_version
 from tainttrace.app.config import CONFIG, ConfigProblem, load
 from tainttrace.app.schema import upgrade
+from tainttrace.app.tools import NODE, ToolProblem, chosen_folder
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
 API_PORT, WEB_PORT = 8000, 3000
+NODE_MINIMUM = (24, 24, 0)
 OPENER = build_opener(ProxyHandler({}))
 
 
@@ -68,23 +71,31 @@ def stop_child(process, name: str, seconds: int, *, exit_codes=(0,)) -> bool:
         return False
 
 
+def find_node() -> tuple[str, str]:
+    """Return the project's Node.js, or the one on PATH when no folder is configured."""
+    folder = chosen_folder(NODE)
+    node = shutil.which("node", path=folder) if folder else shutil.which("node")
+    if not node:
+        raise RuntimeError(f"Node.js 24 was not found{f' in {folder}' if folder else ''}.")
+    version = subprocess.check_output([node, "--version"], text=True, timeout=10).strip()
+    parts = tuple(map(int, version.removeprefix("v").split(".")))
+    if not NODE_MINIMUM <= parts < (25,):
+        needed = ".".join(map(str, NODE_MINIMUM))
+        raise RuntimeError(f"Use Node.js {needed} or later in the Node 24 series. Found {version}.")
+    return node, version
+
+
 def check():
     if sys.version_info[:2] != (3, 13):
         raise RuntimeError("Use the repository's Python 3.13 environment.")
-    node = shutil.which("node")
-    if not node:
-        raise RuntimeError("Node.js 24 is required.")
-    version = subprocess.check_output([node, "--version"], text=True, timeout=10).strip()
-    parts = tuple(map(int, version.removeprefix("v").split(".")))
-    if not (24, 13, 1) <= parts < (25,):
-        raise RuntimeError("Use Node.js 24.13.1 or later in the Node 24 series.")
-    programs()
+    node, version = find_node()
+    postgres = postgres_version(programs())
     if not (Path(sys.executable).parent / "semgrep.exe").is_file():
         raise RuntimeError("Install the repository's pinned Python requirements first.")
     if not (FRONTEND / "node_modules/next/dist/bin/next").is_file():
         raise RuntimeError("Run npm.cmd ci --ignore-scripts --strict-peer-deps in frontend first.")
     load(CONFIG)
-    print(f"Prerequisites ready. Node.js {version} and authorized project configuration found.")
+    print(f"Prerequisites ready. Node.js {version}, {postgres} and project configuration found.")
     return node
 
 
@@ -211,6 +222,7 @@ def main():
     except (
         ConfigProblem,
         DatabaseProblem,
+        ToolProblem,
         RuntimeError,
         OSError,
         subprocess.SubprocessError,
