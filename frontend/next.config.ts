@@ -3,6 +3,8 @@ import type { NextConfig } from 'next';
 const config: NextConfig = {
   poweredByHeader: false,
   distDir: process.env.TAINTTRACE_BROWSER_TEST === 'isolated' ? '.next-e2e' : '.next',
+  // Only the image build needs the standalone server. The native workflow uses next start.
+  output: process.env.TAINTTRACE_IMAGE_BUILD === '1' ? 'standalone' : undefined,
   devIndicators: false,
   experimental: { cpus: 2 },
   async headers() {

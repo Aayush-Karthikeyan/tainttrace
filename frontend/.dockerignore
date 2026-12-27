@@ -1,0 +1,13 @@
+# An allowlist, like the one in the repository root.
+**
+!package.json
+!package-lock.json
+!next.config.ts
+!postcss.config.mjs
+!tsconfig.json
+!scripts/next.mjs
+!src/**/*.ts
+!src/**/*.tsx
+!src/**/*.css
+**/*.test.ts
+**/*.test.tsx
