@@ -1,7 +1,10 @@
 """The private server, its schema versions and its permissions, on a real temporary server."""
 
+import getpass
 import json
 import os
+import shutil
+import socket
 from subprocess import run
 from uuid import uuid4
 
@@ -12,11 +15,13 @@ pytest.importorskip("alembic", reason="The database packages are not installed."
 import sqlalchemy as sa
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
+from conftest import server_report
 from psycopg import errors
 
 from tainttrace.app import schema
 from tainttrace.app.cluster import ADMIN, APP, OWNER, Cluster, Database, DatabaseProblem
 from tainttrace.app.tables import SCHEMA, metadata
+from tainttrace.app.tools import restrict
 
 TABLES = {"scans", "findings", "investigations", "review_events", "jobs"}
 
@@ -106,6 +111,55 @@ def test_creating_a_server_never_overwrites_files_or_takes_a_used_port(cluster, 
     assert not (tmp_path / "other").exists()
     with pytest.raises(DatabaseProblem, match="does not exist"):
         Cluster(tmp_path / "other", cluster.port).start()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows access rights")
+def test_a_server_can_be_created_below_folders_that_only_administrators_may_open(tmp_path):
+    """The hosted Windows job. An administrator runs it, and pytest makes its folders private.
+
+    PostgreSQL gives up the administrator rights first. It then has the access that a normal account
+    has here: its own folder, and none of the folders above it.
+    """
+    parents = [tmp_path / "a", tmp_path / "a/b", tmp_path / "a/b/c"]
+    home = parents[-1] / "server"
+    home.mkdir(parents=True)
+    restrict(home)
+    administrators = [f"*{sid}:(OI)(CI)F" for sid in ("S-1-5-18", "S-1-5-32-544")]
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        server = Cluster(home, probe.getsockname()[1])
+    try:
+        for folder in reversed(parents):
+            words = ["icacls", str(folder), "/inheritance:r", "/grant:r", *administrators]
+            run(words, capture_output=True, check=True)
+        server.create(extra_settings="fsync = off\n")
+        assert server.start()
+        server.create_roles()
+        assert server.create_database("private").connect(APP).execute("SELECT 1").fetchone() == (1,)
+        shown = run(["icacls", str(server.data)], capture_output=True, text=True).stdout
+        assert shown.count(":(I)") == 3  # The three entries of the server folder, and no other.
+    except DatabaseProblem as error:
+        pytest.fail(server_report(server, error))
+    finally:
+        server.stop()
+        for folder in parents:
+            run(["icacls", str(folder), "/reset"], capture_output=True, check=True)
+        shutil.rmtree(parents[0])
+
+
+def test_a_failed_server_is_explained_without_passwords_or_the_account(tmp_path):
+    server = Cluster(tmp_path / "server", 1)
+    server.home.mkdir()
+    server.database.password_file(APP).write_text("127.0.0.1:1:*:x:the-password\n", "ascii")
+    server.tools.write_text(
+        "old line\n" * 40 + f'owned by user "{getpass.getuser()}"\n'
+        f"initdb: error: {server.data.as_posix()} the-password\n",
+        encoding="utf-8",
+    )
+    report = server_report(server, DatabaseProblem(f"Read {server.tools}."))
+    assert "initdb: error: <server>/data <password>" in report and "<account>" in report
+    assert "the-password" not in report and str(tmp_path) not in report
+    assert getpass.getuser() not in report and report.count("old line") == 23
 
 
 def test_server_log_never_contains_statements_or_values(cluster, database):

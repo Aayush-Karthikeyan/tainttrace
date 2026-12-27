@@ -1,12 +1,36 @@
 """A temporary PostgreSQL server for the database tests. No existing server is ever used."""
 
+import getpass
 import shutil
 import socket
+import subprocess
 from itertools import count
+from pathlib import Path
 
 import pytest
 
 _NUMBERS = count(1)
+
+
+def server_report(server, error) -> str:
+    """The end of the server's own logs, without its passwords or the name of this account.
+
+    The folder is deleted after the tests, so a hosted run could otherwise not say what went wrong.
+    """
+    lines = [f"The temporary PostgreSQL server cannot be used. {error}"]
+    for log in (server.tools, server.log):
+        if log.is_file():
+            text = log.read_text(encoding="utf-8", errors="replace")
+            lines += [f"--- {log.name}", *text.splitlines()[-25:]]
+    report = "\n".join(lines)
+    hidden = {file.read_text("ascii").strip().rsplit(":", 1)[1]: "<password>"
+              for file in server.home.glob("*.pgpass")}  # fmt: skip
+    for folder, name in ((server.home, "<server>"), (Path.home(), "<home>")):
+        hidden |= {str(folder): name, folder.as_posix(): name}
+    hidden[getpass.getuser()] = "<account>"
+    for value, name in hidden.items():
+        report = report.replace(value, name)
+    return report
 
 
 @pytest.fixture(scope="session")
@@ -23,14 +47,18 @@ def cluster(tmp_path_factory):
         port = probe.getsockname()[1]
     server = Cluster(tmp_path_factory.mktemp("postgres") / "server", port)
     try:
-        # The files are deleted afterwards, so waiting for the disk is not needed.
-        server.create(extra_settings="fsync = off\nfull_page_writes = off\n")
-        server.start()
-        server.create_roles()
+        try:
+            # The files are deleted afterwards, so waiting for the disk is not needed.
+            server.create(extra_settings="fsync = off\nfull_page_writes = off\n")
+            server.start()
+            server.create_roles()
+        except (DatabaseProblem, subprocess.TimeoutExpired) as error:
+            pytest.fail(server_report(server, error), pytrace=False)
         yield server
     finally:
         server.stop()
-        shutil.rmtree(server.home)
+        if server.home.exists():
+            shutil.rmtree(server.home)
 
 
 @pytest.fixture

@@ -174,6 +174,9 @@ class Cluster:
             file = self.database.password_file(role)
             file.write_text(line, encoding="ascii", newline="\n")
             file.chmod(0o600)  # Outside Windows, libpq ignores a file that others can read.
+        # As an administrator, Windows initdb gives up those rights and then cannot look through a
+        # parent folder that only administrators may open. A folder that exists needs no such search.
+        self.data.mkdir()
         first = self.home / "first-password"
         first.write_text(passwords[ADMIN], encoding="ascii")
         try:
