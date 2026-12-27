@@ -89,3 +89,8 @@ Benchmark evaluation begins in Phase 1B. For each verified failure, record the r
 | --- | --- | --- |
 | Runtime versions | The 4E review checked packages and PostgreSQL. It did not check Node.js or CPython, and both are behind their security releases. | Added both to the 5A review. The Phase 5 plan checks runtime versions in CI every week. |
 | Memory check on Linux | `free_memory()` returns "unknown" outside Windows, and unknown counts as enough. The 16 GB rule would be off in a Linux container. | Not a fault in the supported Windows setup. Recorded as a requirement for 5C. |
+| Lockfile description | The 5A review said that `requirements-win.lock` contains hashes. It has version pins only. The error was found in an independent check by the maintainer. | Corrected the documents. No installation from this file is described as hash-verified. Linux lockfiles with hashes belong to 5B. |
+| PostgreSQL download | The approved build 17.12-1 was no longer the current one. EDB had published builds 2 to 4 with security updates for bundled libraries. | Read EDB's change log and used build 4 of the same PostgreSQL release. |
+| Program folder setting | `TAINTTRACE_PG_BIN` lasts for one terminal. The next one would have used 17.9 again without a message. | Added `.local/app/tools.json` for the same setting. A wrong folder stops with an error, and tests cover this. |
+| Browser test folder | The browser test services ran from `frontend` and would have missed the new file. | They now change to the repository root first, as the launcher does. |
+| Precautionary `REINDEX` | The review suggested rebuilding the private indexes. The release notes name index types that the database does not use. | Checked every index on a copy, found no fault, and did not rebuild. |

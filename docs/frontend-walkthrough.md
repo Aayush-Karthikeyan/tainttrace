@@ -36,9 +36,10 @@ Use PowerShell in the TaintTrace repository. Install the Python environment from
    .\.venv\Scripts\python.exe -m tainttrace app worker
    ```
 
-5. In a fourth terminal, use the locked npm dependencies and start the production build.
+5. In a fourth terminal, use the locked npm dependencies and start the production build. The first line selects the project's Node.js from the [tool settings](setup.md#choose-the-program-folders). Skip it if Node.js 24.24.0 or a newer Node 24 is already on your `PATH`.
 
    ```powershell
+   . .\scripts\use-tools.ps1
    Set-Location frontend
    $env:NEXT_TELEMETRY_DISABLED = '1'
    npm.cmd ci --ignore-scripts --strict-peer-deps
@@ -87,6 +88,7 @@ Run the backend checks from the repository root, then change to `frontend` for t
 .\.venv\Scripts\ruff.exe format --check src tests frontend/tests/e2e/services.py
 .\.venv\Scripts\python.exe -m pip check
 
+. .\scripts\use-tools.ps1
 Set-Location frontend
 $env:NEXT_TELEMETRY_DISABLED = '1'
 npm.cmd audit --audit-level=low

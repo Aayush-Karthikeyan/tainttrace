@@ -1,6 +1,28 @@
 # Windows setup
 
-TaintTrace uses CPython 3.13, Node.js 24.13.1 or a newer Node 24 release, and PostgreSQL 17 tools. Use the locked versions in the project. The security review found that PostgreSQL 17.9 is behind the supported 17.12 release. It also found that Node.js 24.13.1 is behind the 24.24.0 security release. For a fresh setup, choose the patched PostgreSQL 17 and Node.js 24 releases. TaintTrace itself has been tested with PostgreSQL 17.9 and Node.js 24.13.1. [Security review](phase-5a-review.md)
+TaintTrace uses CPython 3.13, Node.js 24.24.0 or a newer Node 24 release, and PostgreSQL 17 tools. It is tested with CPython 3.13.7, Node.js 24.24.0 and PostgreSQL 17.12. Use PostgreSQL 17.12 or a newer 17 release, because earlier ones have known security faults. [Security review](phase-5a-review.md)
+
+## Choose the program folders
+
+PostgreSQL and Node.js can live in folders of their own, beside other installations. TaintTrace then uses these folders and leaves the others alone. Download the [PostgreSQL archive](https://www.enterprisedb.com/download-postgresql-binaries) and the [Node.js ZIP archive](https://nodejs.org/dist/latest-v24.x/), compare each file with the publisher's SHA-256 checksum, and unpack them. Then create `.local/app/tools.json`:
+
+```json
+{
+  "TAINTTRACE_PG_BIN": "D:/tainttrace-tools/postgresql-17.12-4/pgsql/bin",
+  "TAINTTRACE_NODE_BIN": "D:/tainttrace-tools/node-v24.24.0-win-x64"
+}
+```
+
+- The file stays on this computer and is read in every new terminal. Run TaintTrace commands from the repository folder.
+- An environment variable with the same name wins for that terminal.
+- Without the file, TaintTrace uses `C:/Program Files/PostgreSQL/17` and the Node.js on `PATH`.
+- A wrong folder is an error. TaintTrace does not switch to another version silently.
+
+The launcher finds both programs itself. Before you type `npm.cmd` commands by hand, run this in the same terminal. The dot at the start matters:
+
+```powershell
+. .\scripts\use-tools.ps1
+```
 
 ## Install once
 
@@ -12,6 +34,8 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --no-deps --no-build-isolation -e .
 npm.cmd --prefix frontend ci --ignore-scripts --strict-peer-deps
 ```
+
+`requirements-win.lock` pins exact versions. It holds no package hashes, so pip does not compare the packages with recorded checksums. Lockfiles with hashes for Linux are planned for Checkpoint 5B.
 
 Create `.local/app/projects.json` with the project's authorized source roots. For practice, use only the checked-in Java fixtures. The configuration stays local.
 
@@ -53,7 +77,7 @@ Run `.\scripts\local.ps1 status` in another terminal to see the private database
 | `status` | Reports the named private cluster and whether a loopback listener is present. A listener alone does not establish service identity or health. |
 | Ctrl+C | Closes the launcher's private shutdown pipes in reverse order. Only the children started by this launcher receive the shutdown request. PostgreSQL is stopped if this launcher started it. |
 
-The launcher installs nothing. If a port is in use, identify the existing listener in the terminal that started it. The private PostgreSQL cluster uses `.local/postgres` and port 54329. It is distinct from your personal PostgreSQL service. The [manual walkthrough](frontend-walkthrough.md#start-the-four-local-processes) keeps all four process commands visible.
+The launcher installs nothing. If a port is in use, identify the existing listener in the terminal that started it. The private PostgreSQL cluster uses `.local/postgres` and port 54329. It is distinct from your personal PostgreSQL service. `.\.venv\Scripts\python.exe -m tainttrace db status` shows which PostgreSQL programs and version are in use. The [manual walkthrough](frontend-walkthrough.md#start-the-four-local-processes) keeps all four process commands visible.
 
 ## Verify a clean application setup
 

@@ -1,6 +1,7 @@
 # Phase 5 plan: containers, CI and deployment
 
-**Status: Checkpoint 5A review complete, remediation awaiting approval. 5B to 5F are plans only.** Written December 26, 2026.
+**Status: plan accepted on December 26, 2026. The approved 5A upgrades are complete and await maintainer acceptance. 5B to 5F are plans
+only.**
 
 Phase 5 lets someone else start TaintTrace with one command, checks every change automatically, and teaches a small, safe
 AWS deployment. It does not change how TaintTrace decides.
@@ -17,7 +18,7 @@ AWS deployment. It does not change how TaintTrace decides.
 
 | Checkpoint | Result | Needs first | New storage, estimated | Cost |
 | --- | --- | --- | --- | --- |
-| 5A | Reviewed and patched dependencies | Phase 4 | About 1.2 GB on `D:` | CAD $0 |
+| 5A | Reviewed and patched dependencies | Phase 4 | 0.7 GB on `D:`, measured | CAD $0 |
 | 5B | Three hardened images | 5A | 3 to 5 GB on `E:`, with 5C | CAD $0 |
 | 5C | One-command Compose application | 5B | Below 0.5 GB for data | CAD $0 |
 | 5D | Automated checks on GitHub | 5B and 5C for the container jobs | None locally | CAD $0 while the repository is public |
@@ -28,7 +29,7 @@ Free space on December 26, 2026: 113 GB on `C:`, 321 GB on `D:`, 217 GB on `E:`.
 
 ## 5A: dependency and platform security
 
-The findings, exact versions and approval requests are in the [5A review](phase-5a-review.md).
+The findings, decisions, results and accepted risks are in the [5A review](phase-5a-review.md).
 
 **Acceptance criteria**
 
@@ -38,8 +39,9 @@ The findings, exact versions and approval requests are in the [5A review](phase-
 - `requirements-win.lock` changes only in the approved entry. The Phase 3.2 hashes stay equal.
 - Accepted findings have a reason, a mitigation and a review trigger.
 
-**Risks.** A new PostgreSQL build could fail to open the cluster; the cold copy covers this. The Node.js installer replaces
-the current version for all projects. **Approval boundary:** requests A1 to A5 in the review.
+**Risks.** The deferred CPython upgrade and two Semgrep dependencies stay as accepted risks, with a date to look again. The
+project folder on `D:` does not update itself, so each new security release needs a manual step. **Approval boundary:** any
+further upgrade.
 
 ## 5B: Docker images
 
@@ -52,12 +54,14 @@ One Dockerfile builds two Python targets from a shared base. A second Dockerfile
 | `web` | `node:24.24.0-trixie-slim` | Next.js standalone build | Non-root |
 | Database | `postgres:17.12-trixie`, unchanged | Official image | Its own `postgres` user |
 
-One image for API and worker would be simpler. Two targets are better here because they keep Semgrep, and the unfixed mcp and
+The maintainer approved separate API and worker images as the direction. The implementation needs its own approval. One image would
+be simpler. Two targets are better here because they keep Semgrep, and the unfixed mcp and
 wcmatch findings, out of the service that answers requests.
 
 **Acceptance criteria**
 
-- Two new Linux lockfiles have exact versions and hashes. Shared packages have the same versions as the Windows lock.
+- Two new Linux lockfiles have exact versions and package hashes, and installation checks the hashes. The Windows lockfile has
+  versions only. Shared packages have the same versions as the Windows lock.
 - Base images are pinned by digest. Builds have several stages, and the final images have no compiler, test tool or npm.
 - Every container works as a non-root user with a read-only root, no added capabilities and `no-new-privileges`. Only named
   temporary folders are writable.
@@ -100,7 +104,7 @@ Only `web` publishes a port, and only on `127.0.0.1`. Without that address, Dock
 | The API accepts only loopback Host and Origin names | Allow the one internal name `api:8000` by configuration. Origin rules do not change |
 | The website calls a fixed API address | Add one server-side setting, checked against a fixed list |
 | The Ollama address is fixed in an evaluated module | Inject another transport from outside. The evaluated module and its settings stay the same |
-| **The 16 GB memory check does nothing on Linux.** `free_memory()` returns "unknown" there, and unknown is accepted | In container mode, unknown must mean "do not start the model". The worker then needs a trusted reading of Windows memory |
+| **The 16 GB memory check does nothing on Linux.** `free_memory()` returns "unknown" there, and unknown is accepted | **Mandatory for 5C:** in a container, unknown must mean "do not start the model". The worker then needs a trusted reading of Windows memory |
 | Docker and the model compete for memory. WSL may use about half of the 31 GB | Measure first. If 16 GB cannot stay free, containers use scripted responses and live reviews stay native |
 | The worker needs time to finish a review | Use an init process and a stop period of 240 seconds. After a forced stop, the normal recovery runs |
 
@@ -125,6 +129,8 @@ containers use scripted responses and live reviews stay native.
 
 **Acceptance criteria**
 
+- **Mandatory:** when a container cannot measure free memory, real model inference is refused. A test proves it. The 16 GB rule
+  does not change.
 - One documented command starts the application, and one stops it.
 - A scripted investigation works from import to decision. It survives a restart, and an interrupted job recovers.
 - From another device, no port answers. From inside `web`, the database does not answer.
@@ -165,7 +171,8 @@ tests look portable. That is a reading of the code and has not been tried on Lin
 **Free limits.** [Standard runners are free for public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 A private repository would have a monthly allowance, and Windows minutes cost more. The cache limit is 10 GB. The current
 [Windows 2025 image](https://github.com/actions/runner-images) already has PostgreSQL 17.12, Node.js 24.24.0 and Python
-3.13.17. These are the versions proposed in 5A.
+3.13.17. The first two equal the versions installed in 5A. The deferred CPython upgrade means that CI must select 3.13.7, or the
+maintainer decides on 3.13.17 first.
 
 **Acceptance criteria**
 
@@ -227,6 +234,7 @@ logs in the used region. Check the bill the next day and again after a week.
 
 **Acceptance criteria**
 
+- The accepted mcp and wcmatch risks are assessed again.
 - Credits, plan, region, exact price and end time are written down before approval.
 - A port scan from outside finds nothing open. The scripted workflow works through the private tunnel.
 - Teardown is complete on the same day, and the final cost is recorded.
@@ -252,8 +260,8 @@ and explicit approval, with a maximum cost and an end time. This plan is not tha
 
 | Decision | Recommendation | Needed before |
 | --- | --- | --- |
-| 5A upgrades A1 to A5 | Approve A1, A2, A3 and A5. A4 is optional | 5A remediation |
-| Separate API and worker images | Yes, from one Dockerfile | 5B |
+| 5A upgrades A1 to A5 | Decided: A1, A2 and A3 approved and done, A4 deferred, A5 accepted for now | Done |
+| Separate API and worker images | Direction approved, from one Dockerfile | 5B |
 | Live model from containers | Only after the memory and connection tests | 5C |
 | Repository stays public | Yes, which keeps standard runners free | 5D |
 | AWS demonstration | Decide after 5D and the credit check | 5E |

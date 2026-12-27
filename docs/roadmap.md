@@ -21,7 +21,7 @@
 | 4C.1. Reliability and security corrections | Corrections after an independent review of 4C, stronger tests, a complete API description | Complete. [Result](phase-4-plan.md#checkpoints). Every finding is corrected and the tests were checked with mutation probes. |
 | 4D. Local frontend | Findings, investigation and status pages, tested through the local API | Complete. [Walkthrough](frontend-walkthrough.md). |
 | 4E. Hardening | Local setup, accessibility, defensive corrections and live fixture verification | Complete. The maintainer [accepted Phase 4](phase-4e-review.md#maintainer-acceptance) on December 26, 2026. Open advisories moved to 5A. |
-| 5A. Dependency and platform security | Review of every open advisory, then approved upgrades | [Review complete](phase-5a-review.md). Upgrades await approval. |
+| 5A. Dependency and platform security | Review of every open advisory, then approved upgrades | Implemented for maintainer review. pip, PostgreSQL and Node.js are [upgraded and verified](phase-5a-review.md#remediation-record). CPython is deferred. Two Semgrep dependencies are [accepted risks](phase-5a-review.md#accepted-risks). |
 | 5B to 5F. Delivery | Containers, Compose, CI quality and security checks, optional approved AWS deployment, final verification | [Planned](phase-5-plan.md). Each checkpoint needs approval. |
 | 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
 | 7. Release | Measured results, limitations, demonstration and licensing review | Planned |
@@ -46,7 +46,7 @@ result.
 
 The maintainer accepted Phase 4 on December 26, 2026, after a live review and a restart check. The [acceptance record](phase-4e-review.md#maintainer-acceptance) lists what was verified.
 
-The [Phase 5 plan](phase-5-plan.md) has six checkpoints. The [5A security review](phase-5a-review.md) is complete and no version was changed. Next, the maintainer decides on its approval requests A1 to A5. Checkpoint 5B starts only after 5A is closed.
+The [Phase 5 plan](phase-5-plan.md) has six checkpoints. The approved [5A upgrades](phase-5a-review.md#remediation-record) are complete and tested. Next, the maintainer reviews them. Checkpoint 5B starts only after 5A is closed.
 
 ## Cost and deployment
 

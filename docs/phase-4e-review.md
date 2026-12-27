@@ -10,7 +10,7 @@ The maintainer accepted Phase 4, including Checkpoint 4E, on December 26, 2026. 
 - a submitted human decision, which retained and closed the case;
 - the local launcher and an application restart. The original investigation and its complete review history were still there afterwards.
 
-The dependency findings below stay open. The [5A review](phase-5a-review.md) continues them. It also adds two findings that this report missed: Node.js 24.13.1 and CPython 3.13.7 are behind their security releases.
+The dependency findings below stay open. The [5A review](phase-5a-review.md) continues them. It also adds two findings that this report missed: Node.js 24.13.1 and CPython 3.13.7 are behind their security releases. PostgreSQL, Node.js and pip were [upgraded in 5A](phase-5a-review.md#remediation-record).
 
 ## Verified live demonstration
 

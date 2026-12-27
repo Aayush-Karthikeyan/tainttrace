@@ -23,7 +23,8 @@ tt() { local action=$1; shift; python -m tainttrace review "$action" "$DEMO/sour
 
 On a new computer, install PostgreSQL 17, follow the [setup steps](../README.md#windows-development), and run `db init` once. It
 creates the private server and never overwrites an existing one. If the PostgreSQL programs are not in their usual
-folder, set `TAINTTRACE_PG_BIN` to the folder that holds `postgres.exe`.
+folder, set `TAINTTRACE_PG_BIN` to the folder that holds `postgres.exe`. The [setup guide](setup.md#choose-the-program-folders)
+shows how to keep this setting for new terminals.
 
 ## 1. Take a fingerprint of your other PostgreSQL
 

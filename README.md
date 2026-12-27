@@ -51,7 +51,7 @@ The separate Phase 4E live demonstration reviewed one fixture in the production 
 
 ## Windows development
 
-Use CPython 3.13 on x64 Windows. From Git Bash in the project root, create the isolated environment and install the tested dependency versions.
+Use CPython 3.13 on x64 Windows. From Git Bash in the project root, create the isolated environment and install the tested dependency versions. The lockfile pins versions and does not contain package hashes. Node.js 24.24.0 or a newer Node 24 release is needed for the website.
 
 ```bash
 py -3.13 -m venv .venv
@@ -122,8 +122,8 @@ Follow the [review walkthrough](docs/review-walkthrough.md) to try each part, in
 
 ### Optional: save reviews in PostgreSQL
 
-The web application needs a database server. TaintTrace can run its own private one with an installed PostgreSQL
-17. It uses a separate folder and port and does not touch any other PostgreSQL on the computer.
+The web application needs a database server. TaintTrace can run its own private one with PostgreSQL 17 programs.
+Use 17.12 or newer, which can stay in a [folder of its own](docs/setup.md#choose-the-program-folders). It uses a separate folder and port and does not touch any other PostgreSQL on the computer.
 
 ```bash
 python -m tainttrace db init                                   # once
@@ -214,7 +214,7 @@ improve: the agent sent all 14 alerts to review, and no arm dismissed an alert. 
 - [Database walkthrough](docs/database-walkthrough.md): the private PostgreSQL server and its tables
 - [Phase 4 plan](docs/phase-4-plan.md)
 - [Phase 5 plan](docs/phase-5-plan.md): containers, CI and deployment
-- [Dependency security review](docs/phase-5a-review.md)
+- [Dependency security review](docs/phase-5a-review.md): upgrades, accepted risks and rollback
 - [Architecture and MVP scope](docs/architecture.md)
 - [Roadmap and prerequisites](docs/roadmap.md)
 - [Evaluation and feasibility pilot](docs/evaluation.md)

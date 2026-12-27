@@ -1,7 +1,10 @@
 # Checkpoint 5A: dependency and platform security review
 
-**Status: review complete. No package, runtime or lockfile was changed. Each upgrade below waits for the maintainer's
-approval.** Advisory data was read on December 26, 2026.
+**Status: remediation complete, awaiting maintainer acceptance.** pip, PostgreSQL and Node.js are upgraded. The CPython
+upgrade is deferred. The mcp and wcmatch findings are accepted for now. Advisory data was read on December 26, 2026.
+
+The [remediation record](#remediation-record) holds the results. The findings below keep the original review, with
+corrections marked.
 
 ## In simple English
 
@@ -9,8 +12,8 @@ A *security advisory* says "this version has this hole". It does not say that Ta
 each one, this review asks two questions. Can an attacker reach the affected code in TaintTrace? Is there a fixed version
 that fits?
 
-- **PostgreSQL 17.9 is the most important update.** It is three security releases behind.
-- **Node.js 24.13.1 is also behind.** The 4E review checked the npm packages and did not check Node.js itself.
+- **PostgreSQL 17.9 was the most important update.** It was three security releases behind.
+- **Node.js 24.13.1 was also behind.** The 4E review checked the npm packages and did not check Node.js itself.
 - **CPython 3.13.7 is behind** too. The affected parts matter little here.
 - **pip 25.2** is easy to fix. It is used only to install packages.
 - **Semgrep's two flagged packages cannot be fixed yet.** A normal scan does not use the affected parts.
@@ -21,19 +24,19 @@ that fits?
 - The 113 Python pins and 386 npm packages were checked with the [OSV API](https://google.github.io/osv.dev/api/). The npm
   packages were also checked with the npm registry. Only public package names and versions were sent.
 - PostgreSQL, Node.js, CPython and Docker were checked against their own security pages and release notes.
-- The installed Python environment equals `requirements-win.lock`.
+- The installed Python environment equals `requirements-win.lock`. This compares versions. The file has no package hashes.
 - One real scan of the Java fixtures was measured to see which flagged code runs.
 
 ## Summary
 
 "Risk here" is this review's judgement for one trusted user on one computer. It is not the published severity.
 
-| ID | Component | Installed | Fixed version | Published severity | Risk here | Proposal |
+| ID | Component | Reviewed version | Fixed version | Published severity | Risk here | Outcome |
 | --- | --- | --- | --- | --- | --- | --- |
-| S1 | PostgreSQL | 17.9 | 17.12 | 82 CVEs, 56 of them 7.0 or higher | Medium | Upgrade, beside the personal installation |
-| S2 | Node.js | 24.13.1 | 24.24.0 | About 70 CVEs, several High | Medium | Upgrade |
-| S3 | CPython | 3.13.7 | 3.13.17 for Windows, 3.13.18 as source | Several CVEs | Low | Upgrade after S1 and S2 |
-| S4 | pip | 25.2 | 26.3.1 | 5 Moderate, 1 Low | Low | Upgrade and change one lockfile entry |
+| S1 | PostgreSQL | 17.9 | 17.12 | 82 CVEs, 56 of them 7.0 or higher | Medium | **Upgraded to 17.12**, beside the personal installation |
+| S2 | Node.js | 24.13.1 | 24.24.0 | About 70 CVEs, several High | Medium | **Upgraded to 24.24.0**, beside the shared installation |
+| S3 | CPython | 3.13.7 | 3.13.17 for Windows, 3.13.18 as source | Several CVEs | Low | Deferred by the maintainer |
+| S4 | pip | 25.2 | 26.3.1 | 5 Moderate, 1 Low | Low | **Upgraded to 26.3.1** |
 | S5 | mcp, through Semgrep | 1.29.0 | 1.30.0, which Semgrep does not accept | 1 High, 4 Moderate | Low, not used | Accept and watch |
 | S6 | wcmatch, through Semgrep | 8.5.2 | 13.0.0, which Semgrep does not accept | 2 Moderate | Low, not used | Accept and watch |
 
@@ -54,12 +57,12 @@ S5 and S6, with the six pip advisories, are the 13 advisories that 4E reported.
   the personal installation in `C:\Program Files` and its data stay unchanged.
 - **Steps.** Finish active jobs, stop TaintTrace, copy the stopped private cluster, start it with the new programs, and
   check it. The [release notes](https://www.postgresql.org/docs/release/17.12/) say that no dump and restore is needed
-  within version 17. They describe index faults that can call for `REINDEX`. The special index types they name are not
-  used here. Rebuilding the private indexes once is a cheap precaution and changes no stored row.
+  within version 17. They describe index faults that can call for `REINDEX`. **Correction:** the first version of this review
+  suggested a rebuild as a precaution. The private database does not use any index type that the notes name, so none was done.
 - **Tests.** The complete database, queue, worker, recovery and API suites on 17.12. `db verify`, row counts and the saved
   live case with its decision, before and after. The browser test. The personal installation's file fingerprint.
-- **Download.** The [EDB archive](https://www.enterprisedb.com/download-postgresql-binaries) is 386 MB. Allow about 1 GB on
-  `D:` once unpacked. The backup needs less than 0.1 GB.
+- **Download.** The [EDB archive](https://www.enterprisedb.com/download-postgresql-binaries) is 386 MB. The server parts
+  need 137 MB on `D:` once unpacked. The backup needs 64 MB.
 - **Remaining risk.** The personal installation stays at 17.9. Its service is stopped. Any program that runs under the
   same Windows account can still read the private password files.
 
@@ -73,10 +76,10 @@ S5 and S6, with the six pip advisories, are the 13 advisories that 4E reported.
   `headersDistinct`. Next.js contains code that names this property. It was not tested whether a request reaches it.
 - **Does TaintTrace use it?** The frontend serves plain HTTP/1.1 on `127.0.0.1` and calls one fixed local address. The
   HTTP/2, TLS and permission faults do not apply. The plain HTTP faults may apply to a local program.
-- **Correction.** Install 24.24.0. It is inside the supported range `>=24.13.1 <25`. Then raise the minimum in
+- **Correction.** Install 24.24.0. It was inside the supported range `>=24.13.1 <25`. Then raise the minimum in
   `package.json`, the launcher and the setup guide.
 - **Tests.** TypeScript, ESLint, Vitest, OpenAPI check, production build, browser test, `npm ci` from the unchanged lock.
-- **Download.** 33 MB. The new version replaces the old one.
+- **Download.** 38 MB as a ZIP archive, which allows a separate folder.
 - **Remaining risk.** Node.js 24 gets frequent security releases. Check again before each release of TaintTrace.
 
 ### S3. CPython 3.13.7
@@ -104,11 +107,12 @@ S5 and S6, with the six pip advisories, are the 13 advisories that 4E reported.
 | [GHSA-wf93-45jw-7689](https://github.com/advisories/GHSA-wf93-45jw-7689) | CVE-2026-8643 | Moderate | 26.1.2 | A crafted package entry point |
 | [GHSA-qwm4-qh6w-59xr](https://github.com/advisories/GHSA-qwm4-qh6w-59xr) | CVE-2026-13346 | Moderate | 26.2.0 | A malicious package index |
 
-- **Does TaintTrace use it?** Only during installation. The running application never calls pip. Hashes in the lockfile
-  and `--only-binary` reduce the risk.
+- **Does TaintTrace use it?** Only during installation. The running application never calls pip. `--only-binary` avoids
+  running build scripts. **Correction:** the first version of this review said that the lockfile contains hashes. It does
+  not. It pins exact versions only.
 - **Correction.** pip 26.3.1. OSV lists no advisory for it. `requirements-win.lock` pins pip 25.2, so every new setup
   installs the old version again until that one entry changes.
-- **Tests.** `pip check`, a dry-run install of the lock with hashes, and a comparison that shows pip as the only change.
+- **Tests.** `pip check`, a dry-run install of the pinned versions, and a comparison that shows pip as the only change.
 - **Download.** 2 MB. **Remaining risk.** Installing any package still means trusting its publisher.
 
 ### S5. mcp 1.29.0, required by Semgrep
@@ -164,9 +168,9 @@ file for everything.
 
 | Environment | File | Content |
 | --- | --- | --- |
-| Evaluation and native Windows | `requirements-win.lock` | Unchanged, except pip if S4 is approved |
-| API container | New Linux lock | 54 packages, 22 MB of wheels. No Semgrep, mcp or wcmatch |
-| Worker container | New Linux lock | 102 packages, 107 MB of wheels. Adds Semgrep 1.190.0 |
+| Evaluation and native Windows | `requirements-win.lock` | Version pins. Only the pip entry changed, from 25.2 to 26.3.1 |
+| API container | New Linux lock with hashes, in 5B | 54 packages, 22 MB of wheels. No Semgrep, mcp or wcmatch |
+| Worker container | New Linux lock with hashes, in 5B | 102 packages, 107 MB of wheels. Adds Semgrep 1.190.0 |
 
 Every pinned package has a Linux wheel for Python 3.13, except `pywin32`, which only Windows needs. A newer Semgrep can later
 go into the worker alone, after its fixture results are compared.
@@ -174,24 +178,114 @@ go into the worker alone, after its fixture results are compared.
 pip, Node.js, PostgreSQL and CPython do not decide verdicts. Semgrep, tree-sitter, LangGraph, the model and its settings
 stay as evaluated.
 
-## Approval requests
+The environment that produced the Phase 3 results used pip 25.2. It stays available in Git: commit `dc479fa` and every
+earlier commit hold the lockfile with that entry. Scanner, model, dataset and guard settings are unchanged.
 
-| Request | Exact version | Download | SHA-256 or source |
+## Remediation record
+
+The maintainer decided on December 26, 2026: A1 pip, A2 Node.js and A3 PostgreSQL approved, A4 CPython deferred, A5 mcp and
+wcmatch accepted temporarily. The upgrades were made one at a time, in the order below, with tests after each.
+
+| Component | Before | After | Where |
 | --- | --- | --- | --- |
-| A1. pip, and its entry in `requirements-win.lock` | 26.3.1 | 2 MB | `5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb` |
-| A2. Node.js for Windows x64 | 24.24.0 | 33 MB | `50f26ad6f4edf20c2e85800d344addc9c8173b174c2920cb926d4514282622c6` |
-| A3. PostgreSQL programs in a separate folder on `D:` | 17.12-1 | 386 MB | EDB archive. Record its hash on download |
-| A4. CPython for Windows x64, optional | 3.13.17 | 30 MB | python.org installer. Check its signature |
-| A5. Accept S5 and S6 until Semgrep changes | None | None | Review at each Semgrep release |
+| pip | 25.2 | 26.3.1 | The project's virtual environment only |
+| PostgreSQL programs | 17.9 | 17.12, EDB build 4 | `D:/tainttrace-tools/postgresql-17.12-4` |
+| Node.js, with its npm | 24.13.1, npm 11.8.0 | 24.24.0, npm 11.21.3 | `D:/tainttrace-tools/node-v24.24.0-win-x64` |
 
-Recommended order: A1, A3, A2, then A4. Each one is a separate step with its own tests, so a problem has one cause. All of
-it is free.
+The personal PostgreSQL 17.9, the shared Node.js 24.13.1, the shared Python 3.13.7 and the global `PATH` did not change.
 
-## Verification of this review
+### Where the files came from
+
+A checksum that the publisher provides shows that the file arrived as published. A valid signature shows who made it. A hash
+that only we calculate shows neither.
+
+| File | Publisher checksum, SHA-256 | Signature |
+| --- | --- | --- |
+| `pip-26.3.1-py3-none-any.whl` from [PyPI](https://pypi.org/project/pip/26.3.1/) | `5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb` | Not checked |
+| `postgresql-17.12-4-windows-x64-binaries.zip` from [EDB](https://www.enterprisedb.com/download-postgresql-binaries) | `a8cc32b7b87f849fe02f53a07a08f5f3fea1941bd607d347f1454e0502806a08` | All 159 programs and libraries are signed by EnterpriseDB |
+| `node-v24.24.0-win-x64.zip` from [nodejs.org](https://nodejs.org/dist/v24.24.0/) | `97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc` | Checksum list signed by a listed Node.js releaser. `node.exe` signed by the OpenJS Foundation |
+
+The review named EDB build 17.12-1. By the time of the download, EDB offered build 17.12-4. It is the same PostgreSQL release.
+EDB's [change log](https://github.com/EnterpriseDB/edb-installers/blob/REL-17/changelog.md) says that builds 3 and 4 add security updates
+for bundled libraries, among them OpenSSL, zstd, expat and curl.
+
+A new [critical Node.js fault](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability) appeared in December 2026.
+It affects Node.js 26. The Node.js project states that version 24 is not affected.
+
+### PostgreSQL maintenance
+
+1. The private server was stopped and had no active job.
+2. A cold backup with restricted access was made. Its files equal the original by SHA-256, and PostgreSQL's page checksums
+   found no error.
+3. A copy on another port was opened with 17.9, then 17.12, then after a simulated crash, then again with 17.9. Its complete
+   state was equal each time: roles, permissions, schema, constraints, triggers, settings and every row. This proves the way
+   back.
+4. The 216 PostgreSQL tests passed with 17.12.
+5. The original was opened with 17.12 and restarted once. Its state equals the state under 17.9.
+
+| Check on the original | Result |
+| --- | --- |
+| Server version by SQL, address | 17.12, `127.0.0.1:54329` |
+| Schema version | `0004`, current |
+| Saved investigation against its LangGraph checkpoint | 1 compared, 0 blocked |
+| Reviewer decision, rationale and time | Identical |
+| Review history | The application role can read and add. It cannot change or delete. On the copy, a trigger also refused the owner and the administrator |
+
+**Post-update notes for [17.10](https://www.postgresql.org/docs/release/17.10/), [17.11](https://www.postgresql.org/docs/release/17.11/) and
+[17.12](https://www.postgresql.org/docs/release/17.12/).** No dump and restore is needed. The notes name `bpchar`, GIN, `pg_trgm`,
+`btree_gist` and `ltree` indexes, logical decoding, `pgcrypto` and incremental backups. The private database uses none of them. Its 23
+indexes are B-tree indexes on text, number, time and UUID columns. A structure check on the copy found no fault in them.
+So `REINDEX` was not justified and was not run.
+
+### Return to the earlier versions
+
+Backups and rollback are different things. A *rollback* goes back to the old program and keeps today's data. A *backup* brings
+back the data as it was, and loses later decisions.
+
+- **PostgreSQL programs.** Stop TaintTrace and remove `TAINTTRACE_PG_BIN` from `.local/app/tools.json`. The 17.9 programs are used
+  again, with the same data.
+- **PostgreSQL data, only if it is damaged.** Stop TaintTrace. Rename `.local/postgres`, and keep it. Copy the `postgres` folder of
+  the backup to `.local/postgres`, then run `db verify`.
+- **Node.js.** Remove `TAINTTRACE_NODE_BIN` from the same file and restore the earlier minimum version from Git.
+- **pip.** Run `python -m pip install pip==25.2` in the virtual environment and restore the lockfile entry from Git.
+
+### Verification after all upgrades
+
+All tests used scripted model responses. No model was run. The Python suite ran in one process, to keep the laptop cool.
 
 | Check | Result |
 | --- | --- |
-| Citation, scanner, evidence and API contract tests, run one at a time | 215 passed, 1 skipped (Windows symlink permission) |
-| Ruff, formatting, `pip check`, both OpenAPI consistency checks | Passed |
-| Official Phase 3.2 result hashes | Unchanged |
-| Full suite, browser test, live model | Not run. No code or dependency changed |
+| Full Python suite, with 216 PostgreSQL integration tests on 17.12 | 673 passed, 1 skipped (Windows symlink permission) |
+| Ruff lint and format, `pip check`, lockfile against environment | Passed. pip is the only changed package |
+| Real Semgrep scan of the Java fixtures | Identical to the result saved on December 20, 2026 |
+| TypeScript, ESLint, both OpenAPI consistency checks | Passed |
+| Vitest | 11 passed |
+| Production build on Node.js 24.24.0 | Passed |
+| Playwright in Edge, with PostgreSQL 17.12 and accessibility checks | 1 workflow passed |
+| Locked npm packages | `npm ls` and a dry run of `npm ci` passed. In `package-lock.json` only the Node.js minimum changed |
+| Advisories, 113 Python and 386 npm packages | pip: none. npm: none. mcp: 5. wcmatch: 2 |
+| PostgreSQL 17 and Node.js 24 | No newer fixed version is listed |
+| Personal PostgreSQL | 23,910 files with the same name, size and time. Service still stopped |
+| Verdict guard, model settings, scanner rule, Phase 3.2 result hashes | Unchanged. The held-out cases stayed closed |
+
+The launcher's `check` command passed with the new programs. Its `start` command was not run against the private database in this
+checkpoint. The browser test uses the same start and stop functions with a temporary database.
+
+## Accepted risks
+
+| Risk | Why it is accepted | Protection | Review again |
+| --- | --- | --- | --- |
+| S5, mcp 1.29.0, five advisories | Semgrep 1.190.0 is the newest release and requires this version | See below | Each Semgrep release, and before any cloud deployment |
+| S6, wcmatch 8.5.2, two advisories | Semgrep requires version 8 | See below | The same |
+| S3, CPython 3.13.7 | Deferred by the maintainer. Other projects share this Python | No archives, XML or outside web servers are read. The HTTP client talks only to the local Ollama | Before 5F, or when an advisory concerns a used module |
+
+**Which code is affected.** For mcp, it is the OAuth client, the HTTP client and the MCP server. Semgrep uses them for its
+`semgrep mcp` command. For wcmatch, it is the file name matcher, which Semgrep's Python code uses for rules with a `paths` filter.
+
+**What was observed, and what is not proven.** One instrumented scan loaded the mcp code, created no MCP client or server and
+opened no network connection from Python. It called the wcmatch matcher zero times. This is an observation of one version, one rule and one
+project. It is not a proof that the code can never be reached. A different rule, option or Semgrep version could change it.
+
+**Protection that stays.** One bundled rule without a `paths` filter, a 60-second limit for each scan, and authorized source
+folders only. `semgrep mcp` is never started. No vulnerability check is switched off, and no advisory is hidden: the lookup below
+still reports all seven.
