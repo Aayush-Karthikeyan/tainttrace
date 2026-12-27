@@ -21,6 +21,7 @@ from compose import ROOT, SERVICES, ComposeProblem, Demonstration, docker
 
 TEST = Demonstration("tainttrace-check", ROOT / ".local/compose-check")
 RUNNING = tuple(name for name in SERVICES if name != "migrate")
+FILE_NETWORKS = ("edge", "front", "app", "data", "model")
 V1, SITE = "/api/v1", "127.0.0.1:3000"
 WRITE = {"X-TaintTrace-Request": "1", "Content-Type": "application/json"}
 ENDED = ("done", "failed")
@@ -101,6 +102,7 @@ def start() -> None:
     order = [started["db"], started["migrate"], finished, started["api"],
              min(started["worker"], started["web"])]  # fmt: skip
     expect("database, preparation, API, then worker and website", order, sorted(order))
+    expect("the port opens after the website", started["door"] > started["web"], True)
     expect("the preparation ended well", details("migrate")["State"]["ExitCode"], 0)
 
 
@@ -142,8 +144,8 @@ def _limits() -> None:
         source = (ROOT / "tests/fixtures/java/ConcatenatedQuery.java").read_text("utf-8")
         lines = [line.strip() for line in source.splitlines() if len(line.strip()) > 20]
         expect(f"{service}: no source code in the logs", [x for x in lines if x in logs], [])
-    wanted = {"web": {"3000/tcp": [{"HostIp": "127.0.0.1", "HostPort": "3000"}]}}
-    expect("only the website publishes a port", published, wanted)
+    wanted = {"door": {"3000/tcp": [{"HostIp": "127.0.0.1", "HostPort": "3000"}]}}
+    expect("only the door publishes a port", published, wanted)
 
 
 REACH = {
@@ -162,30 +164,53 @@ print(*ok)""",
 }
 
 
-def _linux_gateways() -> None:
-    """On native Linux, the bridges live on the host, beside the Docker engine."""
-    if (
-        sys.platform != "linux"
-        or "docker desktop" in docker("info", "--format", "{{.OperatingSystem}}").lower()
-    ):
-        return
-    # Only listen on addresses of the fixture project's bridges and never answer requests.
-    for network in ("edge", "app", "data", "model"):
-        name = f"{TEST.name}_{network}"
-        info = json.loads(docker("network", "inspect", name))[0]
-        (gateway,) = [row["Gateway"] for row in info["IPAM"]["Config"] if "." in row["Gateway"]]
-        with socket.create_server((gateway, 0)) as listener:
-            endpoint = listener.getsockname()
-            with socket.create_connection(endpoint, timeout=2):
-                pass  # Positive control. The host can connect to this listener.
-            address = f"{gateway}:{endpoint[1]}"
-            for service in ("api", "worker", "scripted-model", "web"):
-                code = REACH["web" if service == "web" else "other"]
-                expect(
-                    f"{service}: blocked from Linux host on {network}",
-                    inside(service, code, address),
-                    "",
-                )
+# Runs in the network of the Linux system that Docker uses. That is the host itself on native Linux, and
+# the virtual machine of Docker Desktop on Windows. It listens on every address and never answers.
+HOST_PROGRAM = """import fcntl,socket,struct,threading
+listener=socket.create_server(("0.0.0.0",0))
+probe=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+print("port",listener.getsockname()[1])
+for _,name in socket.if_nameindex():
+    try: address=fcntl.ioctl(probe.fileno(),0x8915,struct.pack("256s",name.encode()))[20:24]
+    except OSError: continue
+    print(name,socket.inet_ntoa(address))
+print("ready",flush=True)
+while True: listener.accept()[0].close()"""
+
+
+def _host() -> None:
+    """No service may reach a program of the Linux host, on any address that the host has."""
+    name = f"{TEST.name}-host-program"
+    docker("run", "--detach", "--rm", "--pull", "never", "--name", name, "--network", "host",
+           "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+           "--entrypoint", "python", "tainttrace-api:local", "-I", "-c", HOST_PROGRAM)  # fmt: skip
+    try:
+        until = time.monotonic() + 20
+        while "ready" not in (lines := docker("logs", name).split("\n")):
+            if time.monotonic() > until:
+                raise ComposeProblem("The program for the host test did not start.")
+            time.sleep(0.2)
+        found = dict(line.split() for line in lines if " " in line)
+        port = found.pop("port")
+        edge = ""
+        for network in FILE_NETWORKS:
+            info = json.loads(docker("network", "inspect", f"{TEST.name}_{network}"))[0]
+            own = found.get(f"br-{info['Id'][:12]}", "")
+            if network == "edge":  # Docker forwards the published port from this address.
+                edge = own
+            else:
+                expect(f"the host has no address on {network}", own, "")
+        targets = [f"{address}:{port}" for address in sorted(set(found.values()))]
+        for service in RUNNING:
+            if service in ("db", "door"):
+                continue
+            reached = inside(service, REACH["web" if service == "web" else "other"], *targets)
+            expect(f"{service}: blocked from every address of the Linux host", reached, "")
+        # The door shows that the program could be reached. It has nothing else to reach.
+        expect("door: reaches the Linux host only at the published network",
+               inside("door", REACH["other"], *targets), f"{edge}:{port}")  # fmt: skip
+    finally:
+        docker("rm", "--force", name)
 
 
 def _networks() -> None:
@@ -198,21 +223,22 @@ def _networks() -> None:
             for service in ("db", "scripted-model")
         }
         port = windows.getsockname()[1]
-        inner = ["db:5432", "model:8090", "api:8000", "web:3000"]
+        inner = ["db:5432", "model:8090", "api:8000", "web:3000", "door:3000"]
         outer = [f"{address['db']}:5432", f"{address['scripted-model']}:8090", "1.1.1.1:443",
                  "example.com:443", f"host.docker.internal:{port}", f"192.168.65.254:{port}"]  # fmt: skip
         direct = {"api": outer[:2], "worker": outer[:2], "scripted-model": outer[1:2]}
         allowed = {
             "web": inner[2:],
-            "api": inner,
+            "api": inner[:4],
             "worker": inner[:3],
             "scripted-model": inner[1:3],
+            "door": inner[3:],
         }
         for service, wanted in allowed.items():
             code = REACH["web" if service == "web" else "other"]
             found = inside(service, code, *inner, *outer).split()
             expect(f"{service}: reachable addresses", found, wanted + direct.get(service, []))
-    _linux_gateways()
+    _host()
     own = socket.gethostbyname(socket.gethostname())
     if not own.startswith("127."):
         with socket.socket() as probe:
@@ -400,8 +426,8 @@ def restart() -> None:
     TEST.compose("stop", timeout=240)
     codes = {name: details(name)["State"]["ExitCode"] for name in RUNNING}
     # 143 is 128 + SIGTERM. Uvicorn shuts down cleanly and then ends with the signal that it got.
-    # Node.js has nothing to save and ends at once.
-    clean = {"db": 0, "worker": 0, "scripted-model": 0, "api": 143, "web": 143}
+    # The website and the door have nothing to save and end at once.
+    clean = {"db": 0, "worker": 0, "scripted-model": 0, "api": 143, "web": 143, "door": 143}
     expect("graceful shutdown", codes, clean)
     TEST.stop()
     expect("the volume remains", (TEST.volume_exists(), TEST.states()), (True, {}))

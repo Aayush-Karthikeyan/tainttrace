@@ -25,9 +25,9 @@ def names(value):
 # compose.yaml
 
 
-def test_only_the_website_publishes_a_port_and_only_on_this_computer():
+def test_only_the_door_publishes_a_port_and_only_on_this_computer():
     ports = {name: service.get("ports") for name, service in SERVICES.items()}
-    assert ports.pop("web") == ["127.0.0.1:3000:3000"]
+    assert ports.pop("door") == ["127.0.0.1:3000:3000"]
     assert set(ports.values()) == {None}
 
 
@@ -35,18 +35,31 @@ def test_the_networks_allow_only_the_needed_connections():
     networks = FILE["networks"]
     assert {name for name, value in networks.items() if not value.get("internal")} == {"edge"}
     (edge,) = networks["edge"]["ipam"]["config"]
-    # The website gets a default route to an address that no machine has.
+    # On native Linux the host would own an address on an internal network and could be reached there.
+    isolated = {"com.docker.network.bridge.gateway_mode_ipv4": "isolated"}
+    closed = [value for name, value in networks.items() if name != "edge"]
+    assert closed == [{"internal": True, "driver_opts": isolated}] * 4
+    # The door gets a default route to an address that no machine has.
     dead_end = ip_address(edge["aux_addresses"]["DefaultGatewayIPv4"])
     assert dead_end in ip_network(edge["subnet"]) and str(dead_end) != edge["gateway"]
-    assert SERVICES["web"]["dns"] == ["127.0.0.1"]
+    assert SERVICES["door"]["dns"] == ["127.0.0.1"]
     assert {name: names(service["networks"]) for name, service in SERVICES.items()} == {
         "db": ["data"],
         "migrate": ["data"],
         "scripted-model": ["model"],
         "api": ["app", "data", "model"],
         "worker": ["data", "model"],
-        "web": ["app", "edge"],
+        "web": ["app", "front"],
+        "door": ["edge", "front"],
     }
+
+
+def test_the_door_runs_only_the_relay_and_receives_nothing_else():
+    service = SERVICES["door"]
+    assert service["entrypoint"] == ["python", "-I", "/etc/tainttrace/door.py"]
+    assert service["configs"] == [{"source": "door", "target": "/etc/tainttrace/door.py"}]
+    assert FILE["configs"]["door"] == {"file": "./containers/door.py"}
+    assert not {"command", "environment", "secrets", "volumes", "build"} & service.keys()
 
 
 def test_every_service_is_limited_and_never_downloads():
@@ -72,6 +85,7 @@ def test_each_service_receives_only_its_own_passwords_and_only_as_files():
         "api": ["db_app_password"],
         "worker": ["db_app_password"],
         "web": [],
+        "door": [],
     }
     assert names(FILE["secrets"]) == everything
     for secret in FILE["secrets"].values():
@@ -124,6 +138,7 @@ def test_the_services_start_in_a_fixed_order():
         "api": {"db": healthy, "migrate": "service_completed_successfully"},
         "worker": {"api": healthy, "scripted-model": healthy},
         "web": {"api": healthy},
+        "door": {"web": healthy},
     }
     assert {name for name in SERVICES if "healthcheck" not in SERVICES[name]} == {"migrate"}
 
@@ -145,6 +160,7 @@ class Docker:
         self.running = state.get("running", "")
         self.volumes = state.get("volumes", "")
         self.missing = state.get("missing", ())
+        self.version = state.get("version", "29.10.2")
         self.images = state.get("images", "tainttrace-api:local\ntainttrace-web:local\n")
         self.ids = state.get("ids", {})
         self.token = state.get("token", "t" * 43)
@@ -155,7 +171,7 @@ class Docker:
         if words[:2] == ("compose", "version"):
             return "v5.8.1\n"
         if words[0] == "version":
-            return "linux 29.10.2\n"
+            return f"linux {self.version}\n"
         if words[:2] == ("volume", "ls"):
             return self.volumes
         if words[:2] == ("image", "inspect"):
@@ -224,7 +240,7 @@ def test_another_program_on_the_port_stops_the_start_before_anything_happens(use
 
 
 def test_a_running_demonstration_is_not_a_port_conflict(use, monkeypatch):
-    _, demonstration = use(running="api\nweb\n")
+    _, demonstration = use(running="api\nweb\ndoor\n")
     monkeypatch.setattr(compose, "port_is_free", lambda port: False)
     demonstration.check()
 
@@ -283,6 +299,14 @@ def test_a_digest_resolved_by_the_engine_does_not_need_an_extra_tag(use, capsys)
     assert ("image", "inspect", "--format", "{{.Id}}", image) in docker.calls
     assert "All images are present" in capsys.readouterr().out
     assert not demonstration.home.exists()
+
+
+def test_a_docker_version_without_isolated_networks_is_refused(use):
+    docker, demonstration = use(version="27.5.1")
+    with pytest.raises(compose.ComposeProblem, match="Docker 28 or later"):
+        demonstration.start()
+    assert docker.actions() == [] and not demonstration.home.exists()
+    use(version="28.0.4")[1].check()
 
 
 def test_image_lookup_propagates_engine_errors(monkeypatch):

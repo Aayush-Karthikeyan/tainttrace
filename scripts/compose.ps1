@@ -3,7 +3,7 @@ param(
     [ValidateSet('check', 'build', 'start', 'status', 'token', 'logs', 'stop', 'restart')]
     [string]$Command = 'status',
     [Parameter(Position=1)]
-    [ValidateSet('db', 'migrate', 'scripted-model', 'api', 'worker', 'web')]
+    [ValidateSet('db', 'migrate', 'scripted-model', 'api', 'worker', 'web', 'door')]
     [string]$Service
 )
 

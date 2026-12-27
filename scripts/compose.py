@@ -20,11 +20,12 @@ sys.path.insert(0, str(ROOT / "src"))
 from tainttrace.app.tools import HOST, port_is_free, restrict  # noqa: E402
 
 PORT = 3000
-SERVICES = ("db", "migrate", "scripted-model", "api", "worker", "web")
+SERVICES = ("db", "migrate", "scripted-model", "api", "worker", "web", "door")
 BUILT = ("api", "worker", "web")
 SECRETS = ("db_admin_password", "db_owner_password", "db_app_password")
 TOKEN = "/srv/tainttrace/.local/app/startup-token.txt"
 OLDEST_COMPOSE = (2, 24)
+OLDEST_DOCKER = 28  # The first version that can keep the host off an internal network.
 
 
 class ComposeProblem(RuntimeError):
@@ -122,6 +123,10 @@ class Demonstration:
         system = docker("version", "--format", "{{.Server.Os}} {{.Server.Version}}").split()
         if system[0] != "linux":
             raise ComposeProblem("Switch Docker Desktop to Linux containers.")
+        if int(system[1].split(".")[0]) < OLDEST_DOCKER:
+            raise ComposeProblem(
+                f"Docker {OLDEST_DOCKER} or later is needed for isolated networks. Found {system[1]}."
+            )
         version = docker("compose", "version", "--short").strip().removeprefix("v")
         numbers = tuple(int(part) for part in re.findall(r"\d+", version)[:2])
         if numbers < OLDEST_COMPOSE:
@@ -158,7 +163,7 @@ class Demonstration:
                 )
         if problems:
             raise ComposeProblem("\n".join(problems))
-        if "web" not in self.running() and not port_is_free(PORT):
+        if "door" not in self.running() and not port_is_free(PORT):
             raise ComposeProblem(
                 f"{HOST}:{PORT} is in use, probably by the native TaintTrace application. Stop that "
                 "program in its own terminal first. Nothing was stopped or started here."

@@ -147,11 +147,9 @@ services:
     build: { context: frontend }
     image: tainttrace-web:local
     environment:
-      HOSTNAME: 0.0.0.0 # Every interface of the container. The published port below decides who can call.
+      HOSTNAME: 0.0.0.0 # Every interface of the container. Both of its networks are closed.
     tmpfs: [*scratch]
-    networks: [edge, app]
-    dns: [127.0.0.1] # Docker answers for the service names itself. Names outside are not looked up.
-    ports: ["127.0.0.1:3000:3000"] # The only published port, and only for this computer.
+    networks: [front, app]
     mem_limit: 512m
     cpus: 1
     stop_grace_period: 20s
@@ -165,25 +163,53 @@ services:
         - -e
         - "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"
 
+  door: # Passes the published port on to the website, so the website itself needs no open network.
+    <<: *program
+    image: tainttrace-api:local # Only for its Python. The program is the small file containers/door.py.
+    entrypoint: [python, -I, /etc/tainttrace/door.py]
+    configs:
+      - { source: door, target: /etc/tainttrace/door.py }
+    tmpfs: [*scratch]
+    networks: [edge, front]
+    dns: [127.0.0.1] # Docker answers for the service names itself. Names outside are not looked up.
+    ports: ["127.0.0.1:3000:3000"] # The only published port, and only for this computer.
+    mem_limit: 128m
+    cpus: 0.5
+    stop_grace_period: 20s
+    depends_on:
+      web: { condition: service_healthy }
+    healthcheck:
+      <<: *check
+      test: [CMD, python, -I, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:3000/', timeout=8)"]
+
+# The host normally owns an address on every network, also on an internal one. On native Linux, a container
+# could reach the programs of the host there. With the mode "isolated" the host has no such address.
+x-closed: &closed
+  internal: true
+  driver_opts: { com.docker.network.bridge.gateway_mode_ipv4: isolated }
+
 networks:
   # A port can only be published from a network that is not internal. Docker Desktop would then also let
-  # the website open connections to the internet and to programs on this computer. Its default route
+  # the container open connections to the internet and to programs on this computer. Its default route
   # therefore points to an address that nobody has. Answers to the published port need no route.
+  # The host needs its own address here to forward the port. Only `door` is on this network.
   edge:
     ipam:
       config:
         - subnet: 172.31.253.0/29
           gateway: 172.31.253.1
           aux_addresses: { DefaultGatewayIPv4: 172.31.253.6 }
-  app: { internal: true }
-  data: { internal: true }
-  model: { internal: true }
+  front: *closed
+  app: *closed
+  data: *closed
+  model: *closed
 
 volumes:
   database: # `docker compose down` keeps it. Only an explicit --volumes deletes it.
 
 configs:
   projects: { file: ./containers/projects.json }
+  door: { file: ./containers/door.py }
 
 secrets: # Files with random passwords, created by scripts/compose.ps1 in an ignored, private folder.
   db_admin_password: { file: "${TAINTTRACE_COMPOSE_HOME:-./.local/compose}/secrets/db_admin_password" }
