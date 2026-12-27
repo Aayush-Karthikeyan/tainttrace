@@ -12,6 +12,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 from pathlib import Path
 
 CONFIG = Path(".local/app/tools.json")
@@ -45,9 +46,15 @@ def chosen_folder(name: str) -> Path | None:
 
 
 def port_is_free(port: int) -> bool:
+    """Whether a server could open this port of this computer now."""
     with socket.socket() as probe:
         if os.name == "nt":
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        elif sys.platform == "linux":
+            # A closed connection occupies its port for another minute. Docker, PostgreSQL and the API
+            # set this option and can open the port at once. Linux still refuses a port on which any
+            # program listens. Other systems do not promise that, so they keep the stricter check.
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind((HOST, port))
         except OSError:

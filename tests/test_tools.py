@@ -2,7 +2,9 @@
 
 import importlib.util
 import json
+import socket
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -68,6 +70,40 @@ def test_a_missing_folder_never_falls_back_to_the_installed_server(project, monk
     save({"other": "C:/x"})
     with pytest.raises(cluster.DatabaseProblem, match="may only contain"):
         cluster.programs()
+
+
+# Windows lets a program open 127.0.0.1 beside one that listens on every address, so it is not tested.
+ADDRESSES = ["127.0.0.1", "0.0.0.0"] if sys.platform == "linux" else ["127.0.0.1"]
+
+
+@pytest.mark.parametrize("address", ADDRESSES)
+def test_a_port_with_a_listening_program_is_never_free(address):
+    with socket.create_server((address, 0)) as program:  # On Linux it also allows a quick restart.
+        port = program.getsockname()[1]
+        assert not tools.port_is_free(port)
+        with socket.create_connection(("127.0.0.1", port)), program.accept()[0]:
+            assert not tools.port_is_free(port)
+    assert tools.port_is_free(port)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="The connection table of Linux")
+def test_a_browser_connection_that_docker_closed_does_not_occupy_the_port():
+    """Docker's proxy on native Linux closes first. The port then rests for a minute (TIME_WAIT)."""
+    program = socket.create_server(("127.0.0.1", 0))
+    port = program.getsockname()[1]
+    browser = socket.create_connection(("127.0.0.1", port))
+    proxy, _ = program.accept()
+    program.close()
+    proxy.close()
+    assert browser.recv(1) == b""
+    browser.close()
+    rows = [line.split() for line in Path("/proc/net/tcp").read_text().splitlines()[1:]]
+    assert [row[3] for row in rows if row[1].endswith(f":{port:04X}")] == ["06"]  # TIME_WAIT
+    with socket.socket() as strict, pytest.raises(OSError):
+        strict.bind(("127.0.0.1", port))
+    assert tools.port_is_free(port)
+    with socket.create_server(("127.0.0.1", port)):  # The next server can really open it.
+        assert not tools.port_is_free(port)
 
 
 @pytest.fixture
