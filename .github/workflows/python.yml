@@ -45,9 +45,9 @@ jobs:
       - name: Lint and check formatting
         shell: pwsh
         run: |
-          .\.venv\Scripts\python.exe -m ruff check src tests scripts frontend/tests/e2e
+          .\.venv\Scripts\python.exe -m ruff check src tests scripts containers frontend/tests/e2e
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          .\.venv\Scripts\python.exe -m ruff format --check src tests scripts frontend/tests/e2e
+          .\.venv\Scripts\python.exe -m ruff format --check src tests scripts containers frontend/tests/e2e
       - name: Provision PostgreSQL 17.12 and assert the test tools
         shell: pwsh
         run: |
@@ -106,7 +106,7 @@ jobs:
       - name: Full Linux regression suite, PostgreSQL and Python OpenAPI
         shell: bash
         run: |
-          paths=(src tests docs/api scripts containers pyproject.toml requirements-win.lock Dockerfile
+          paths=(.github src tests docs/api scripts containers pyproject.toml requirements-win.lock Dockerfile
                  .dockerignore compose.yaml frontend/src frontend/next.config.ts frontend/Dockerfile
                  frontend/.dockerignore)
           mounts=()
@@ -120,6 +120,7 @@ jobs:
               test "$(python --version)" = "Python 3.13.18"
               "$TAINTTRACE_PG_BIN/postgres" --version | grep -E "^postgres \(PostgreSQL\) 17\.12\b"
               /usr/local/bin/python -m pip --python /opt/tainttrace/bin/python check
+              python -c "from importlib.metadata import version; print(version(\"tainttrace\"))"
               python -c "from tainttrace.app.cluster import programs; print(programs())"
               exec python -m pytest -q -rs -p no:cacheprovider
             '

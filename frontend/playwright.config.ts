@@ -19,7 +19,7 @@ export default defineConfig({
     command: 'node scripts/next.mjs build && node scripts/next.mjs start --hostname 127.0.0.1 --port 13000',
     url: 'http://127.0.0.1:13000',
     reuseExistingServer: false,
-    timeout: 60000,
+    timeout: 240000, // Includes a production build. A hosted Windows runner has few processors and no build cache.
     env: { TAINTTRACE_BROWSER_TEST: 'isolated' },
   },
 });
