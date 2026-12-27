@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 
 from tainttrace.benchmark import anonymize_source
 from tainttrace.findings import Finding
+from tainttrace.runtime import in_container
 
 MODEL = "qwen2.5:7b"
 OPTIONS = {"num_ctx": 4096, "num_predict": 180, "seed": 42, "temperature": 0}
@@ -94,6 +95,8 @@ def local_request(
     *,
     timeout: int = 10,
 ) -> dict[str, object]:
+    if in_container():
+        raise LocalResponseError("The real model is switched off in containers.")
     connection = http.client.HTTPConnection("127.0.0.1", 11434, timeout=timeout)
     try:
         connection.request(

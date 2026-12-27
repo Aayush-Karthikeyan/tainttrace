@@ -18,6 +18,7 @@ from tainttrace.semgrep import ScanReport
 
 BODY = 'String sql = "a" + value;'
 GOOD = (("E1", LINE, BODY),)
+ROOM = 64 * 1024**3  # Free memory for the scripted server. Unknown memory refuses the model.
 
 
 class Ollama:
@@ -60,7 +61,7 @@ class Ollama:
         return {"message": {"content": content}, "done": True, "done_reason": reason}
 
 
-def workflow(repository, server, memory=lambda: 64 * 1024**3, **options):
+def workflow(repository, server, memory=lambda: ROOM, **options):
     return MethodReviewWorkflow(repository, model=LocalModel(server, memory), **options)
 
 
@@ -103,7 +104,7 @@ def test_the_evaluated_request_is_sent_unchanged(tmp_path):
     setting = phase3.apply_setting(evaluated, phase3.SETTINGS["G-methods"])
     review_methods(alert, repository, snapshot_id="s", request=setting)
     context = model_context(alert, collect_methods(repository, alert))
-    LocalModel(server, lambda: None).recommend(context)
+    LocalModel(server, lambda: ROOM).recommend(context)
     assert server.chats == evaluated.chats
 
 
@@ -114,7 +115,7 @@ CRASH = """
 import os, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[5])
-from test_method_review import Ollama
+from test_method_review import ROOM, Ollama
 from tainttrace import method_review
 from tainttrace.evidence import RepositoryEvidence
 from tainttrace.findings import Finding
@@ -125,7 +126,7 @@ def stop(*args, **kwargs):
     os._exit(9)
 
 server = Ollama()
-model = LocalModel(server, lambda: None)
+model = LocalModel(server, lambda: ROOM)
 if sys.argv[4] == "during":
     model.recommend = stop
 else:
@@ -148,7 +149,7 @@ def test_a_killed_process_continues_from_its_last_saved_step(tmp_path, request, 
     key = result.stdout.split()[0]
     server = Ollama()
     with open_method_review(
-        repository, directory=store, model=LocalModel(server, lambda: None)
+        repository, directory=store, model=LocalModel(server, lambda: ROOM)
     ) as service:
         before = service.get(key).investigation
         assert service.next_step(key) == ("recommend" if calls else "check_citations")
@@ -189,7 +190,7 @@ def test_only_one_investigation_runs_at_a_time(tmp_path):
                 return super().__call__(endpoint, payload, timeout=timeout)
 
         with open_method_review(
-            repository, directory=store, model=LocalModel(Busy(), lambda: None)
+            repository, directory=store, model=LocalModel(Busy(), lambda: ROOM)
         ) as service:
             service.start(alert)
             assert len(service.records()) == 1
@@ -205,18 +206,43 @@ def test_only_one_investigation_runs_at_a_time(tmp_path):
         ({"installed": "qwen2.5:7b"}, 64, "model_missing"),
         ({"digest": "0" * 64}, 64, "model_changed"),
         ({"loaded": ["other"]}, 4, "insufficient_memory"),
+        ({}, 15.9, "insufficient_memory"),
+        ({}, None, "memory_unknown"),
+        ({"loaded": [local_model.NAME]}, None, "memory_unknown"),
     ],
 )
 def test_an_unusable_model_is_not_asked_and_the_alert_stays_open(tmp_path, changes, memory, reason):
     repository, alert = make(tmp_path, BODY)
     server = Ollama(**changes)
-    service = workflow(repository, server, lambda: memory * 1024**3)
+    service = workflow(repository, server, lambda: memory and int(memory * 1024**3))
     record = service.start(alert)
     trace = record.investigation
     assert not server.chats and trace.proposed_verdict is None
     assert trace.errors == (reason,) and record.guard.reason == reason
     assert trace.evidence and record.disposition == "PENDING"
     assert service.submit(trace.investigation_id, decision()).disposition == "RETAINED"
+
+
+def test_unknown_memory_frees_no_other_model_and_loads_nothing():
+    server = Ollama(loaded=["other"])
+    assert LocalModel(server, lambda: None).capacity() == "memory_unknown"
+    assert (server.loaded, server.freed, server.chats) == ({"other"}, [], [])
+
+
+def test_memory_that_becomes_unknown_while_models_are_freed_refuses_the_model():
+    server, readings = Ollama(loaded=["other"]), iter((4 * 1024**3, None))
+    assert LocalModel(server, lambda: next(readings)).capacity() == "memory_unknown"
+
+
+def test_exactly_the_evaluated_amount_of_memory_is_enough():
+    assert local_model.FREE_MEMORY_NEEDED == 16 * 1024**3
+    assert LocalModel(Ollama(), lambda: 16 * 1024**3).capacity() is None
+    assert LocalModel(Ollama(), lambda: 16 * 1024**3 - 1).capacity() == "insufficient_memory"
+
+
+def test_only_windows_can_report_the_memory_of_the_computer(monkeypatch):
+    monkeypatch.setattr(local_model.sys, "platform", "linux")
+    assert local_model.free_memory() is None  # The number of a virtual machine is never used.
 
 
 def test_other_models_are_freed_only_when_memory_is_short(tmp_path):
@@ -312,7 +338,7 @@ def test_two_decisions_at_the_same_time_give_one_success(tmp_path):
     repository, alert = make(tmp_path, BODY)
     store = tmp_path / "store"
     with open_method_review(
-        repository, directory=store, model=LocalModel(Ollama(), lambda: None)
+        repository, directory=store, model=LocalModel(Ollama(), lambda: ROOM)
     ) as service:
         key = service.start(alert).investigation.investigation_id
 
@@ -404,7 +430,7 @@ def test_one_unreadable_file_makes_an_unrelated_alert_incomplete(tmp_path, raw, 
 def cli(monkeypatch, capsys, server, *words):
     parser = argparse.ArgumentParser()
     review_cli.add_arguments(parser)
-    code = review_cli.run(parser.parse_args(words), model=LocalModel(server, lambda: None))
+    code = review_cli.run(parser.parse_args(words), model=LocalModel(server, lambda: ROOM))
     output = capsys.readouterr()
     return code, output.out + output.err
 

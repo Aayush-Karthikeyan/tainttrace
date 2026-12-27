@@ -9,6 +9,7 @@ from tainttrace.baseline import OPTIONS, LocalRequest, local_request
 from tainttrace.investigation import ModelEvent
 from tainttrace.investigation_model import VerdictProposal
 from tainttrace.method_evidence import _SYSTEM, MODEL_ERRORS, MethodContext, ask, failure_code
+from tainttrace.runtime import in_container
 
 # The evaluated model and settings. The measured results do not describe any other model.
 NAME = "gpt-oss:20b"
@@ -34,7 +35,11 @@ class _MemoryStatus(ctypes.Structure):
 
 
 def free_memory() -> int | None:
-    """Free physical memory in bytes, or None where it cannot be read."""
+    """Free physical memory of Windows in bytes, or None where it cannot be read.
+
+    A container sees the memory of Docker's virtual machine. That says nothing about the memory of the
+    computer, where the model would run, so the answer there is "unknown".
+    """
     if sys.platform != "win32":
         return None
     status = _MemoryStatus(length=ctypes.sizeof(_MemoryStatus))
@@ -64,6 +69,8 @@ class LocalModel:
 
     def problem(self) -> str | None:
         """Why the installed model cannot be used, without loading anything."""
+        if in_container():
+            return "real_model_disabled"
         try:
             installed = self._request("/api/tags", None, timeout=5)["models"]
         except (*MODEL_ERRORS, KeyError):
@@ -73,24 +80,29 @@ class LocalModel:
             return "model_missing"
         return None if digest == DIGEST else "model_changed"
 
-    def _enough_memory(self) -> bool:
-        free = self._memory()
-        return free is None or free >= FREE_MEMORY_NEEDED
-
     def capacity(self) -> str | None:
-        """Why the model cannot run now, or None. A model that is already loaded needs no room."""
+        """Why the model cannot run now, or None. A model that is already loaded needs no room.
+
+        Unknown memory is never enough, not even for a loaded model.
+        """
         problem = self.problem()
         if problem:
             return problem
+        free = self._memory()
+        if free is None:
+            return "memory_unknown"
         try:
             loaded = self._request("/api/ps", None, timeout=5)["models"]
             if any(item["name"] == NAME for item in loaded):
                 return None
-            if not self._enough_memory():
+            if free < FREE_MEMORY_NEEDED:
                 unload_models(self._request)
+                free = self._memory()
         except (*MODEL_ERRORS, KeyError):
             return "model_server_unavailable"
-        return None if self._enough_memory() else "insufficient_memory"
+        if free is None:
+            return "memory_unknown"
+        return None if free >= FREE_MEMORY_NEEDED else "insufficient_memory"
 
     def prepare(self) -> None:
         """Load the model if there is room for it. Other models are freed only when needed."""

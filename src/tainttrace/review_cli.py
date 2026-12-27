@@ -27,6 +27,7 @@ PROBLEMS = {
     "end, so the reported line is uncertain.",
     "insufficient_memory": "There is not enough free memory for the model. Close programs first.",
     "invalid_model_response": "The model's reply did not have the required form.",
+    "memory_unknown": "The free memory could not be measured, so the model was not started.",
     "method_unavailable": "The reported method could not be read completely.",
     "model_changed": "The installed model is not the one that was evaluated.",
     "model_failure": "The local model server reported an error.",
@@ -35,13 +36,17 @@ PROBLEMS = {
     "model_server_unavailable": "Ollama is not running.",
     "model_timeout": "The model took too long.",
     "output_limit": "The model's reply was cut off.",
+    "real_model_disabled": "The real model is switched off in containers. Use the Windows setup.",
     "source_access": "The source could not be read.",
     "source_integrity": "The project changed while it was being read.",
     "source_timeout": "Reading the source took too long.",
     "unsupported_finding": "Only SQL injection alerts (CWE-89) are supported.",
     "worker_capacity": "Too many earlier operations are still running.",
 }
-RETRY = {"insufficient_memory", "model_changed", "model_missing", "model_server_unavailable"}
+RETRY = {
+    "insufficient_memory", "memory_unknown", "model_changed", "model_missing",
+    "model_server_unavailable",
+}  # fmt: skip
 UNSUPPORTED = {
     "incomplete_evidence": "Unsupported: code that may matter is missing.",
     "no_relevant_citation": "Unsupported: no quote shows how the query is built.",

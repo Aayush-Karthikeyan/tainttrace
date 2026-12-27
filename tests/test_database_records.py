@@ -11,7 +11,7 @@ pytest.importorskip("alembic", reason="The database packages are not installed."
 
 import sqlalchemy as sa
 from test_method_evidence import make
-from test_method_review import BODY, Ollama, decision
+from test_method_review import BODY, ROOM, Ollama, decision
 
 from tainttrace.app import store
 from tainttrace.app.cluster import ADMIN, APP, OWNER, DatabaseProblem
@@ -44,7 +44,7 @@ def case(tmp_path, database):
             self.server, self.database = Ollama(), database
 
         def open(self, **options):
-            options.setdefault("model", LocalModel(self.server, lambda: None))
+            options.setdefault("model", LocalModel(self.server, lambda: ROOM))
             return open_database_review(self.repository, database=self.database, **options)
 
         def start(self, **options):
@@ -112,7 +112,7 @@ def test_the_stored_status_is_always_the_next_step_of_the_workflow(case):
                 seen.append(rows(case.database, service_key[0])["investigations"][0][3])
                 return super().recommend(context)
 
-        service._model = Watching(case.server, lambda: None)
+        service._model = Watching(case.server, lambda: ROOM)
         service_key = []
         service.start(case.alert, progress=lambda key, step: service_key.append(key) or None)
         key = service_key[0]
@@ -272,7 +272,7 @@ def test_a_process_that_loses_its_connection_cannot_continue(case):
 
     keys = []
     with pytest.raises(DatabaseProblem, match="stopped the operation"):
-        with case.open(model=Cut(case.server, lambda: None)) as service:
+        with case.open(model=Cut(case.server, lambda: ROOM)) as service:
             service.start(case.alert, progress=lambda key, step: keys.append(key))
     with case.open() as service:
         assert service.next_step(keys[0]) == "recommend"

@@ -33,6 +33,7 @@ from tainttrace.verdict import ScanBinding, scan_for_review, snapshot_digest
 WAIT_MODEL, WAIT_BUSY, RETRY = 30, 15, 5
 WAIT_CODES = {
     "model_server_unavailable", "model_missing", "model_changed", "insufficient_memory",
+    "memory_unknown", "real_model_disabled", "scripted_model_unavailable",
 }  # fmt: skip
 DATABASE_ERRORS = (DatabaseProblem, sa.exc.SQLAlchemyError, psycopg.Error)
 MODEL_STEPS = ("collect_evidence", "recommend")  # A later step has its reply and needs no model.
