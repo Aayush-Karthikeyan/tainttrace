@@ -43,6 +43,8 @@ Install the pinned dependencies and configure an authorized local project as des
 
 For a fresh private database, use `.\scripts\local.ps1 start -Initialize` once. Open `http://127.0.0.1:3000` and sign in with the token from `.local/app/startup-token.txt`. Press Ctrl+C in the launcher's terminal to stop the services it started. [Setup guide](docs/setup.md) · [Manual startup and review walkthrough](docs/frontend-walkthrough.md)
 
+Container images for the API, the worker and the website can be built and tested. They do not replace this launcher yet. [Container review](docs/phase-5b-review.md)
+
 ## Evaluation and live demonstration
 
 The Phase 3.2 validation run produced 48 correct answers among 49 decisive answers on the evaluated sample. It met the evidence-support requirement on 22 alerts, below the target of 26, so it failed the gate. In the development sample, one incorrect dismissal had complete evidence and exact quotations. These results describe that sample and configuration. Broader accuracy and safe automatic closure remain unestablished. [Phase 3.2 results](docs/evaluation.md#phase-32)
@@ -215,6 +217,7 @@ improve: the agent sent all 14 alerts to review, and no arm dismissed an alert. 
 - [Phase 4 plan](docs/phase-4-plan.md)
 - [Phase 5 plan](docs/phase-5-plan.md): containers, CI and deployment
 - [Dependency security review](docs/phase-5a-review.md): upgrades, accepted risks and rollback
+- [Container images](docs/phase-5b-review.md): how they are built and checked, scan findings and limits
 - [Architecture and MVP scope](docs/architecture.md)
 - [Roadmap and prerequisites](docs/roadmap.md)
 - [Evaluation and feasibility pilot](docs/evaluation.md)

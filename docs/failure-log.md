@@ -94,3 +94,16 @@ Benchmark evaluation begins in Phase 1B. For each verified failure, record the r
 | Program folder setting | `TAINTTRACE_PG_BIN` lasts for one terminal. The next one would have used 17.9 again without a message. | Added `.local/app/tools.json` for the same setting. A wrong folder stops with an error, and tests cover this. |
 | Browser test folder | The browser test services ran from `frontend` and would have missed the new file. | They now change to the repository root first, as the launcher does. |
 | Precautionary `REINDEX` | The review suggested rebuilding the private indexes. The release notes name index types that the database does not use. | Checked every index on a copy, found no fault, and did not rebuild. |
+
+## Checkpoint 5B
+
+| Check | Observation | Resolution |
+| --- | --- | --- |
+| Build context | The first allowlist named the folder `src`. That admitted every file below it, including a planted `src/other/Secret.java`. | The list now names file types and single files. A check plants 46 private names and asks Docker what it accepts. |
+| Image inspection | The first version reported 36 false problems, because a public package has a folder named `datasets`. | The folder rule skips third-party package folders. The rule for private file names still covers them. |
+| Test image | PostgreSQL could not create a cluster on Linux. Debian keeps one sample file outside the folder that was copied. | The test image copies the whole folder. The deployed images were not affected. |
+| Linux test run | A 1 GB temporary memory disk was too small for about 100 test databases. | The tests use a temporary Docker volume, which is removed afterwards. |
+| Windows-only test | The folder permission test called `icacls` and failed on Linux. | It checks Unix modes there. A new test covers linked folders on Linux. |
+| Stop signal | The image test expected exit code 0 from the API and got 143. | Uvicorn shuts down cleanly and then repeats the signal. This was confirmed with a small program, and the test accepts it. |
+| Resource estimate | Downloads were 820 MB instead of 630 MB. Docker's disk file grew by 8.7 GB instead of at most 5 GB. This was noticed at the final measurement. | Recorded the real numbers. Later checkpoints measure the disk file after every build and stop at the approved limit. |
+| Memory check on Linux | Still open: unknown free memory counts as enough. | A mandatory acceptance criterion of 5C. No real model runs in a container before that. |

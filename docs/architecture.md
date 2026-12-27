@@ -611,7 +611,8 @@ Checkpoints still decide the record. The worker copies the checkpoint into the t
 - A worker that loses its lease may still finish one model step. Its later writes are refused, and the heavy lock keeps
   two investigations from running together.
 - Import payloads stay in the `jobs` table after the job is done. They are not yet removed.
-- Only Windows with the private PostgreSQL cluster has been tested.
+- Windows with the private PostgreSQL cluster is the supported setup. The [container images](#container-images) are tested only in
+  isolation.
 
 ## Trust boundaries
 
@@ -640,3 +641,23 @@ back off after request failures. A decision submits the displayed revision and a
 decision can retry after a full tab reload. The receipt stores the request ID, revision and a digest of the chosen fields. The browser compares the re-entered fields and reuses the ID. A conflict triggers a fresh case read.
 
 The Windows launcher starts processes with private shutdown pipes so it can ask its own children to stop. An already-running private database is left under its original owner. The [setup guide](setup.md) and [frontend walkthrough](frontend-walkthrough.md) cover setup, development and testing.
+
+## Container images
+
+One Dockerfile builds the API and worker images from the same Python stages. A second one builds the website. The official PostgreSQL
+image is used without change.
+
+| Image | Contains | Leaves out |
+| --- | --- | --- |
+| `api` | FastAPI, the database client and the migrations | Semgrep, mcp, wcmatch, pip, tests |
+| `worker` | The same application plus Semgrep 1.190.0 | pip, tests |
+| `web` | Node.js and the standalone Next.js output | npm, source, build tools |
+
+- Base images are fixed by digest, and Python packages by version and hash.
+- The build context is an allowlist. Private folders, benchmark data and evaluation runners cannot enter a build.
+- The programs run as user 10001 and work with a read-only root and without added rights.
+- The same application code runs on Windows and Linux. The images are not a second version of TaintTrace.
+
+The containers cannot yet work on separate networks, because the addresses are fixed to 127.0.0.1. The 16 GB memory check does not work
+on Linux yet, so no real model may be used from a container. Both belong to 5C. The [5B review](phase-5b-review.md) has the build diagram,
+the evidence and the scan findings.

@@ -21,8 +21,9 @@
 | 4C.1. Reliability and security corrections | Corrections after an independent review of 4C, stronger tests, a complete API description | Complete. [Result](phase-4-plan.md#checkpoints). Every finding is corrected and the tests were checked with mutation probes. |
 | 4D. Local frontend | Findings, investigation and status pages, tested through the local API | Complete. [Walkthrough](frontend-walkthrough.md). |
 | 4E. Hardening | Local setup, accessibility, defensive corrections and live fixture verification | Complete. The maintainer [accepted Phase 4](phase-4e-review.md#maintainer-acceptance) on December 26, 2026. Open advisories moved to 5A. |
-| 5A. Dependency and platform security | Review of every open advisory, then approved upgrades | Implemented for maintainer review. pip, PostgreSQL and Node.js are [upgraded and verified](phase-5a-review.md#remediation-record). CPython is deferred. Two Semgrep dependencies are [accepted risks](phase-5a-review.md#accepted-risks). |
-| 5B to 5F. Delivery | Containers, Compose, CI quality and security checks, optional approved AWS deployment, final verification | [Planned](phase-5-plan.md). Each checkpoint needs approval. |
+| 5A. Dependency and platform security | Review of every open advisory, then approved upgrades | Complete and [accepted](phase-5a-review.md#maintainer-acceptance) on December 26, 2026. pip, PostgreSQL and Node.js are [upgraded and verified](phase-5a-review.md#remediation-record). CPython is deferred. Two Semgrep dependencies are [accepted risks](phase-5a-review.md#accepted-risks). |
+| 5B. Container images | Hardened images for the API, the worker and the website, hashed Linux lockfiles | Implemented for maintainer review. [Results, scan findings and limits](phase-5b-review.md). The images are not connected yet. |
+| 5C to 5F. Delivery | Compose, CI quality and security checks, optional approved AWS deployment, final verification | [Planned](phase-5-plan.md). Each checkpoint needs approval. |
 | 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
 | 7. Release | Measured results, limitations, demonstration and licensing review | Planned |
 
@@ -46,7 +47,7 @@ result.
 
 The maintainer accepted Phase 4 on December 26, 2026, after a live review and a restart check. The [acceptance record](phase-4e-review.md#maintainer-acceptance) lists what was verified.
 
-The [Phase 5 plan](phase-5-plan.md) has six checkpoints. The approved [5A upgrades](phase-5a-review.md#remediation-record) are complete and tested. Next, the maintainer reviews them. Checkpoint 5B starts only after 5A is closed.
+The [Phase 5 plan](phase-5-plan.md) has six checkpoints. 5A is accepted. The [5B images](phase-5b-review.md) are built and tested in isolation. Next, the maintainer reviews them and decides about the findings in the Debian packages. Checkpoint 5C, one-command startup with Docker Compose, needs its own approval.
 
 ## Cost and deployment
 

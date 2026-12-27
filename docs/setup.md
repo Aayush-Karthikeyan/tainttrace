@@ -35,7 +35,7 @@ py -3.13 -m venv .venv
 npm.cmd --prefix frontend ci --ignore-scripts --strict-peer-deps
 ```
 
-`requirements-win.lock` pins exact versions. It holds no package hashes, so pip does not compare the packages with recorded checksums. Lockfiles with hashes for Linux are planned for Checkpoint 5B.
+`requirements-win.lock` pins exact versions. It holds no package hashes, so pip does not compare the packages with recorded checksums. The [Linux lockfiles](phase-5b-review.md#linux-lockfiles) for the container images do hold hashes.
 
 Create `.local/app/projects.json` with the project's authorized source roots. For practice, use only the checked-in Java fixtures. The configuration stays local.
 
@@ -86,3 +86,21 @@ The Edge integration test creates a fresh temporary configuration and PostgreSQL
 ```powershell
 npm.cmd --prefix frontend run test:e2e
 ```
+
+## Container images (optional)
+
+Windows remains the supported way to run TaintTrace. The images are a preparation and are not connected to each other yet, so they do
+not replace the launcher.
+
+You need Docker Desktop with Linux containers, about 10 GB of free disk space, and about 650 MB of downloads. Build one image at a time:
+
+```powershell
+docker build --target api -t tainttrace-api:local .
+docker build --target worker -t tainttrace-worker:local .
+docker build -t tainttrace-web:local frontend
+.\.venv\Scripts\python.exe scripts/check_images.py images
+.\.venv\Scripts\python.exe scripts/smoke_images.py
+```
+
+The last command starts the images for about 20 seconds with a temporary database and a scripted model, and then removes its containers.
+It never uses `.local`, your PostgreSQL or Ollama. The first run also downloads the official PostgreSQL image. The [5B review](phase-5b-review.md) explains the images and how to remove them.

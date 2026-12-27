@@ -1,6 +1,6 @@
 # Checkpoint 5A: dependency and platform security review
 
-**Status: remediation complete, awaiting maintainer acceptance.** pip, PostgreSQL and Node.js are upgraded. The CPython
+**Status: remediation complete and [accepted](#maintainer-acceptance).** pip, PostgreSQL and Node.js are upgraded. The CPython
 upgrade is deferred. The mcp and wcmatch findings are accepted for now. Advisory data was read on December 26, 2026.
 
 The [remediation record](#remediation-record) holds the results. The findings below keep the original review, with
@@ -268,8 +268,20 @@ All tests used scripted model responses. No model was run. The Python suite ran 
 | Personal PostgreSQL | 23,910 files with the same name, size and time. Service still stopped |
 | Verdict guard, model settings, scanner rule, Phase 3.2 result hashes | Unchanged. The held-out cases stayed closed |
 
-The launcher's `check` command passed with the new programs. Its `start` command was not run against the private database in this
-checkpoint. The browser test uses the same start and stop functions with a temporary database.
+The launcher's `check` command passed with the new programs. Its `start` command was not run against the private database during the
+remediation. The browser test uses the same start and stop functions with a temporary database.
+
+### Maintainer acceptance
+
+The maintainer reviewed the published commits `495e5bc`, `3bbb805` and `bf1990a`, opened the application again after the upgrades, and
+closed 5A on December 26, 2026. Before this was written down, these points were checked:
+
+- The log of the private server shows PostgreSQL 17.12 starting and stopping normally during that session.
+- The launcher refuses a Node.js version below 24.24.0, and the application started.
+- A restricted copy of the stopped cluster was opened with 17.12. The saved investigation, its checkpoint, its decision "retained" and
+  its history equal the record made before the upgrade. The copy was deleted, and the original was not started for this check.
+
+What the maintainer saw in the browser is their own observation and is not described here.
 
 ## Accepted risks
 

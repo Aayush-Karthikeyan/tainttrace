@@ -1,7 +1,7 @@
 # Phase 5 plan: containers, CI and deployment
 
-**Status: plan accepted on December 26, 2026. The approved 5A upgrades are complete and await maintainer acceptance. 5B to 5F are plans
-only.**
+**Status: plan accepted on December 26, 2026. 5A is accepted. 5B is implemented and awaits maintainer review. 5C to 5F are
+plans only.**
 
 Phase 5 lets someone else start TaintTrace with one command, checks every change automatically, and teaches a small, safe
 AWS deployment. It does not change how TaintTrace decides.
@@ -19,7 +19,7 @@ AWS deployment. It does not change how TaintTrace decides.
 | Checkpoint | Result | Needs first | New storage, estimated | Cost |
 | --- | --- | --- | --- | --- |
 | 5A | Reviewed and patched dependencies | Phase 4 | 0.7 GB on `D:`, measured | CAD $0 |
-| 5B | Three hardened images | 5A | 3 to 5 GB on `E:`, with 5C | CAD $0 |
+| 5B | Three hardened images | 5A | 8.7 GB on `E:`, measured. The plan said 3 to 5 GB | CAD $0 |
 | 5C | One-command Compose application | 5B | Below 0.5 GB for data | CAD $0 |
 | 5D | Automated checks on GitHub | 5B and 5C for the container jobs | None locally | CAD $0 while the repository is public |
 | 5E | AWS study, then an optional short demonstration | 5C, 5D and a separate approval | 20 GB in AWS while it exists | Below CAD $2 for one day |
@@ -45,6 +45,9 @@ further upgrade.
 
 ## 5B: Docker images
 
+The results, scan findings and limits are in the [5B review](phase-5b-review.md). The text below is the plan, with corrections
+marked.
+
 One Dockerfile builds two Python targets from a shared base. A second Dockerfile builds the frontend.
 
 | Image | Base | Content | User |
@@ -54,7 +57,7 @@ One Dockerfile builds two Python targets from a shared base. A second Dockerfile
 | `web` | `node:24.24.0-trixie-slim` | Next.js standalone build | Non-root |
 | Database | `postgres:17.12-trixie`, unchanged | Official image | Its own `postgres` user |
 
-The maintainer approved separate API and worker images as the direction. The implementation needs its own approval. One image would
+The maintainer approved separate API and worker images, and then this implementation. One image would
 be simpler. Two targets are better here because they keep Semgrep, and the unfixed mcp and
 wcmatch findings, out of the service that answers requests.
 
@@ -73,9 +76,9 @@ wcmatch findings, out of the service that answers requests.
 
 **Code changes expected.** `output: "standalone"` for Next.js, and a Linux path for the PostgreSQL programs in tests.
 
-**Risks.** Linux behaviour is untested, so the fixture comparison comes first. Building heats the laptop, so images are built
-one at a time. **Download.** About 550 MB: compressed bases of 43, 83 and 167 MB, then packages.
-**Approval boundary:** the image downloads, the new lockfiles, and starting Docker Desktop.
+**Risks.** Linux behaviour was untested, so the fixture comparison came first. Building heats the laptop, so images are built
+one at a time. **Download.** About 550 MB: compressed bases of 43, 83 and 167 MB, then packages. **Correction:** about
+820 MB were needed. **Approval boundary:** the image downloads, the new lockfiles, and starting Docker Desktop.
 
 ## 5C: Docker Compose
 
@@ -131,6 +134,12 @@ containers use scripted responses and live reviews stay native.
 
 - **Mandatory:** when a container cannot measure free memory, real model inference is refused. A test proves it. The 16 GB rule
   does not change.
+- Only `web` publishes a host port, bound to `127.0.0.1`. PostgreSQL, the API and the worker stay private.
+- Docker uses a new, separate database volume. Ollama stays outside Docker and is not exposed publicly.
+- Login, Host, Origin and header checks and the deterministic guards stay as they are.
+- Compose starts every container as a non-root user with a read-only root, no added capabilities, `no-new-privileges`, limits and
+  an init process. PostgreSQL starts as `postgres`, so `gosu` is never used.
+- The images are scanned again, and the [tests deferred by 5B](phase-5b-review.md#required-in-5c) are run.
 - One documented command starts the application, and one stops it.
 - A scripted investigation works from import to decision. It survives a restart, and an interrupted job recovers.
 - From another device, no port answers. From inside `web`, the database does not answer.
@@ -155,8 +164,8 @@ the maintainer decides otherwise.
 
 **Windows-only tests.** File permissions (`icacls`) in `test_database.py`, the junction test in `test_evidence.py`, the
 Ctrl+Break test in `test_semgrep_integration.py`, and the PowerShell launcher. The browser test uses a Windows Python path and
-Microsoft Edge. **Linux only on this project so far:** the symlink test, which this Windows account cannot run. The other
-tests look portable. That is a reading of the code and has not been tried on Linux.
+Microsoft Edge. **Linux only on this project so far:** the two symlink tests, which this Windows account cannot run. 5B ran the
+Python suite in a Linux container: 685 passed and 2 Windows-only tests were skipped.
 
 **Safety rules**
 
@@ -261,7 +270,8 @@ and explicit approval, with a maximum cost and an end time. This plan is not tha
 | Decision | Recommendation | Needed before |
 | --- | --- | --- |
 | 5A upgrades A1 to A5 | Decided: A1, A2 and A3 approved and done, A4 deferred, A5 accepted for now | Done |
-| Separate API and worker images | Direction approved, from one Dockerfile | 5B |
+| Separate API and worker images | Decided and built, from one Dockerfile | Done |
+| Findings in the Debian packages of the images | Accept for local use, with the [review triggers](phase-5b-review.md#proposed-risk-acceptance) | 5C |
 | Live model from containers | Only after the memory and connection tests | 5C |
 | Repository stays public | Yes, which keeps standard runners free | 5D |
 | AWS demonstration | Decide after 5D and the credit check | 5E |
