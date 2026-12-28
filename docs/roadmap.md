@@ -25,7 +25,7 @@
 | 5B. Container images | Hardened images for the API, the worker and the website, hashed Linux lockfiles | Accepted for isolated local use. [Results, scan findings and limits](phase-5b-review.md) |
 | 5C. Docker Compose | One-command scripted demonstration, separate networks, own database volume, memory safeguard, risk register | Accepted for restricted local scripted demonstration use. [Results, risks and limits](phase-5c-review.md) |
 | 5D. CI | Hosted Python, frontend, browser, container and security checks | [Accepted](phase-5d-review.md#acceptance-record) on December 28, 2026 for restricted local scripted use and CI only. The deliberate hosted Frontend failure is [waived](phase-5d-review.md#waived-criterion), not met |
-| 5E and 5F. Delivery | Optional approved AWS study and final verification | [Planned](phase-5-plan.md). Each checkpoint needs approval. |
+| 5E and 5F. Delivery | Optional approved cloud study and final verification | [Planned](phase-5-plan.md). Azure is the preferred platform, as a [proposal](phase-5e-azure-proposal.md). All cloud resources are deferred. Each checkpoint needs approval. |
 | 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
 | 7. Release | Measured results, limitations, demonstration and licensing review | Planned |
 
@@ -53,8 +53,14 @@ The [Phase 5 plan](phase-5-plan.md) has six checkpoints. 5A and 5B are accepted.
 
 The maintainer [accepted 5D](phase-5d-review.md#acceptance-record) on December 28, 2026 for restricted local scripted use and CI only. One criterion was waived: nobody has seen the Frontend workflow report a failure on GitHub. The `less` review ends on **January 11, 2027**. The other accepted advisories must be reviewed by **January 26, 2027**.
 
+Also decided on December 28, 2026:
+
+- **Azure is the preferred first cloud platform instead of AWS.** The final architecture, security, quota and cost must still be verified. The [proposal](phase-5e-azure-proposal.md) has estimates only. No cloud resource is approved.
+- **The first public presentation is a recorded, labeled scripted demonstration.** A genuine local AI demonstration stays a goal.
+- **MIT is the preferred license**, after a review of third-party obligations. None is added yet. The [release readiness review](release-readiness.md) lists what is missing.
+
 ## Cost and deployment
 
 Target CAD $0. The total planned out-of-pocket ceiling is CAD $30 with explicit approval. Use free local tooling and keep the MVP off cloud infrastructure. Before deployment, review the CAD estimate, resource inventory, credit terms, security configuration, budget alerts and teardown procedure. Alerts do not cap spending. Never assume credits apply or can be combined.
 
-If deployment is justified, pick one AWS execution model and one job queue. Use least-privilege IAM, short-lived deployments and verified teardown. Require explicit approval for charges. Exclude EKS, paid GPU instances, NAT gateways and costly managed databases.
+If deployment is justified, prefer Azure and pick one execution model and one job queue. Use least-privilege access, short-lived deployments and verified teardown. Require explicit approval for charges. Exclude managed Kubernetes, paid GPU instances, NAT gateways and costly managed databases.
