@@ -115,7 +115,7 @@ jobs:
           done
           docker run --rm --init --network none --read-only --cap-drop ALL \
             --security-opt no-new-privileges -v /tmp "${mounts[@]}" \
-            -e TAINTTRACE_PG_BIN=/usr/lib/postgresql/17/bin \
+            -e TAINTTRACE_PG_BIN=/usr/lib/postgresql/17/bin -e GITHUB_ACTIONS \
             tainttrace-test:local sh -ec '
               test "$(python --version)" = "Python 3.13.18"
               "$TAINTTRACE_PG_BIN/postgres" --version | grep -E "^postgres \(PostgreSQL\) 17\.12\b"

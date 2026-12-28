@@ -1,15 +1,28 @@
 """A temporary PostgreSQL server for the database tests. No existing server is ever used."""
 
 import getpass
+import os
 import shutil
 import socket
 import subprocess
+import sys
 from itertools import count
 from pathlib import Path
 
 import pytest
 
 _NUMBERS = count(1)
+
+
+def pytest_terminal_summary(terminalreporter):
+    """Show the counts on the public run page. GitHub shows complete logs only after a sign-in."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        counts = ", ".join(
+            f"{len(terminalreporter.getreports(kind))} {kind}"
+            for kind in ("passed", "skipped", "failed", "error")
+        )
+        terminalreporter.ensure_newline()
+        terminalreporter.write_line(f"::notice title=pytest on {sys.platform}::{counts}")
 
 
 def server_report(server, error) -> str:
