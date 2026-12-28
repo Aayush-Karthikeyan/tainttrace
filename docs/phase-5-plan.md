@@ -1,6 +1,6 @@
 # Phase 5 plan: containers, CI and deployment
 
-**5A and 5B are accepted. 5C is accepted for restricted local scripted use. 5D workflows are ready for hosted verification. 5E and 5F remain plans.**
+**5A and 5B are accepted. 5C is accepted for restricted local scripted use. 5D passed its hosted checks and awaits final acceptance. 5E and 5F remain plans.**
 
 Phase 5 lets someone else start TaintTrace with one command, checks every change automatically, and teaches a small, safe
 AWS deployment. It does not change how TaintTrace decides.
@@ -157,7 +157,7 @@ the maintainer decides otherwise.
 
 ## 5D: GitHub Actions
 
-The [5D review](phase-5d-review.md) records the implementation. The hosted runs and maintainer acceptance are pending.
+The [5D review](phase-5d-review.md) records the implementation. All workflows passed on one commit. The [acceptance record](phase-5d-review.md#acceptance-record) awaits the maintainer.
 
 | Workflow | Runner | Checks |
 | --- | --- | --- |

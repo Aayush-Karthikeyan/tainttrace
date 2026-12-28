@@ -1,6 +1,37 @@
 # Checkpoint 5D review
 
-**Status.** The [5D.4A hosted run](#fifth-hosted-runs-for-5d4a) confirms the complete Windows regression suite and native Edge with axe accessibility checks. Frontend, Containers and Ubuntu Python also passed. The last blocker was the PostgreSQL image advisory. The maintainer approved an exact, expiring [not-affected review](#checkpoint-5d4b) for it. It passed locally and awaits a hosted run. 5D acceptance is pending. The [5C acceptance](phase-5c-review.md#maintainer-acceptance) covers restricted local scripted use.
+**Status.** All four hosted workflows passed on one commit. The [acceptance record](#acceptance-record) is ready, and **final maintainer acceptance is pending**. The [5C acceptance](phase-5c-review.md#maintainer-acceptance) covers restricted local scripted use.
+
+## Acceptance record
+
+Prepared for the maintainer, who makes the decision. The verified commit is [`fe4848a12ca2faf2e88f300a958452a851f79e8b`](https://github.com/Aayush-Karthikeyan/tainttrace/commit/fe4848a12ca2faf2e88f300a958452a851f79e8b), on December 28, 2026 UTC. Later commits that only change documents have their own runs.
+
+| Workflow | Hosted result |
+| --- | --- |
+| [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52216613736), Windows | Passed. 824 passed, 2 skipped. The native Edge step with its axe accessibility checks passed |
+| [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52216613736), Ubuntu | Passed. 822 passed, 5 skipped |
+| [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52216613754) | Passed: types, lint, unit tests and production build. The frontend is unchanged since the fifth runs, which counted 20 unit tests |
+| [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52216613789) | Passed: image checks, Compose checks, the Chromium test and the fixture cleanup |
+| [Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52216613794) | Passed: dependencies, runtimes, secrets and all four images |
+
+The pytest counts are public notices on the run page. The other logs were not read, because GitHub shows them only after a sign-in. Their step results are public. Shortly after the run, OSV still returned `DEBIAN-CVE-2026-158802` with the reviewed modification time. The Security job can therefore only have passed because the [not-affected review](#checkpoint-5d4b) applied.
+
+| Acceptance criterion of the [plan](phase-5-plan.md#5d-github-actions) | State |
+| --- | --- |
+| All workflows pass on one commit | Met |
+| A deliberate failure in each group is reported | Real failures were reported in Python, Containers and Security. **Frontend has never failed on GitHub**, and no deliberate failure was tried there |
+| Skipped tests are listed | Met. Each job prints its reasons. Windows skips tests for Linux or for links, and Linux skips tests for Windows |
+| No job contacts Ollama or downloads a model | Met. The answers are scripted |
+| An advisory without a fix has a written exception with a review date | Met |
+
+**Remaining risks**
+
+- The accepted Debian, Go, `mcp` and `wcmatch` findings stay open, for restricted local use only. They must be reviewed by January 26, 2027.
+- The review of `less` ends on January 11, 2027, or when OSV changes its record. The Security workflow then fails until someone looks again.
+- Debian has not confirmed that `less 668-1` is not affected. A report is drafted and not sent.
+- The deferred Windows Python 3.13.7 keeps its [known risks](phase-5a-review.md#accepted-risks).
+- On Windows, the port check does not notice a program that listens on all addresses.
+- None of this approves a public or cloud deployment.
 
 ## Checkpoint 5D.4B
 
