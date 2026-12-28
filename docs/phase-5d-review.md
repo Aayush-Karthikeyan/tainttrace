@@ -1,30 +1,36 @@
 # Checkpoint 5D review
 
-**Status.** All four hosted workflows passed on one commit. The [acceptance record](#acceptance-record) is ready, and **final maintainer acceptance is pending**. The [5C acceptance](phase-5c-review.md#maintainer-acceptance) covers restricted local scripted use.
+**Status: accepted by the maintainer on December 28, 2026, for restricted local scripted use and CI only.** One acceptance criterion was not fully met and is [waived](#waived-criterion). The acceptance covers no public and no cloud deployment.
 
 ## Acceptance record
 
-Prepared for the maintainer, who makes the decision. The verified commit is [`fe4848a12ca2faf2e88f300a958452a851f79e8b`](https://github.com/Aayush-Karthikeyan/tainttrace/commit/fe4848a12ca2faf2e88f300a958452a851f79e8b), on December 28, 2026 UTC. Later commits that only change documents have their own runs.
+The maintainer checked the hosted results on GitHub and accepted Checkpoint 5D on December 28, 2026. The accepted commit is [`01019ff1810a213452065c62e9591c192ed60cc0`](https://github.com/Aayush-Karthikeyan/tainttrace/commit/01019ff1810a213452065c62e9591c192ed60cc0). Its runs are from the same day, in UTC. Later commits have their own runs.
 
 | Workflow | Hosted result |
 | --- | --- |
-| [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52216613736), Windows | Passed. 824 passed, 2 skipped. The native Edge step with its axe accessibility checks passed |
-| [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52216613736), Ubuntu | Passed. 822 passed, 5 skipped |
-| [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52216613754) | Passed: types, lint, unit tests and production build. The frontend is unchanged since the fifth runs, which counted 20 unit tests |
-| [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52216613789) | Passed: image checks, Compose checks, the Chromium test and the fixture cleanup |
-| [Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52216613794) | Passed: dependencies, runtimes, secrets and all four images |
+| [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52218111928), Windows | Passed. 824 passed, 2 skipped. The native Edge step with its axe accessibility checks passed |
+| [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52218111928), Ubuntu | Passed. 822 passed, 5 skipped |
+| [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52218111880) | Passed: types, lint, unit tests and production build. The frontend is unchanged since the fifth runs, which counted 20 unit tests |
+| [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52218111923) | Passed: image checks, Compose checks, the Chromium test and the fixture cleanup |
+| [Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52218111972) | Passed: dependencies, runtimes, secrets and all four images |
 
 The pytest counts are public notices on the run page. The other logs were not read, because GitHub shows them only after a sign-in. Their step results are public. Shortly after the run, OSV still returned `DEBIAN-CVE-2026-158802` with the reviewed modification time. The Security job can therefore only have passed because the [not-affected review](#checkpoint-5d4b) applied.
 
 | Acceptance criterion of the [plan](phase-5-plan.md#5d-github-actions) | State |
 | --- | --- |
 | All workflows pass on one commit | Met |
-| A deliberate failure in each group is reported | Real failures were reported in Python, Containers and Security. **Frontend has never failed on GitHub**, and no deliberate failure was tried there |
+| A deliberate failure in each group is reported | **Not fully met.** The failures reported in Python, Containers and Security were real, not deliberate. Frontend has never failed on GitHub. [Waived](#waived-criterion) for Frontend |
 | Skipped tests are listed | Met. Each job prints its reasons. Windows skips tests for Linux or for links, and Linux skips tests for Windows |
 | No job contacts Ollama or downloads a model | Met. The answers are scripted |
 | An advisory without a fix has a written exception with a review date | Met |
 
-**Remaining risks**
+### Waived criterion
+
+The maintainer waived the deliberate failure of the hosted Frontend workflow. No one has seen this workflow report a failure on GitHub: all seven runs up to the accepted commit passed.
+
+What supports the waiver is local evidence. On December 27, 2026, an isolated failing assertion made Vitest [return exit code 1](#local-verification-before-the-first-hosted-runs). The [workflow](../.github/workflows/frontend.yml) runs Vitest in a Bash step that stops at the first failing command, and no step is allowed to fail. Deliberate failures of the OpenAPI, TypeScript, ESLint and build commands are not recorded for this checkpoint.
+
+### Remaining risks
 
 - The accepted Debian, Go, `mcp` and `wcmatch` findings stay open, for restricted local use only. They must be reviewed by January 26, 2027.
 - The review of `less` ends on January 11, 2027, or when OSV changes its record. The Security workflow then fails until someone looks again.
