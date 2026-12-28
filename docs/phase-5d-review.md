@@ -1,6 +1,54 @@
 # Checkpoint 5D review
 
-**Status.** The [5D.4A hosted run](#fifth-hosted-runs-for-5d4a) confirms the complete Windows regression suite and native Edge with axe accessibility checks. Frontend, Containers and Ubuntu Python also passed. The PostgreSQL image advisory still fails the Security gate and is open for separate review. 5D acceptance is pending. The [5C acceptance](phase-5c-review.md#maintainer-acceptance) covers restricted local scripted use.
+**Status.** The [5D.4A hosted run](#fifth-hosted-runs-for-5d4a) confirms the complete Windows regression suite and native Edge with axe accessibility checks. Frontend, Containers and Ubuntu Python also passed. The last blocker was the PostgreSQL image advisory. The maintainer approved an exact, expiring [not-affected review](#checkpoint-5d4b) for it. It passed locally and awaits a hosted run. 5D acceptance is pending. The [5C acceptance](phase-5c-review.md#maintainer-acceptance) covers restricted local scripted use.
+
+## Checkpoint 5D.4B
+
+**Decision.** On December 27, 2026 the maintainer conditionally approved a not-affected review of `DEBIAN-CVE-2026-158802` for one exact artifact, provided that the evidence held. It was checked again from the original sources and it held. The approval ends on **January 11, 2027 at 00:00 UTC**. It covers the restricted local demonstration and its CI checks. It does not cover a public or cloud deployment.
+
+**Not affected is not the same as accepted.** An accepted finding is a vulnerability that is present, with a reason to live with it. Here the vulnerable code is missing from the reviewed program. The gate keeps the two apart: the advisory has its own section in the [exception manifest](../.github/advisory-exceptions.json) and its own label in the report, and it is never counted as accepted.
+
+### Evidence
+
+The CVE describes "less 669 before 715". Debian 13 ships less 668.
+
+| Checked again on December 28, 2026 UTC | Result |
+| --- | --- |
+| Image index, its Linux amd64 manifest and that manifest's configuration | Each content matches its digest. The scanned image has this configuration |
+| `/usr/bin/less` in the image | SHA-256 `27dccb9e…d82d7f7`, the program of the official Debian package `less 668-1 amd64` |
+| Debian package and source archives | They match the reviewed checksums. The source archives also match Debian's source descriptor |
+| Debian's changes to less | One patch. It touches `main.c` and `opttbl.c` only |
+| `line.c` | Identical in Debian's source and in upstream v668 |
+
+The flaw is an overflow while less reads the type number of an OSC terminal sequence. A wrapped number then passes a list of allowed types. The [fix in v715](https://github.com/gwsw/less/commit/84ffeea7805a6f9babeef2dc1cbe93d094adbef4) changes `ansi_step2()`. In [v668](https://github.com/gwsw/less/blob/v668/line.c) this function, the number and the list do not exist. It compares the input with the fixed text `]8;` and rejects everything else. [v669](https://github.com/gwsw/less/blob/v669/line.c) added all three. Version 668 uses checked arithmetic in other files, which this advisory does not concern.
+
+[Debian](https://security-tracker.debian.org/tracker/CVE-2026-158802) still lists Trixie as vulnerable, with the note "might be not-affected and only introduced in 669". OSV copies Debian. No upstream decision exists yet. A report to Debian is drafted and not sent.
+
+### What the gate checks
+
+The review applies only when all of these are true. Otherwise the finding blocks, and the log gives the reason.
+
+- OSV reports the advisory exactly once, for this package, version, architecture and ecosystem, in a complete scan.
+- The OSV record has the reviewed modification time. **Any** change of the record ends the review.
+- The operating system, the image index and the Linux amd64 manifest are the reviewed ones. The registry content must match both digests.
+- The scanned archive has the configuration named by that manifest, every layer matches that configuration, and `/usr/bin/less` has the reviewed checksum.
+- The approval has not expired, and the finding is not also listed as accepted.
+
+Every other finding follows the old rules. There are 32 new tests: wrong and missing identities, expiry at the exact time, unrelated findings next to a valid review, a changed or damaged image, and a registry that is offline or returns something else. Removing any single check in a copy makes a test fail.
+
+| Local check | Result |
+| --- | --- |
+| Complete Windows suite with the runner's PostgreSQL variables | 822 passed, 3 skipped. One test was added afterwards and passed |
+| Image gate with OSV-Scanner 2.8.1 | API 222, worker 229, web 217 and PostgreSQL 494 open findings, all reviewed. One PostgreSQL finding reviewed as not affected |
+
+### Limits
+
+- The Security workflow fails again on January 11, 2027, or earlier if OSV edits the record. This is intended. Someone must then look again.
+- The gate now asks Docker Hub for the index and the manifest. If Docker Hub does not answer, the finding blocks.
+- Interactive `psql` in the database container can still start `less`. The image and its 494 other findings are unchanged.
+- The gate reads the scanner report as UTF-8, the default on Linux. On Windows, set `PYTHONUTF8=1` to run it by hand.
+
+**Test counts in public.** GitHub shows complete logs only to signed-in people. Pytest now also writes its counts as a notice on the public run page.
 
 ## Fifth hosted runs for 5D.4A
 
@@ -280,7 +328,7 @@ The [repository](https://github.com/Aayush-Karthikeyan/tainttrace) was verified 
 
 The gate queries OSV for exact Python pins. Every Linux pin is checked against the Windows lockfile and PyPI wheel metadata before installation is exercised in the Linux build. The Windows lock preserves exact versions and has no hashes. The frontend uses the existing lockfile and audits all npm severities. Gitleaks scans the committed tree with redacted output. Full history scanning is outside this checkpoint. Runtime checks report releases beyond the reviewed CPython 3.13.18, PostgreSQL 17.12 and Node 24.24.0 security baselines. The Windows historical fixture runtime retains the known CPython 3.13.7 risks recorded in 5A, including CVE-2026-4224, CVE-2026-2297, CVE-2026-15806 and CVE-2026-114583. Windows testing uses trusted fixtures on a disposable runner. [5A risk register](phase-5a-review.md#accepted-risks), [CPython release index](https://www.python.org/ftp/python/), [PostgreSQL release feed](https://www.postgresql.org/versions.json), [Node release feed](https://nodejs.org/dist/index.json)
 
-The [exception manifest](../.github/advisory-exceptions.json) identifies each accepted advisory by package version, and each image finding by image, pinned base and versioned package URL. The gate prints every match as open and reviewed. A new advisory, package version or base digest requires review even at low severity. Recheck by **January 26, 2027**, or sooner when a fix is available, Semgrep relaxes its pins, the image or isolation changes, exposure changes, or before any work on 5E. The gate treats expired entries as unapproved. The reasons below apply to the exact rows they describe.
+The [exception manifest](../.github/advisory-exceptions.json) identifies each accepted advisory by package version, and each image finding by image, pinned base and versioned package URL. The gate prints every match as open and reviewed. A finding whose vulnerable code is absent has a separate section with [stricter conditions](#what-the-gate-checks). A new advisory, package version or base digest requires review even at low severity. Recheck by **January 26, 2027**, or sooner when a fix is available, Semgrep relaxes its pins, the image or isolation changes, exposure changes, or before any work on 5E. The gate treats expired entries as unapproved. The reasons below apply to the exact rows they describe.
 
 | Findings | Reason and mitigation | Scope |
 | --- | --- | --- |
