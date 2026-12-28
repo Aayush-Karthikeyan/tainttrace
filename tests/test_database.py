@@ -255,7 +255,10 @@ def test_other_accounts_cannot_read_the_server_folder(cluster):
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows access rights")
 @pytest.mark.parametrize("outsider", ["S-1-1-0", _USERS], ids=["Everyone", "Users"])
-def test_restrict_replaces_explicit_public_grants_and_handles_owner_rights(tmp_path, outsider):
+def test_restrict_replaces_explicit_public_grants_and_handles_owner_rights(
+    tmp_path, outsider, monkeypatch
+):
+    monkeypatch.setenv("PSModulePath", str(tmp_path / "no-powershell-modules"))
     home = tmp_path / "private"
     home.mkdir(mode=0o700)
     # The hosted job had both a grant for the user and the explicit CPython owner-only grant.

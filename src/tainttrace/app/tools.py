@@ -70,14 +70,19 @@ def restrict(folder: Path) -> None:
     # Refuse an unrelated owner, who could otherwise change the DACL and grant themselves access.
     command = """
 $ErrorActionPreference = 'Stop'
+$PSModuleAutoLoadingPreference = 'None'
 $folder = $env:TAINTTRACE_ACL_FOLDER
-$acl = Get-Acl -LiteralPath $folder
+$sections = [Security.AccessControl.AccessControlSections]::Owner -bor
+    [Security.AccessControl.AccessControlSections]::Access
+$acl = [IO.Directory]::GetAccessControl($folder, $sections)
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$trusted = @($user, 'S-1-5-18', 'S-1-5-32-544') | Select-Object -Unique
+$trusted = @('S-1-5-18', 'S-1-5-32-544')
+if ($user -notin $trusted) { $trusted += $user }
 $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
 if ($owner -notin $trusted) { exit 3 }
 # D:P blocks inheritance. OICI makes each allowed SID's full access inheritable by files and folders.
-$dacl = 'D:P' + (($trusted | ForEach-Object { "(A;OICI;FA;;;$_)" }) -join '')
+$entries = foreach ($sid in $trusted) { "(A;OICI;FA;;;$sid)" }
+$dacl = 'D:P' + ($entries -join '')
 $acl.SetSecurityDescriptorSddlForm($dacl, [Security.AccessControl.AccessControlSections]::Access)
 [IO.Directory]::SetAccessControl($folder, $acl)
 """

@@ -1,6 +1,43 @@
 # Checkpoint 5D review
 
-**Status.** The third hosted runs confirmed the 5D.2 fixes. Two Windows ACL tests still failed. Checkpoint 5D.3 addresses those ACLs and awaits verification on GitHub and maintainer review. The [5C acceptance](phase-5c-review.md#maintainer-acceptance) covers restricted local scripted use.
+**Status.** The [fourth hosted runs](#fourth-hosted-runs-for-5d3) passed Frontend, Ubuntu Python and Containers. [5D.4A](#checkpoint-5d4a) passed full local regression and awaits a hosted Windows and Edge run. The PostgreSQL image advisory is open for separate review. 5D acceptance is pending. The [5C acceptance](phase-5c-review.md#maintainer-acceptance) covers restricted local scripted use.
+
+## Fourth hosted runs for 5D.3
+
+GitHub ran the four workflows on December 28, 2026 UTC for [commit 50f058b](https://github.com/Aayush-Karthikeyan/tainttrace/commit/50f058bd5307a230ced7a88142a7f3d66833344f).
+
+| Workflow or job | Hosted result |
+| --- | --- |
+| [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52203946655) | Passed. 20 Vitest tests and the production build passed. |
+| [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52203946627) | Passed. Compose reported zero problems, Chromium passed one test, and fixture cleanup succeeded. |
+| [Python, Ubuntu](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52203946660/job/161431972383) | 790 passed, 5 skipped. |
+| [Python, Windows](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52203946660/job/161431972661) | 549 passed, 6 failed, 2 skipped, 237 setup errors. The native Edge and accessibility step was skipped. |
+| [Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52203946552) | Failed the PostgreSQL image advisory check. Dependency, runtime and redacted secret checks passed. |
+
+### Windows PowerShell module loading
+
+The Windows job reached the Python suite. The ACL helper's PowerShell child exited with `CouldNotAutoloadMatchingModule` while PostgreSQL fixtures were being prepared, and GitHub skipped the later browser step. The log excerpt does not establish the exact runner module search path. Locally, the published helper reproduced a module lookup failure when PowerShell auto-loading was disabled. [Windows job log](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52203946660/job/161431972661)
+
+The initial local follow-up passed 89 focused tests. The [5D.4A review](#checkpoint-5d4a) records the full suite and the module-loading reproduction.
+
+### PostgreSQL image advisory
+
+OSV flagged `DEBIAN-CVE-2026-158802` in `less 668-1` for Debian 13 amd64 inside the pinned PostgreSQL image. The PostgreSQL scan reported 495 advisory/package pairs, with this one requiring review. Debian currently lists the package as vulnerable and notes that the version at which the issue was introduced needs confirmation. The finding remains open and requires separate review before 5D acceptance. [Image advisories job](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52203946552/job/161431972827), [Debian security tracker](https://security-tracker.debian.org/tracker/CVE-2026-158802)
+
+## Checkpoint 5D.4A
+
+**Windows ACL compatibility.** The Windows log identifies PowerShell 7 as the workflow shell, Python as its child and Windows PowerShell 5.1 as the ACL subprocess. Python inherited the workflow environment and passed it through to 5.1. PowerShell 7 cleans its module paths for direct Windows PowerShell launches. With Python in between, 5.1 could search PowerShell 7 module directories before its own. The published helper used module-backed `Get-Acl` and `Select-Object`. The error identifier `CouldNotAutoloadMatchingModule` means a candidate module was found but could not be loaded. Pytest printed only a shortened stderr representation. Module shadowing fits the documented behavior and the local reproduction. The precise incompatible module on the hosted runner remains unidentified. The full import error and search path were not logged. [Windows job log](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52203946660/job/161431972661), [Microsoft PowerShell module path behavior](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_psmodulepath?view=powershell-5.1)
+
+A disposable local Windows fixture put a deliberately unloadable module advertising `Get-Acl` first on `PSModulePath`. The published helper returned the same error identifier and left the fixture descriptor intact. The replacement succeeded in that same environment. It disables module auto-loading and uses the .NET directory security APIs for the owner and discretionary ACL. PowerShell language constructs build the same trusted-SID list and protected, inheritable DACL. An injected untrusted-owner result exited before any ACL write. A missing path also returned failure. These probes were confined to a temporary directory. [Read the Windows directory ACL](https://learn.microsoft.com/en-us/dotnet/api/system.io.directory.getaccesscontrol?view=netframework-4.8.1), [Write the Windows directory ACL](https://learn.microsoft.com/en-us/dotnet/api/system.io.directory.setaccesscontrol?view=netframework-4.8.1)
+
+| Local verification | Result |
+| --- | --- |
+| Complete Windows suite with pinned CPython 3.13.7 and PostgreSQL 17.12, hosted PostgreSQL defaults, and the failing module fixture on `PSModulePath` | 791 passed, 3 skipped |
+| Native Edge, including axe accessibility checks, with an isolated database and scripted responses | 1 passed |
+| Clean Linux tests for database, tools, Compose, container mode, images and CI advisories | 140 passed, 3 Windows-only skips |
+| Ruff lint and formatting, Windows and Linux `pip check` | Passed |
+
+The Linux checks used the cached test image, its wheel metadata from the cached API image, and a clean read-only native volume. The Windows skips are the two existing link cases and the Linux-only connection-table test. The existing Windows fixtures still verify the trusted owner, exact SIDs, access masks and inheritance on directories, PostgreSQL data and credentials. Restricted-token tests still prove that explicit Everyone and Users grants allow fixture reads before repair and are removed by repair. The runtime checks used temporary databases and generated fixture credentials. The local code diff is limited to `tools.py` and exposing the existing ACL regression to an altered `PSModulePath`. A hosted rerun is still required to verify the actual runner and its Edge step.
 
 ## Third hosted runs and Checkpoint 5D.3
 
