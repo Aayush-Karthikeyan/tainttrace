@@ -375,6 +375,49 @@ The [exception manifest](../.github/advisory-exceptions.json) identifies each ac
 
 There are 222 API, 229 worker, 217 web and 494 PostgreSQL advisory/package pairs from the 5C reports. Multiple binaries can share one source advisory, so pair counts differ from the 5C severity table. None of these exceptions authorizes hosting the application publicly. [5B findings](phase-5b-review.md#critical-and-high-findings), [5C risk register](phase-5c-review.md#risk-register)
 
+### Two Perl advisories added on December 28, 2026
+
+The scheduled [Security run](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52367855528) failed on commit `3a4cee3`. It reported 14 entries for two advisories that OSV had linked to Debian's `perl` that day. All other checks of the run passed. **The maintainer conditionally accepted both for restricted local use and CI only.** This section records how the conditions are met. It covers no cloud use.
+
+| | `DEBIAN-CVE-2026-147836` and `DEBIAN-CVE-2026-147837` |
+| --- | --- |
+| Fault | A crafted YAML text makes a Perl program work for a very long time. It gives no access and shows no data. Neither has an official score yet |
+| Affected version | Debian source package `perl` 5.40.1-6+deb13u1, with the module `CPAN::Meta::YAML` 0.018 |
+| Debian 13 | Vulnerable, "Minor issue", no security update planned ([147836](https://security-tracker.debian.org/tracker/CVE-2026-147836), [147837](https://security-tracker.debian.org/tracker/CVE-2026-147837)) |
+| Fixed elsewhere | YAML::Tiny 1.78, [CPAN::Meta::YAML 0.022](https://metacpan.org/dist/CPAN-Meta-YAML/changes) and `perl` 5.44.0-4 in Debian unstable. None can be used in Debian 13 without replacing its Perl |
+
+| Image and pinned base | Packages, both advisories each | Is the module there? | Can it be reached? |
+| --- | --- | --- | --- |
+| `api`, `python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f` | `perl-base` | **No.** `perl-base` does not contain it | No |
+| `worker`, the same base | `perl-base` | **No** | No |
+| `web`, `node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6` | `perl-base` | **No** | No |
+| `postgres:17.12-trixie@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57` | `perl-base`, `libperl5.40`, `perl-modules-5.40`, `perl` | **Yes**, in `perl-modules-5.40` | Not in our use. The start scripts call no Perl. Only Perl's own packaging tools, such as `cpan`, load the module, and nothing starts them |
+
+All packages have version 5.40.1-6+deb13u1, for `amd64`, and `perl-modules-5.40` for `all`. The scanned local builds were `api` `sha256:27c72d12f50172a00915f2bc4d36a9b654b5964da762f285e23cb26d71da7673`, `worker` `sha256:423f004d479d68e06e94763288f632dc055be325af886daf2ec42073e9c10b0c`, `web` `sha256:318d1c69bee406f11c41ee75358af9f741a1c2d492492170ed1fe30565c8d878`. GitHub builds its own images from the same bases. The files were searched in the images that were scanned. "Not reached" is a reading of the image and its start scripts, not a proof. If it were wrong, the result would be a busy database container, limited to one processor.
+
+**Two ways to count.** An *advisory ID* names one flaw. An *entry* is one ID for one exact package version in one image, and the gate compares entries. One flaw in `perl` therefore needs seven entries: one each for `api`, `worker` and `web`, and four for `postgres`.
+
+| | Distinct advisory IDs | Entries | `api` | `worker` | `web` | `postgres` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Before | 257 | 1,162 | 222 | 229 | 217 | 494 |
+| Added | 2 | 14 | 2 | 2 | 2 | 8 |
+| **Now** | **259** | **1,176** | **224** | **231** | **219** | **502** |
+
+The `less` finding is not in these numbers. It has its own [not-affected review](#checkpoint-5d4b).
+
+| Check on December 28, 2026 | Result |
+| --- | --- |
+| The unchanged policy with OSV-Scanner 2.8.1 on the local images | Blocks with exactly the 14 entries of the hosted run |
+| The updated policy with the unchanged gate | Passes: 1,176 open and reviewed, 0 need review, `less` reviewed as not affected |
+| Python and runtime gates | Pass |
+| Policy and workflow tests | 47 passed |
+| Each of the 14 entries removed, one at a time | The gate blocks each time, so none is superfluous |
+| A new advisory, or one of the two in another package, version or architecture | Blocks |
+| January 26, 2027 | All 1,176 entries block. On January 25 they still pass |
+| `less` review at January 11, 2027, 00:00 UTC, or removed | Blocks |
+
+The review date, the scanner, the gate and all other exceptions are unchanged. The hosted workflow has not run with the new policy yet.
+
 ## Local verification before the first hosted runs
 
 On December 27, 2026, 111 focused Python tests and 17 frontend unit tests passed. Ruff lint and formatting, Windows pip consistency, the frontend generated OpenAPI check, TypeScript without emission and ESLint for the changed Playwright files passed. The four workflow files parsed, including 21 Bash and five PowerShell command blocks. The reviewed exception pairs matched the four 5C scanner reports, and all four Linux lockfiles passed the offline consistency check. Isolated failing assertions returned exit code 1 in pytest and Vitest. Fixtures also exercised the missing PostgreSQL tag, missing digest, wrong image and advisory-service and scanner failures.
