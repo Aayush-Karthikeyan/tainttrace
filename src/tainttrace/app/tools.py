@@ -7,7 +7,6 @@ error. It never falls back to another installed version without saying so.
 This module needs no installed package, so the launchers can use it too.
 """
 
-import csv
 import json
 import os
 import socket
@@ -18,7 +17,6 @@ from pathlib import Path
 CONFIG = Path(".local/app/tools.json")
 POSTGRES, NODE = "TAINTTRACE_PG_BIN", "TAINTTRACE_NODE_BIN"
 HOST = "127.0.0.1"
-_SYSTEM, _ADMINISTRATORS = "*S-1-5-18", "*S-1-5-32-544"
 
 
 class ToolProblem(ValueError):
@@ -67,13 +65,27 @@ def restrict(folder: Path) -> None:
     if os.name != "nt":
         folder.chmod(0o700)
         return
-    who = subprocess.run(
-        ["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, check=True
-    )
-    user = f"*{next(csv.reader([who.stdout.strip()]))[1]}"
-    grants = [f"{name}:(OI)(CI)F" for name in (user, _SYSTEM, _ADMINISTRATORS)]
-    subprocess.run(
-        ["icacls", str(folder), "/inheritance:r", "/grant:r", *grants],
+    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    # Replace the DACL in one operation. A grant with icacls leaves other explicit ACEs intact.
+    # Refuse an unrelated owner, who could otherwise change the DACL and grant themselves access.
+    command = """
+$ErrorActionPreference = 'Stop'
+$folder = $env:TAINTTRACE_ACL_FOLDER
+$acl = Get-Acl -LiteralPath $folder
+$user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$trusted = @($user, 'S-1-5-18', 'S-1-5-32-544') | Select-Object -Unique
+$owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+if ($owner -notin $trusted) { exit 3 }
+# D:P blocks inheritance. OICI makes each allowed SID's full access inheritable by files and folders.
+$dacl = 'D:P' + (($trusted | ForEach-Object { "(A;OICI;FA;;;$_)" }) -join '')
+$acl.SetSecurityDescriptorSddlForm($dacl, [Security.AccessControl.AccessControlSections]::Access)
+[IO.Directory]::SetAccessControl($folder, $acl)
+"""
+    changed = subprocess.run(
+        [powershell, "-NoProfile", "-NonInteractive", "-Command", command],
+        env=os.environ | {"TAINTTRACE_ACL_FOLDER": str(folder.absolute())},
         capture_output=True,
-        check=True,
     )
+    if changed.returncode == 3:
+        raise PermissionError("The private folder is owned by an unauthorized Windows principal.")
+    changed.check_returncode()

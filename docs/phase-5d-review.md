@@ -1,6 +1,39 @@
 # Checkpoint 5D review
 
-**Status:** CI workflows are implemented. The [second hosted runs](#second-hosted-runs) confirmed the corrections of 5D.1 on Linux and in Compose. Two steps still failed: the Windows database tests and the restart in the container browser test. The corrections of 5D.2 passed local checks only. **No hosted run has confirmed them yet.** Maintainer acceptance is pending. The prior published commit is `189367ed46459ca3e029bc2db9bd716f1e635f5a` on `main`. The [5C maintainer acceptance](phase-5c-review.md#maintainer-acceptance) covers the restricted local scripted demonstration.
+**Status.** The third hosted runs confirmed the 5D.2 fixes. Two Windows ACL tests still failed. Checkpoint 5D.3 addresses those ACLs and awaits verification on GitHub and maintainer review. The [5C acceptance](phase-5c-review.md#maintainer-acceptance) covers restricted local scripted use.
+
+## Third hosted runs and Checkpoint 5D.3
+
+The runs used `3f4a97e84368ea693f3311daa800ad1ed154e08a` on December 27, 2026.
+
+| Workflow | Result |
+| --- | --- |
+| [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52081311545) | Passed |
+| [Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52081311542) | Passed |
+| [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52081311517) | Passed, including the container browser restart |
+| [Python, Ubuntu](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52081311530) | 790 passed, 3 skipped |
+| [Python, Windows](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52081311530/job/161038480773) | 788 passed, 2 failed, 2 skipped. The native Edge step was skipped after pytest failed. |
+
+Both Windows assertions counted ACL entries. The job log shows an explicit `OWNER RIGHTS:(OI)(CI)(F)` entry on the server directory and `OWNER RIGHTS:(I)(OI)(CI)(F)` on the data directory. `OI` and `CI` pass the entry to files and subdirectories, `I` identifies inheritance, and `F` is full access. The log did not capture the owner SID or an access check for another user. [Windows job log](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52081311530/job/161038480773)
+
+**What the entry grants.** `S-1-3-4` applies to the object's current owner. CPython 3.13.7 creates protected `0o700` directories with inheritable full access for SYSTEM, Administrators and that owner. On the local NTFS fixture, a deliberately preexisting `0o700` directory retained the explicit owner entry under the old `restrict()`. The old command removed inherited entries, yet left explicit grants to principals it did not name. A test grant to Everyone survived it. These are two distinct observations. The owner entry is legitimate when the owner is trusted. The explicit Everyone grant was a real gap for a preexisting directory. The hosted log does not establish exactly how its owner entry became explicit. [Microsoft SID reference](https://learn.microsoft.com/en-us/windows/security/identity-protection/access-control/security-identifiers), [CPython 3.13.7 source](https://github.com/python/cpython/blob/v3.13.7/Modules/posixmodule.c#L5282-L5295), [icacls reference](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/icacls)
+
+**Correction.** `restrict()` checks the directory owner against the current account SID, SYSTEM (`S-1-5-18`), and built-in Administrators (`S-1-5-32-544`). It replaces only the discretionary ACL with a protected, inheritable allowlist for those principals. A directory owned by an unrelated principal is refused. A separate owner-only entry is redundant under this policy. The tests check the owner, SIDs, access masks and inheritance flags on the server folder, the data directory, `PG_VERSION` and all three password files. They also prove that Windows denies directory listing and file reads with a restricted Users token. The two added fixtures demonstrate that explicit Everyone and Users grants enable reads of the same test file before repair and that the reads are denied afterwards. The existing administrator-only parent test still initializes a PostgreSQL cluster and connects as the restricted SQL role.
+
+The change applies when a folder is protected. It does not recursively audit or rewrite explicitly protected ACLs on files in an existing database. The tests use freshly provisioned fixtures. Local checks used restricted Windows tokens and the administrator-only ancestor fixture. The hosted runner's actual owner SID and the results of its native Edge step still need verification. The 5D.1/5D.2 fixes, SCRAM authentication and PostgreSQL role boundaries remain in place.
+
+
+### 5D.3 local verification
+
+| Check | Result |
+| --- | --- |
+| Focused Windows ACL, SCRAM and administrator-only parent tests | 5 passed |
+| Full Windows Python with the runner's PostgreSQL environment | 791 passed, 3 skipped |
+| Full clean Linux Python using the cached image and pinned PostgreSQL | 790 passed, 5 skipped |
+| Native Edge with an isolated cluster and scripted responses | 1 passed |
+| Ruff lint and formatting, Windows and Linux package consistency | Passed |
+
+The cached Linux test image predates the 5D.1 metadata layer. The validation supplied the installed wheel metadata from the cached API image. Docker Desktop's Windows file sharing reported link counts that tripped the fixture hard-link guard, and a preliminary native copy with stripped write bits affected tests that edit copied fixtures. The final run unpacked tracked inputs and the two Python edits into a native Linux volume and mounted it read-only with original file modes. The fixture and verdict checks stayed in place. No images, packages or models were downloaded for local validation.
 
 ## Second hosted runs
 
@@ -97,7 +130,7 @@ Hosted Windows jobs run as an administrator. PostgreSQL's `initdb` gives up admi
 initdb: error: could not create directory ".../pytest-0": File exists
 ```
 
-A normal Windows account owns pytest's folders itself, so the fault never appeared locally. It was reproduced with three nested folders that admit only the system and administrators. The data folder now exists before `initdb` starts, so no parent is checked. It inherits the three access entries of the server folder: this account, the system and administrators. No protection changed. Locale, missing libraries and the PostgreSQL files were not the cause.
+A normal Windows account owns pytest's folders itself, so the fault never appeared locally. It was reproduced with three nested folders that admit only the system and administrators. The data folder now exists before `initdb` starts, so no parent is checked. It inherits the access entries of the server folder. Grants to the current account, SYSTEM and Administrators are required. No protection changed. Locale, missing libraries and the PostgreSQL files were not the cause.
 
 The logs of the failed server were deleted with its folder. A failed setup now prints their last lines, without passwords, account name and personal folders.
 

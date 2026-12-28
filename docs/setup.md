@@ -79,6 +79,8 @@ Run `.\scripts\local.ps1 status` in another terminal to see the private database
 
 The launcher installs nothing. If a port is in use, identify the existing listener in the terminal that started it. The private PostgreSQL cluster uses `.local/postgres` and port 54329. It is distinct from your personal PostgreSQL service. `.\.venv\Scripts\python.exe -m tainttrace db status` shows which PostgreSQL programs and version are in use. The [manual walkthrough](frontend-walkthrough.md#start-the-four-local-processes) keeps all four process commands visible.
 
+When TaintTrace creates its private Windows database folder, the folder must belong to the current account, SYSTEM or Administrators. TaintTrace installs a protected access list for those three SIDs before creating password and database files. Those files inherit the private access list. If setup reports an unauthorized owner, check that the folder is the intended private location and use a correctly owned empty directory for a new installation. Keep any existing database intact. [Windows ACL review](phase-5d-review.md#third-hosted-runs-and-checkpoint-5d3)
+
 ## Verify a clean application setup
 
 The Edge integration test creates a fresh temporary configuration and PostgreSQL cluster, runs the same database preparation and managed-process helpers, and serves a separate production build from the ignored .next-e2e directory on test-only loopback ports 13000 and 18000. It uses the installed Edge and authorized Java fixtures, including a cross-file case. The worker checks a scripted model during the tests.

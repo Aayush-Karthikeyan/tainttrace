@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import socket
+from contextlib import contextmanager
 from subprocess import run
 from uuid import uuid4
 
@@ -22,6 +23,13 @@ from tainttrace.app import database_cli, schema
 from tainttrace.app.cluster import ADMIN, APP, OWNER, Cluster, Database, DatabaseProblem
 from tainttrace.app.tables import SCHEMA, metadata
 from tainttrace.app.tools import restrict
+
+if os.name == "nt":
+    import ntsecuritycon
+    import win32api
+    import win32con
+    import win32security
+
 
 TABLES = {"scans", "findings", "investigations", "review_events", "jobs"}
 
@@ -153,16 +161,120 @@ def test_an_inherited_password_cannot_replace_the_password_file(cluster, tmp_pat
     assert refused  # Written so that a failure never shows the password.
 
 
+_SYSTEM, _ADMINISTRATORS = "S-1-5-18", "S-1-5-32-544"
+_OWNER_RIGHTS, _USERS = "S-1-3-4", "S-1-5-32-545"
+
+
+def windows_user():
+    token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)
+    try:
+        sid, _ = win32security.GetTokenInformation(token, win32security.TokenUser)
+        return win32security.ConvertSidToStringSid(sid)
+    finally:
+        token.Close()
+
+
+def assert_private_acl(path, *, inherited=False, allow_owner_rights=False):
+    security = win32security.GetNamedSecurityInfo(
+        str(path),
+        win32security.SE_FILE_OBJECT,
+        win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION,
+    )
+    trusted = {windows_user(), _SYSTEM, _ADMINISTRATORS}
+    owner = win32security.ConvertSidToStringSid(security.GetSecurityDescriptorOwner())
+    assert owner in trusted, "A principal outside the private ACL owns this object"
+    control, _ = security.GetSecurityDescriptorControl()
+    assert bool(control & win32security.SE_DACL_PROTECTED) is not inherited
+    acl = security.GetSecurityDescriptorDacl()
+    assert acl is not None
+    expected_flags = 0
+    if path.is_dir():
+        expected_flags |= win32security.OBJECT_INHERIT_ACE | win32security.CONTAINER_INHERIT_ACE
+    if inherited:
+        expected_flags |= win32security.INHERITED_ACE
+    found = set()
+    for index in range(acl.GetAceCount()):
+        (kind, flags), mask, sid = acl.GetAce(index)
+        trustee = win32security.ConvertSidToStringSid(sid)
+        if allow_owner_rights and trustee == _OWNER_RIGHTS:
+            trustee = owner  # Windows applies this ACE to the object's current owner.
+        assert trustee in trusted, "An unauthorized SID has an access entry"
+        assert kind == win32security.ACCESS_ALLOWED_ACE_TYPE
+        assert flags == expected_flags
+        assert mask == ntsecuritycon.FILE_ALL_ACCESS
+        found.add(trustee)
+    assert found == trusted, "One or more trusted SIDs are missing"
+
+
+@contextmanager
+def as_windows_group(group=_USERS):
+    """Perform file opens with an additional Windows access check limited to one group SID."""
+    token = win32security.OpenProcessToken(
+        win32api.GetCurrentProcess(), win32con.TOKEN_DUPLICATE | win32con.TOKEN_QUERY
+    )
+    try:
+        sid = win32security.ConvertStringSidToSid(group)
+        limited = win32security.CreateRestrictedToken(
+            token, win32security.DISABLE_MAX_PRIVILEGE, [], [], [(sid, 0)]
+        )
+        try:
+            win32security.ImpersonateLoggedOnUser(limited)
+            try:
+                yield
+            finally:
+                win32security.RevertToSelf()
+        finally:
+            limited.Close()
+    finally:
+        token.Close()
+
+
+def assert_private_windows_server(cluster, passwords):
+    data_file = cluster.data / "PG_VERSION"
+    assert_private_acl(cluster.home)
+    assert_private_acl(cluster.data, inherited=True)
+    for file in [*passwords, data_file]:
+        assert_private_acl(file, inherited=True)
+    with as_windows_group():
+        for folder in (cluster.home, cluster.data):
+            with pytest.raises(PermissionError):
+                list(folder.iterdir())
+        for file in [*passwords, data_file]:
+            with pytest.raises(PermissionError), file.open("rb"):
+                pass
+
+
 def test_other_accounts_cannot_read_the_server_folder(cluster):
+    passwords = [cluster.database.password_file(role) for role in (ADMIN, OWNER, APP)]
     if os.name != "nt":
-        files = [cluster.database.password_file(role) for role in (ADMIN, OWNER, APP)]
         assert cluster.home.stat().st_mode & 0o777 == 0o700
-        assert {file.stat().st_mode & 0o777 for file in files} == {0o600}
-        return
-    shown = run(["icacls", str(cluster.home)], capture_output=True, text=True).stdout
-    entries = [line for line in shown.replace(str(cluster.home), "").splitlines() if ":(" in line]
-    assert len(entries) == 3 and "(I)" not in shown  # This account, the system, administrators.
-    assert not any("Everyone" in line or "Users" in line for line in entries)
+        assert {file.stat().st_mode & 0o777 for file in passwords} == {0o600}
+    else:
+        assert_private_windows_server(cluster, passwords)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows access rights")
+@pytest.mark.parametrize("outsider", ["S-1-1-0", _USERS], ids=["Everyone", "Users"])
+def test_restrict_replaces_explicit_public_grants_and_handles_owner_rights(tmp_path, outsider):
+    home = tmp_path / "private"
+    home.mkdir(mode=0o700)
+    # The hosted job had both a grant for the user and the explicit CPython owner-only grant.
+    run(["icacls", str(home), "/grant:r", f"*{windows_user()}:(OI)(CI)F",
+         f"*{_OWNER_RIGHTS}:(OI)(CI)F"], capture_output=True, check=True)  # fmt: skip
+    assert_private_acl(home, allow_owner_rights=True)
+    run(["icacls", str(home), "/grant:r", f"*{outsider}:(OI)(CI)R"],
+        capture_output=True, check=True)  # fmt: skip
+    probe = home / "probe.txt"
+    probe.write_bytes(b"fixture")
+    with pytest.raises(AssertionError, match="unauthorized SID"):
+        assert_private_acl(home, allow_owner_rights=True)
+    with as_windows_group(outsider):
+        assert probe.read_bytes() == b"fixture"  # Positive control for the same file and token.
+    restrict(home)
+    assert_private_acl(home)
+    assert_private_acl(probe, inherited=True)
+    with as_windows_group(outsider), pytest.raises(PermissionError):
+        probe.read_bytes()
 
 
 def test_creating_a_server_never_overwrites_files_or_takes_a_used_port(cluster, tmp_path):
@@ -202,8 +314,8 @@ def test_a_server_can_be_created_below_folders_that_only_administrators_may_open
         assert server.start()
         server.create_roles()
         assert server.create_database("private").connect(APP).execute("SELECT 1").fetchone() == (1,)
-        shown = run(["icacls", str(server.data)], capture_output=True, text=True).stdout
-        assert shown.count(":(I)") == 3  # The three entries of the server folder, and no other.
+        passwords = [server.database.password_file(role) for role in (ADMIN, OWNER, APP)]
+        assert_private_windows_server(server, passwords)
     except DatabaseProblem as error:
         pytest.fail(server_report(server, error))
     finally:
