@@ -1,6 +1,20 @@
 # Checkpoint 5D review
 
-**Status.** The [fourth hosted runs](#fourth-hosted-runs-for-5d3) passed Frontend, Ubuntu Python and Containers. [5D.4A](#checkpoint-5d4a) passed full local regression and awaits a hosted Windows and Edge run. The PostgreSQL image advisory is open for separate review. 5D acceptance is pending. The [5C acceptance](phase-5c-review.md#maintainer-acceptance) covers restricted local scripted use.
+**Status.** The [5D.4A hosted run](#fifth-hosted-runs-for-5d4a) confirms the complete Windows regression suite and native Edge with axe accessibility checks. Frontend, Containers and Ubuntu Python also passed. The PostgreSQL image advisory still fails the Security gate and is open for separate review. 5D acceptance is pending. The [5C acceptance](phase-5c-review.md#maintainer-acceptance) covers restricted local scripted use.
+
+## Fifth hosted runs for 5D.4A
+
+These results are from GitHub Actions for [commit b2522dc](https://github.com/Aayush-Karthikeyan/tainttrace/commit/b2522dc73d86fa82f578415879482a06851478f0) on December 28, 2026 UTC. The local regression results are recorded separately in [Checkpoint 5D.4A](#checkpoint-5d4a).
+
+| Workflow or job | Hosted result |
+| --- | --- |
+| [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52208698623) | Passed. All 20 Vitest tests and the production build passed. |
+| [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52208698570) | Passed. Compose reported zero problems, the Chromium test passed, and fixture cleanup succeeded. |
+| [Python, Ubuntu](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52208698758/job/161447186540) | 790 passed, 5 skipped. |
+| [Python, Windows](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52208698758/job/161447186928) | 792 passed, 2 skipped. The separate native Edge step ran Playwright and passed one test. Its axe accessibility assertions ran as part of that test. |
+| [Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52208698513) | Failed on the PostgreSQL image finding `DEBIAN-CVE-2026-158802` for Debian 13 `less 668-1 amd64`. The dependency, runtime and redacted secret checks passed. |
+
+The Windows skips were the platform-specific folder-link case and the Linux connection-table test. The compatibility correction worked on the hosted runner. The precise incompatible module in the fourth run remains unidentified. The PostgreSQL image finding requires a separate 5D.4B decision before overall acceptance.
 
 ## Fourth hosted runs for 5D.3
 
@@ -37,7 +51,7 @@ A disposable local Windows fixture put a deliberately unloadable module advertis
 | Clean Linux tests for database, tools, Compose, container mode, images and CI advisories | 140 passed, 3 Windows-only skips |
 | Ruff lint and formatting, Windows and Linux `pip check` | Passed |
 
-The Linux checks used the cached test image, its wheel metadata from the cached API image, and a clean read-only native volume. The Windows skips are the two existing link cases and the Linux-only connection-table test. The existing Windows fixtures still verify the trusted owner, exact SIDs, access masks and inheritance on directories, PostgreSQL data and credentials. Restricted-token tests still prove that explicit Everyone and Users grants allow fixture reads before repair and are removed by repair. The runtime checks used temporary databases and generated fixture credentials. The local code diff is limited to `tools.py` and exposing the existing ACL regression to an altered `PSModulePath`. A hosted rerun is still required to verify the actual runner and its Edge step.
+The Linux checks used the cached test image, its wheel metadata from the cached API image, and a clean read-only native volume. The Windows skips are the two existing link cases and the Linux-only connection-table test. The existing Windows fixtures still verify the trusted owner, exact SIDs, access masks and inheritance on directories, PostgreSQL data and credentials. Restricted-token tests still prove that explicit Everyone and Users grants allow fixture reads before repair and are removed by repair. The runtime checks used temporary databases and generated fixture credentials. The local code diff is limited to `tools.py` and exposing the existing ACL regression to an altered `PSModulePath`. The [fifth hosted runs](#fifth-hosted-runs-for-5d4a) record the subsequent successful Windows and Edge checks.
 
 ## Third hosted runs and Checkpoint 5D.3
 
