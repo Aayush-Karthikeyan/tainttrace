@@ -1,6 +1,24 @@
 {
   "review_by": "2027-01-26",
   "review_record": "docs/phase-5d-review.md#advisory-exceptions",
+  "not_affected": [
+    {
+      "image": "postgres",
+      "advisory": "DEBIAN-CVE-2026-158802",
+      "advisory_modified": "2026-12-27T22:00:10.680638756Z",
+      "package": "pkg:deb/debian/less@668-1?arch=amd64&distro=trixie",
+      "ecosystem": "Debian:13",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "platform": "linux/amd64",
+      "index": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "manifest": "sha256:6114b760ee2297b648beb51c25a7beb32c5096e4a7c20d9f74191a58f6206934",
+      "file": "usr/bin/less",
+      "file_sha256": "27dccb9e14cb983e7738289b71884c9776a4425a424c703dadffe5639d82d7f7",
+      "expires": "2027-01-11T00:00:00+00:00",
+      "scope": "Restricted local use and its CI checks. Not a public or cloud deployment.",
+      "review_record": "docs/phase-5d-review.md#checkpoint-5d4b"
+    }
+  ],
   "python": {
     "mcp==1.29.0": [
       "GHSA-5h93-6whr-6q8j",

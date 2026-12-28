@@ -1,10 +1,13 @@
 """Hosted security checks for pinned dependencies, container images and runtime releases."""
 
 import argparse
+import gzip
+import hashlib
 import json
 import os
 import re
 import subprocess
+import tarfile
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,20 +36,29 @@ def fetch(url: str, body: dict | None = None) -> bytes:
 
 
 def report(
-    scope: str, findings: set[tuple[str, str]], accepted: dict[str, list[str]], expires: str
+    scope: str,
+    findings: set[tuple[str, str]],
+    accepted: dict[str, list[str]],
+    expires: str,
+    not_affected: dict[tuple[str, str], str] | None = None,
 ) -> bool:
     """Show every finding, and return whether the gate must fail."""
     active = datetime.now(UTC).date() < datetime.fromisoformat(expires).date()
+    not_affected = {key: end for key, end in (not_affected or {}).items() if key in findings}
     rejected = 0
     for package, advisory in sorted(findings):
+        if end := not_affected.get((package, advisory)):
+            print(f"{scope}: not affected, reviewed until {end} {package} {advisory}")
+            continue
         approved = active and advisory in accepted.get(package, [])
         print(
             f"{scope}: {'open, reviewed' if approved else 'REVIEW REQUIRED'} {package} {advisory}"
         )
         rejected += not approved
-    print(
-        f"{scope}: {len(findings)} open findings, {rejected} require review (recheck by {expires})"
-    )
+    opened = len(findings) - len(not_affected)
+    print(f"{scope}: {opened} open findings, {rejected} require review (recheck by {expires})")
+    if not_affected:
+        print(f"{scope}: {len(not_affected)} reported findings reviewed as not affected")
     return bool(rejected)
 
 
@@ -80,7 +92,118 @@ def image_findings(response: dict) -> set[tuple[str, str]]:
     }
 
 
-def scan_image(scanner: str, image: str, archive: Path) -> set[tuple[str, str]]:
+def sha256(data: bytes) -> str:
+    return f"sha256:{hashlib.sha256(data).hexdigest()}"
+
+
+def registry_json(repository: str, digest: str) -> dict:
+    """Read an image index or manifest, and check it against its own digest."""
+    raw = subprocess.run(
+        ["docker", "buildx", "imagetools", "inspect", "--raw", f"{repository}@{digest}"],
+        check=True,
+        stdout=subprocess.PIPE,
+        timeout=60,
+    ).stdout
+    if sha256(raw) != digest:
+        raise ValueError(f"the registry content does not match {digest}")
+    return json.loads(raw)
+
+
+def archive_identity(archive: Path, file: str) -> tuple[str, str, str]:
+    """Return the platform, configuration digest and SHA-256 of one file of a saved image.
+
+    Every layer must match the configuration, so the digest covers the complete content."""
+    folder, _, name = file.rpartition("/")
+    found = ""
+    with tarfile.open(archive) as image:
+        (entry,) = json.load(image.extractfile("manifest.json"))
+        raw = image.extractfile(entry["Config"]).read()
+        config = json.loads(raw)
+        for path, expected in zip(entry["Layers"], config["rootfs"]["diff_ids"], strict=True):
+            layer = image.extractfile(path)
+            packed = layer.read(2) == b"\x1f\x8b"
+            layer.seek(0)
+            content = gzip.GzipFile(fileobj=layer) if packed else layer
+            if f"sha256:{hashlib.file_digest(content, 'sha256').hexdigest()}" != expected:
+                raise ValueError("a layer does not match the image configuration")
+            content.seek(0)
+            with tarfile.open(fileobj=content) as files:
+                for member in files:
+                    if member.name.removeprefix("./") == f"{folder}/.wh.{name}":
+                        found = ""
+                    elif member.name.removeprefix("./") == file:
+                        data = files.extractfile(member) if member.isreg() else None
+                        found = hashlib.file_digest(data, "sha256").hexdigest() if data else ""
+    return f"{config['os']}/{config['architecture']}", sha256(raw), found
+
+
+def check_not_affected(review: dict, scope: dict, response: dict, archive: Path) -> None:
+    """Raise unless the review is current and covers exactly this advisory and this image."""
+    if datetime.now(UTC) >= datetime.fromisoformat(review["expires"]):
+        raise ValueError("the approval has expired")
+    if review["advisory"] in scope["packages"].get(review["package"], []):
+        raise ValueError("the policy also lists it as an accepted vulnerability")
+    records = [
+        (item["package"]["ecosystem"], advisory["modified"])
+        for result in response["results"]
+        for item in result["packages"]
+        for advisory in item.get("vulnerabilities", [])
+        if (item["package"]["purl"], advisory["id"]) == (review["package"], review["advisory"])
+    ]
+    if records != [(review["ecosystem"], review["advisory_modified"])]:
+        raise ValueError("the advisory record or its package ecosystem changed")
+    if response["image_metadata"]["os"] != review["os"]:
+        raise ValueError("the operating system is not the reviewed one")
+    repository, _, index = scope["base"].partition("@")
+    if index != review["index"]:
+        raise ValueError("the image index is not the reviewed one")
+    system, architecture = review["platform"].split("/")
+    manifests = [
+        row["digest"]
+        for row in registry_json(repository, index)["manifests"]
+        if (row["platform"]["os"], row["platform"]["architecture"]) == (system, architecture)
+    ]
+    if manifests != [review["manifest"]]:
+        raise ValueError("the platform manifest is not the reviewed one")
+    config = registry_json(repository, review["manifest"])["config"]["digest"]
+    if archive_identity(archive, review["file"]) != (
+        review["platform"],
+        config,
+        review["file_sha256"],
+    ):
+        raise ValueError("the scanned image or its file is not the reviewed one")
+
+
+def reviewed_not_affected(
+    name: str, policy: dict, response: dict, archive: Path
+) -> dict[tuple[str, str], str]:
+    """Return the findings covered by a valid review. A finding without one stays blocking."""
+    findings = image_findings(response)
+    valid = {}
+    for review in policy["not_affected"]:
+        key = (review["package"], review["advisory"])
+        if review["image"] != name or key not in findings:
+            continue
+        try:
+            check_not_affected(review, policy["images"][name], response, archive)
+        except (
+            OSError,
+            EOFError,
+            ValueError,
+            LookupError,
+            TypeError,
+            AttributeError,
+            tarfile.TarError,
+            subprocess.SubprocessError,
+        ) as error:
+            print(f"{name}: not-affected review of {review['advisory']} does not apply: {error}")
+        else:
+            valid[key] = review["expires"]
+    return valid
+
+
+def scan_image(scanner: str, image: str, archive: Path) -> dict:
+    """Return the complete OSV report of one image, and leave the scanned archive in place."""
     subprocess.run(["docker", "image", "save", "-o", str(archive), image], check=True)
     checked = subprocess.run(
         [scanner, "scan", "image", "--format=json", "--verbosity=error", "--archive", str(archive)],
@@ -95,10 +218,10 @@ def scan_image(scanner: str, image: str, archive: Path) -> set[tuple[str, str]]:
         r"\b(error|failed|warning|unavailable)\b", checked.stderr, re.IGNORECASE
     ):
         raise ValueError(f"OSV could not complete {image} (exit {checked.returncode})")
-    findings = image_findings(json.loads(checked.stdout))
-    if bool(findings) != (checked.returncode == 1):
+    response = json.loads(checked.stdout)
+    if bool(image_findings(response)) != (checked.returncode == 1):
         raise ValueError(f"OSV report and exit code disagree for {image}")
-    return findings
+    return response
 
 
 def check_images(scanner: str, policy: dict) -> bool:
@@ -124,8 +247,11 @@ def check_images(scanner: str, policy: dict) -> bool:
                 raise ValueError("Docker did not return the ID of the pinned PostgreSQL image")
         try:
             with tempfile.TemporaryDirectory(prefix="tainttrace-osv-") as temporary:
-                findings = scan_image(scanner, tag, Path(temporary) / "image.tar")
-            failed |= report(name, findings, scope["packages"], policy["review_by"])
+                archive = Path(temporary) / "image.tar"
+                response = scan_image(scanner, tag, archive)
+                not_affected = reviewed_not_affected(name, policy, response, archive)
+            findings = image_findings(response)
+            failed |= report(name, findings, scope["packages"], policy["review_by"], not_affected)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
             print(f"{name}: scan failed: {error}")
             failed = True
