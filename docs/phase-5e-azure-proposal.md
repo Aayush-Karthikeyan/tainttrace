@@ -6,6 +6,8 @@
 - **A recorded scripted demonstration is the first public presentation.** A genuine local AI demonstration stays a goal.
 - **All Azure resources are deferred.** This document approves none.
 
+**Newer information:** the [readiness document](phase-5e1-readiness.md) has the verified region, size, prices, security review and runbook. Where the two differ, the readiness document counts.
+
 **Every total in this document is an estimate**, calculated from list prices. None comes from an Azure bill.
 
 ## Recommendation

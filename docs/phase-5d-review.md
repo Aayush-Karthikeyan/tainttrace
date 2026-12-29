@@ -416,7 +416,9 @@ The `less` finding is not in these numbers. It has its own [not-affected review]
 | January 26, 2027 | All 1,176 entries block. On January 25 they still pass |
 | `less` review at January 11, 2027, 00:00 UTC, or removed | Blocks |
 
-The review date, the scanner, the gate and all other exceptions are unchanged. The hosted workflow has not run with the new policy yet.
+The review date, the scanner, the gate and all other exceptions are unchanged. The hosted [Security run](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52388071222) passed with the new policy on December 28, 2026, on commit `6e36335`. The other three workflows passed on the same commit.
+
+**What the gate cannot see.** It reads the package lists of Debian, Python, npm and Go. Compiled libraries inside a package are not on these lists. The largest case is Semgrep, with 26 libraries. They were [examined by hand](phase-5e1-readiness.md#libraries-inside-the-semgrep-package) on the same day.
 
 ## Local verification before the first hosted runs
 
