@@ -1,6 +1,6 @@
 # Phase 5 plan: containers, CI and deployment
 
-**5A and 5B are accepted. 5C is accepted for restricted local scripted use, and 5D for the same use and CI. 5E and 5F remain plans.**
+**5A and 5B are accepted. 5C is accepted for restricted local scripted use, and 5D for the same use and CI. 5E is prepared and waits for decisions. 5F is planned.**
 
 Phase 5 lets someone else start TaintTrace with one command, checks every change automatically, and teaches a small, safe
 cloud deployment. It does not change how TaintTrace decides.
@@ -11,7 +11,7 @@ cloud deployment. It does not change how TaintTrace decides.
 - Automated tests use scripted model responses. No checkpoint downloads a model.
 - The private database, the saved investigation and the personal PostgreSQL installation are never container data.
 - The native Windows workflow keeps working and is tested after each checkpoint.
-- Spending stays at CAD $0 until cloud use is approved. The Phase 5 ceiling stays CAD $30.
+- Personal spending stays at CAD $0. An approved cloud session uses Azure student credit, at most CAD $5.
 - Each checkpoint ends with a report and waits for approval. The maintainer runs all Git commands.
 - Kubernetes, Terraform and Redis are not needed for these goals.
 
@@ -21,8 +21,8 @@ cloud deployment. It does not change how TaintTrace decides.
 | 5B | Three hardened images | 5A | 8.7 GB on `E:`, measured. The plan said 3 to 5 GB | CAD $0 |
 | 5C | One-command Compose application | 5B | None, measured: the disk file did not grow. At most 3 GB was allowed | CAD $0 |
 | 5D | Automated checks on GitHub | 5B and 5C for the container jobs | None locally | CAD $0 while the repository is public |
-| 5E | Cloud study, then an optional short demonstration. [Azure is preferred](phase-5e-azure-proposal.md) | 5C, 5D and a separate approval | 32 GB in Azure while it exists | About USD $1.21 for 24 hours, estimated |
-| 5F | Verified delivery and final documents | 5A to 5D, and the 5E decision | None | CAD $0 |
+| 5E | Cloud study, then an optional short demonstration [in Azure](phase-5e1-readiness.md) | 5C, 5D and a separate approval | 32 GB in Azure while it exists | About USD $0.18 of student credit for three hours, estimated |
+| 5F | Code quality and maintainability, after an audit | 5E | None | CAD $0 |
 
 Free space on December 26, 2026: 113 GB on `C:`, 321 GB on `D:`, 217 GB on `E:`. Docker already keeps its data on `E:`.
 
@@ -197,7 +197,7 @@ push that starts them. Changes to repository settings are made by the maintainer
 
 ## 5E: AWS study and optional demonstration
 
-**Azure became the preferred platform on December 28, 2026.** The [Azure proposal](phase-5e-azure-proposal.md) has its design and estimates, and all cloud resources are deferred. The AWS design below stays as the earlier alternative.
+**Azure became the preferred platform on December 28, 2026.** The [readiness document](phase-5e1-readiness.md) has the security review, the cost, the checklist and the runbook. No resource exists, and creating one needs a separate approval. The AWS design below stays as the earlier alternative.
 
 **Learning goal.** Deploy, reach, observe and completely remove one small service, with least privilege and known cost.
 
@@ -255,19 +255,13 @@ logs in the used region. Check the bill the next day and again after a week.
 **Risks.** A forgotten resource, credits that do not apply, and taxes. **Approval boundary:** every AWS resource needs separate
 and explicit approval, with a maximum cost and an end time. This plan is not that approval.
 
-## 5F: final verification
+## 5F: code quality and maintainability
 
-**Acceptance criteria**
+The maintainer changed the content of 5F on December 28, 2026. It is now an audit of the code, followed by improvements with a clear benefit. The [roadmap](roadmap.md#phase-5f-code-quality-and-maintainability) has the scope and the rules.
 
-- A new clone works by following the guide, natively and with Compose.
-- All suites and workflows pass on the final commit. Advisories are checked again that week.
-- Backup and restore of the private database are practised on a copy.
-- README, architecture, security notes, limits and demonstration match the product. Scripted and real AI output are clearly
-  separate.
-- The Phase 3.2 results, including the missed target, are reported without change.
-- The secret scan covers the full Git history.
+The former content, the final verification, moved to the [final release](roadmap.md#final-release) with all its criteria.
 
-**Risks.** New advisories can appear at any time. **Approval boundary:** the final release decision and any tag or GitHub release.
+**Approval boundary:** the audit report comes first. Each refactoring needs its own approval.
 
 ## Decisions for the maintainer
 
@@ -279,4 +273,4 @@ and explicit approval, with a maximum cost and an end time. This plan is not tha
 | Live model from containers | Not built. Real reviews stay native. A later relay needs its own approval | Open |
 | Smaller base images for `api` and `web` | Test distroless with an approved download, after 5D can compare scans | 5E |
 | Repository stays public | Yes, which keeps standard runners free | 5D |
-| Cloud demonstration | Decided: Azure is preferred, and all resources are deferred. Verify architecture, security, quota and cost first | 5E |
+| Cloud demonstration | Azure is preferred. Architecture, quota and cost are [verified](phase-5e1-readiness.md). Open: the security decisions S1 to S3 and the approval to create resources | 5E |

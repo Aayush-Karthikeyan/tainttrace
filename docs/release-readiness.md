@@ -55,4 +55,4 @@
 - Test one private cloud run with the real model, if a budget is approved.
 - Accounts, request limits and separate data for each visitor, only if a live public version is ever wanted.
 
-Not recommended: Kubernetes, microservices, Terraform, Redis or more databases. They would add things to explain and solve no present problem.
+Not recommended: Kubernetes, microservices, Terraform, Redis or more databases. They would add things to explain and solve no present problem. [Phase 6](roadmap.md#phase-6-infrastructure-engineering) of the roadmap may use some of them as local exercises. A release does not need them.

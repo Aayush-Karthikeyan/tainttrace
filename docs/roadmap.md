@@ -25,9 +25,11 @@
 | 5B. Container images | Hardened images for the API, the worker and the website, hashed Linux lockfiles | Accepted for isolated local use. [Results, scan findings and limits](phase-5b-review.md) |
 | 5C. Docker Compose | One-command scripted demonstration, separate networks, own database volume, memory safeguard, risk register | Accepted for restricted local scripted demonstration use. [Results, risks and limits](phase-5c-review.md) |
 | 5D. CI | Hosted Python, frontend, browser, container and security checks | [Accepted](phase-5d-review.md#acceptance-record) on December 28, 2026 for restricted local scripted use and CI only. The deliberate hosted Frontend failure is [waived](phase-5d-review.md#waived-criterion), not met |
-| 5E and 5F. Delivery | Optional approved cloud study and final verification | [Planned](phase-5-plan.md). Azure is the preferred platform, as a [proposal](phase-5e-azure-proposal.md). All cloud resources are deferred. Each checkpoint needs approval. |
-| 6. Advanced infrastructure | Local kind, Terraform, load and recovery tests, observability | Stretch |
-| 7. Release | Measured results, limitations, demonstration and licensing review | Planned |
+| 5E. Azure demonstration | One private session of at most three hours, then complete deletion | [Prepared](phase-5e1-readiness.md), not started. The security decisions S1 to S3 and the approval to create resources are open |
+| 5F. Code quality | Audit of structure, types, errors, unused code, efficiency and tests, then justified improvements | Planned. [Scope](#phase-5f-code-quality-and-maintainability) |
+| 6. Infrastructure engineering | Local and free exercises, each with a documented purpose | Planned. [Scope](#phase-6-infrastructure-engineering) |
+| 7. Frontend and product identity | Original brand, landing page and professional investigation workspace | Planned. [Scope](#phase-7-frontend-and-product-identity) |
+| Final release | Last verification, licenses, documents, demonstrations and GitHub release | Planned. [Scope](#final-release) |
 
 ## Phase 1 prerequisites
 
@@ -55,12 +57,84 @@ The maintainer [accepted 5D](phase-5d-review.md#acceptance-record) on December 2
 
 Also decided on December 28, 2026:
 
-- **Azure is the preferred first cloud platform instead of AWS.** The final architecture, security, quota and cost must still be verified. The [proposal](phase-5e-azure-proposal.md) has estimates only. No cloud resource is approved.
+- **Azure is the preferred first cloud platform instead of AWS.** The [proposal](phase-5e-azure-proposal.md) compares the options. No cloud resource is approved.
 - **The first public presentation is a recorded, labeled scripted demonstration.** A genuine local AI demonstration stays a goal.
 - **MIT is the preferred license**, after a review of third-party obligations. None is added yet. The [release readiness review](release-readiness.md) lists what is missing.
 
+**Now: finish 5E.** The [readiness document](phase-5e1-readiness.md) has the security review, the cost, a one-page checklist and the runbook for one private session. All four workflows passed on commit `6e36335`, and no technical blocker is known. The maintainer decides S1 to S3, approves the creation and then runs the session, before January 11, 2027. Nothing runs unattended.
+
+## After the Azure demonstration
+
+The maintainer set this order on December 28, 2026. Each phase needs its own approval and starts only after the one before it has ended.
+
+### Phase 5F: code quality and maintainability
+
+**Goal.** Code that a new developer can read, change and trust. An audit with evidence comes first. A change follows only when it has a clear engineering benefit.
+
+The audit covers:
+
+- single responsibility and separation of concerns, large files, functions and components
+- repeated business logic, strong coupling and circular dependencies
+- type safety in Python and TypeScript, and error handling
+- unused code and dependencies, run time and memory
+- test quality, readability and how a new developer finds the way
+
+Starting points, measured on December 28, 2026:
+
+- [investigation.py](../src/tainttrace/investigation.py) has 831 lines, and its class `_Run` has 465. The file holds the first agent loop, and also types and helpers that the present review workflow imports.
+- [app/api.py](../src/tainttrace/app/api.py) has 410 lines. One function, `create_app`, has 262 lines and holds all 11 routes.
+- Several modules import private names from each other, such as `_walk_calls` and `_finding_hash`.
+- The deferred Windows Python upgrade is due for review before this phase, as an [accepted risk](phase-5a-review.md#accepted-risks) says.
+
+**Rules.** No file is split only to reach a line limit. Tested behavior stays the same. The verdict guard, the official evaluation results and the closed held-out cases do not change.
+
+### Phase 6: infrastructure engineering
+
+**Goal.** Learn infrastructure tools on this project, where the exercise is justified: Kubernetes, Terraform and infrastructure as code, observability, deployment automation, and improvements to CI/CD where they are needed.
+
+**Rules.** Each technology needs a written purpose before it is added. Without one, it is left out and the reason is recorded. Local and free environments come first. No paid managed Kubernetes cluster and no infrastructure that the project does not need.
+
+### Phase 7: frontend and product identity
+
+**Goal.** A deliberately designed cybersecurity product, not a generic dashboard.
+
+- **Identity:** an original logo and brand, chosen typography, consistent color theory and design tokens
+- **Product:** a premium landing page, a professional investigation workspace, reusable components that can be maintained on their own, meaningful animation and responsive layouts
+- **Proof:** WCAG 2.2 AA as the target, performance measurements, and visual and functional regression tests
+
+**Inspiration:** Apple for typography, space and product storytelling, Porsche and other luxury car makers for premium identity, Linear for a calm workspace, Vercel for precise developer interfaces, and [CampusLens](https://github.com/Aayush-Karthikeyan/CampusLens), an earlier project of the maintainer, for its landing page, branding and scroll-based storytelling. The maintainer will name more design repositories when the phase begins.
+
+**Rules.** The backend, the API contracts, the database and the security controls stay as they are. A backend change that is truly necessary needs its own reason and approval.
+
+### Final release
+
+TaintTrace is complete when all of this is done:
+
+- A new clone works by following the guide, natively and with Compose. All suites and workflows pass on the final commit, and advisories are checked again that week.
+- The final security, functional and performance checks pass. Backup and restore of the private database are practised on a copy.
+- Licenses and third-party attribution are reviewed, and the project license is added.
+- The complete Git history is scanned for secrets.
+- README, architecture diagrams, security notes and limits match the product.
+- Benchmark and evaluation results are reported as measured, including the missed Phase 3.2 target.
+- The scripted cloud demonstration and a real local AI demonstration are clearly told apart, with screenshots and a video.
+- A GitHub release is published, followed by a public announcement.
+
+**Publishing the project and hosting the application are separate decisions.** The application is built for one trusted user and is not opened to the public. The [release readiness review](release-readiness.md) lists the present gaps. Any tag or release needs the maintainer's approval.
+
+CampusLens 2.0 is a separate project. It waits until TaintTrace is finished, released and announced.
+
+## Engineering principles
+
+These apply to every phase:
+
+- **No personal spending.** Computing resources and student credit are used sparingly.
+- Clean, modular and understandable code. No unnecessary dependency or abstraction, and no tangled generated code.
+- Technical claims need evidence. Test results, benchmarks and contribution history are never invented.
+- Maintainability and accessibility are requirements.
+- The maintainer must be able to understand and explain the architecture.
+
 ## Cost and deployment
 
-Target CAD $0. The total planned out-of-pocket ceiling is CAD $30 with explicit approval. Use free local tooling and keep the MVP off cloud infrastructure. Before deployment, review the CAD estimate, resource inventory, credit terms, security configuration, budget alerts and teardown procedure. Alerts do not cap spending. Never assume credits apply or can be combined.
+Personal spending stays at CAD $0. Approved cloud sessions use Azure student credit, at most CAD $5 each and as little as possible. Use free local tooling. Before deployment, review the CAD estimate, resource inventory, credit terms, security configuration, budget alerts and teardown procedure. Alerts do not cap spending. Never assume credits apply or can be combined.
 
 If deployment is justified, prefer Azure and pick one execution model and one job queue. Use least-privilege access, short-lived deployments and verified teardown. Require explicit approval for charges. Exclude managed Kubernetes, paid GPU instances, NAT gateways and costly managed databases.
