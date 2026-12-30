@@ -588,8 +588,9 @@ Checkpoints still decide the record. The worker copies the checkpoint into the t
   must be lowercase letters and digits.
 - An import is limited to 2 MiB. Its size is counted while it arrives, because its header may be absent or wrong. It is
   validated with the same schema as a scan. Text that PostgreSQL cannot store, such as a null character, is refused.
-- Every failure has the same body: `{"error": {"code": ..., "message": ...}}`. An unexpected error prints only the name
-  of its type. A token, a path, a query value or source text is never shown or printed.
+- Every failure has the same body: `{"error": {"code": ..., "message": ...}}`. An unexpected error prints only its kind
+  and its place in TaintTrace's own code, for example `api: KeyError at app.api.list_jobs:263`. The worker does the same. A
+  message, a token, a path, a query value or source text is never shown or printed.
 
 ### What the page may show
 
@@ -691,6 +692,9 @@ flowchart LR
 - **Passwords as files.** The API and the worker receive the restricted role only. `migrate` alone receives all three. `web` receives none.
 - **Host and Origin.** The API also accepts the Host `api:8000`, which the website uses. It is never accepted as an Origin.
 - **Source.** Projects must be below `/projects`, after links are resolved. Each is one read-only mount.
+- **Health.** A small program, [health.py](../src/tainttrace/app/health.py), answers two questions. `live` asks if the program answers. `ready`
+  asks if it can work now, with its database. Compose asks `ready`, for the start order and the status list. Docker starts a program again
+  only after it has ended, so a database that is away interrupts nothing. A platform that restarts on a failed check must ask `live`.
 - **Saved origin of an answer.** The name `scripted-demonstration` is stored with the case, so the website and the records can always tell it
   from GPT-OSS.
 

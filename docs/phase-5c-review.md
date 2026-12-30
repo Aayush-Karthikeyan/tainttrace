@@ -82,6 +82,9 @@ flowchart LR
 Order: `db` is healthy, `migrate` ends without an error, `api` is healthy, then `worker` and `web` start. `door` opens the port when
 `web` is healthy.
 
+Since Phase 5F, `api` and `worker` are healthy only while they can use the database. Docker never restarts a service for that reason.
+The [measurements](phase-5f-review.md#measurements) show what the lighter checks save.
+
 ## Commands
 
 Docker Desktop must run. Start with the images of 5B, rebuilt for 5C. On this computer they are already built.

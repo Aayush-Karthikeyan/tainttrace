@@ -1,6 +1,6 @@
 # Phase 5F review: maintainability audit
 
-**Status: finished on December 30, 2026, on commit `12a72bc`. It waits for the maintainer's decisions. No code, test, dependency or setting has changed.** The [plan](phase-5f-plan.md) has the goal and the rules.
+**Status: the audit was finished on December 30, 2026, on commit `12a72bc`. [Round A](#round-a-result) of the improvements was approved and is done. Rounds B and C are not approved.** The descriptions below show the state before round A. The [plan](phase-5f-plan.md) has the goal and the rules.
 
 ## Result
 
@@ -128,6 +128,58 @@ Ranked by value for the work it takes.
 - **Proposal:** keep 3.13.7 during the first round, so that a changed test result has only one possible cause. After it, install 3.13.17 in a folder of its own, like PostgreSQL and Node.js, so that other projects keep theirs. Python 3.14 is a later step, after checking that Semgrep and all pinned packages support it.
 - **Other dependencies:** no upgrade is recommended now. Newer versions exist for 28 of the Python packages and 5 of the website's, but the advisory check of the Python packages passes, and no change above needs one. TypeScript 7 and `mcp` 2 are large jumps without a benefit here.
 
+## Round A: result
+
+**Finished on December 30, 2026, after the maintainer's approval, in the order 2, 1, 3, 6, 5.** The verdict guard, the evaluation, the database schema, the HTTP API and the security rules are unchanged. No dependency was added.
+
+| | What changed | What protects it |
+| --- | --- | --- |
+| **2** | Nothing in the product. Tests for three refusals that send an alert to a person, for a worker that loses its lease, for a database restart and for a database error in the status page | Each safeguard was removed once in a copy. The new test failed every time |
+| **1** | The worker and the API print the kind and the place of an error, for example `EvidenceError at evidence._java_files:286 > evidence._safe_stat:177`. The code is in [diagnostics.py](../src/tainttrace/app/diagnostics.py) | A secret and a path in the message, in the cause and in a variable never appear |
+| **3** | The job list and the page of one job read 12 named columns, and not the imported report | Items, order and pages are the same as with complete rows, also when two jobs have the same time |
+| **6** | A text for all 8 missing reasons. The 2 obsolete ones are gone. An unknown reason is shown with its code and a hint. The findings filter has "Blocked" | A Python test compares the codes of the program with the texts of the website |
+| **5** | A small module, [health.py](../src/tainttrace/app/health.py), with two questions. `live`: does the program answer? `ready`: can it work now, with its database? Compose asks `ready` | The [Compose check](../scripts/check_compose.py) stops the database. The API is then live but not ready, and no program is started again |
+
+### Measurements
+
+Each pair ran on the same computer with the same data and the same limits.
+
+| | Before | After |
+| --- | --- | --- |
+| Job list with 15 imports of 1 MB, median of 7 requests | 105.0 ms | **5.4 ms** |
+| Job list without imports, median of 15 | 4.8 ms | 4.6 ms |
+| Health check of `api` in its container, median of 10 | 1.23 s, 113 MB | **0.20 s, 40 MB** |
+| Health check of `worker` | 1.35 s, 123 MB | **0.20 s, 40 MB** |
+| Health check of `scripted-model`, which has half a processor | 2.55 s, 113 MB | **0.40 s, 37 MB** |
+| Most memory that `scripted-model` used, of 256 MB | 240 MB | **124 MB** |
+
+### Without the database
+
+Docker showed `api` and `worker` as unhealthy after 76 seconds, and as healthy again 30 seconds after the database was back. Both kept running with the same start time and no restart. Before this change, `api` stayed healthy the whole time.
+
+Docker starts a program again only after it has ended, never because of its health status. **A platform that does restart on a failed check must ask `live`, not `ready`.** The worker has no `live` question, because its container ends together with it. A worker that hangs without ending is not detected.
+
+### Tests
+
+| Suite | Result |
+| --- | --- |
+| Python on Windows | 890 passed, 3 skipped. The audit counted 856 |
+| Python in the Linux test image | 889 passed, 5 skipped |
+| Website | API types, types, lint, 22 unit tests and build passed. Both browser tests passed |
+| Images | Build contexts, contents and limits: no problem |
+| Compose | First run **failed**. Second run: 109 checks, 0 problems |
+
+**The first complete Compose check failed.** The scan of the second fixture project ended with `source_unreadable`. Google Drive synchronizes the project folder and had made a temporary hard link to a mounted file. TaintTrace refuses hard-linked files, and that rule is right. The new log line named the place at once. The second run used a copy outside the synchronized folder.
+
+The other first-run failures were mistakes in the new tests or in how a tool was started, and not in the product:
+
+- An alert without CWE-89 is refused one step earlier than the test expected.
+- A test compared an identifier with its text form.
+- One helper class could not be changed by a test.
+- Test data for the website had no `max_attempts`.
+- The lease test did not notice when the worker's own check was removed, because the database refuses the result too. Each of the two safeguards has its own case now.
+- The build context check was started in a copy without Git.
+
 ## Looked at, and better left alone
 
 | What | Why |
@@ -179,7 +231,7 @@ Each line is one small commit with its tests, and each needs approval. The full 
 | **B. Structure** | **4** first loop, **8** public names, **7** type check | Four green workflows, and an updated architecture document |
 | **C. Optional** | **9** settings and logs, **10** Python for Windows | The maintainer decides after round B |
 
-**Recommendation:** approve round A as a whole. Decide on round B after it. If time is short, A alone is enough to start Phase 6.
+Round A is [done](#round-a-result). The maintainer decides on round B next. If time is short, A alone is enough to start Phase 6.
 
 ## What was not examined
 
