@@ -1,0 +1,191 @@
+# Phase 5F review: maintainability audit
+
+**Status: finished on December 30, 2026, on commit `12a72bc`. It waits for the maintainer's decisions. No code, test, dependency or setting has changed.** The [plan](phase-5f-plan.md) has the goal and the rules.
+
+## Result
+
+**The code is in good condition, and nothing critical was found.** There are no circular imports and hardly any duplicated code, and the important failure paths that were tried work. Ten improvements are recommended: eight are worthwhile and two are optional.
+
+The three most useful ones:
+
+1. When the worker hits an unexpected error, nothing says what went wrong.
+2. Three refusals of the verdict guard and two recovery paths have no test.
+3. The list of jobs loads every imported report in full, only to show a few words of each job.
+
+| Class | Meaning | Found |
+| --- | --- | --- |
+| Critical | Can cause a wrong verdict, lost data or a security hole | **0** |
+| Worthwhile | Makes a likely change or repair clearly easier or safer | 8 |
+| Optional | Helps a little, and can wait | 2 |
+
+## Recommended improvements
+
+Ranked by value for the work it takes.
+
+| | Improvement | Class | Value | Effort |
+| --- | --- | --- | --- | --- |
+| **1** | [Say where an unexpected error happened](#1-say-where-an-unexpected-error-happened) | Worthwhile | High | Small |
+| **2** | [Test the unprotected refusals and recovery paths](#2-test-the-unprotected-refusals-and-recovery-paths) | Worthwhile | High | Small |
+| **3** | [Do not load whole reports for the job list](#3-do-not-load-whole-reports-for-the-job-list) | Worthwhile | High | Small |
+| **4** | [Move the first agent loop out of the product's files](#4-move-the-first-agent-loop-out-of-the-products-files) | Worthwhile | High | Medium |
+| **5** | [Make the health checks light and honest](#5-make-the-health-checks-light-and-honest) | Worthwhile | Medium | Small |
+| **6** | [Give every reason code a text on the website](#6-give-every-reason-code-a-text-on-the-website) | Worthwhile | Medium | Small |
+| **7** | [Check Python types in CI](#7-check-python-types-in-ci) | Worthwhile | Medium | Medium |
+| **8** | [Make shared helpers public](#8-make-shared-helpers-public) | Worthwhile | Medium | Small, after 4 |
+| **9** | [One page for settings and logs](#9-one-page-for-settings-and-logs) | Optional | Medium | Small |
+| **10** | [A newer Python for Windows](#10-a-newer-python-for-windows) | Optional | Low now | Medium |
+
+### 1. Say where an unexpected error happened
+
+- **Place:** [worker.py](../src/tainttrace/app/worker.py), `run_once` and `_failed` (lines 120 and 144). [errors.py](../src/tainttrace/app/errors.py), `_log` (line 39). [api.py](../src/tainttrace/app/api.py), `ModelStatus._refresh` (line 143).
+- **Evidence:** a programming error was planted in a test copy of an investigation. The worker printed only `started`, `queued`, `started`, `failed`. The database kept `internal_error`. The API prints the kind of an error, such as `KeyError`, but not the place.
+- **Harm:** the messages are hidden on purpose, because they can hold source text and paths. But without the kind and the place, a real defect can only be found by reproducing it.
+- **Proposal:** print the kind of the error and the places in our own code, such as `KeyError at worker._run_case:270`. The message, the values and foreign paths stay hidden.
+- **Risk and protection:** private text in a log. A new test plants a secret in the message and in a path, and checks that neither is printed.
+- **Phase 6:** yes. Every kind of monitoring needs it.
+
+### 2. Test the unprotected refusals and recovery paths
+
+- **Place:** [verdict.py](../src/tainttrace/verdict.py) lines 138 and 151, [review.py](../src/tainttrace/review.py) line 197, `run_forever` and `_checked` in [worker.py](../src/tainttrace/app/worker.py), and the database part of `health` in [api.py](../src/tainttrace/app/api.py) (line 395).
+- **Evidence:** no test reaches these lines. So the guard and the step that calls it could lose the refusals `incomplete_investigation`, `unsupported_rule` and `source_verification_timeout`, and every test would still pass. Two recovery paths were tried by hand on a temporary database, and **both work**: the worker continues after a restart of the database, and it stops writing when it has lost its lease.
+- **Harm:** these are the safeguards that a refactoring must not break without anybody noticing.
+- **Proposal:** about six tests. The guard itself does not change.
+- **Risk and protection:** none for the product. The tests come first, because they protect the other changes.
+- **Phase 6:** yes. Restarts of single services are part of every exercise there.
+
+### 3. Do not load whole reports for the job list
+
+- **Place:** `job_page` in [views.py](../src/tainttrace/app/views.py) and `read_job` in [api.py](../src/tainttrace/app/api.py). They select every column of `jobs`, also `payload`, which holds the complete imported report.
+- **Evidence:** measured with 15 imports of 1 MiB each. An import may have 2 MiB.
+
+| Reading 16 jobs from the database | Time |
+| --- | --- |
+| All columns, as now | 94 ms |
+| Without the report | 0.6 ms |
+
+  The whole request takes 111 ms instead of about 5 ms. The page repeats it every three seconds while a job is active, and the API holds all reports in memory each time.
+- **Harm:** the page gets slower with every import, although the reports are never shown.
+- **Proposal:** name the needed columns in these two queries. The answers stay the same.
+- **Risk and protection:** a missing column. It would raise an error at once, and the API tests read both answers. One new test checks that the list never reads `payload`.
+- **Phase 6:** no.
+
+### 4. Move the first agent loop out of the product's files
+
+- **Place:** [investigation.py](../src/tainttrace/investigation.py), [baseline.py](../src/tainttrace/baseline.py) and [review.py](../src/tainttrace/review.py).
+- **Evidence:** the product never runs the first loop. `MethodReviewWorkflow` replaces the only method that starts it. Of the 831 lines in `investigation.py`, 563 belong to the loop, and only the closed evaluation and tests use them. The other parts, such as `InvestigationState`, are used by the present review. The client for Ollama, which the product needs, is in `baseline.py`, a file named after an experiment. The [architecture document](architecture.md#investigation-graph) describes the old graph first and does not say that the application does not use it.
+- **Harm:** somebody who wants to change how the application investigates opens `investigation.py`, and changes code that never runs. Every start of the scripted model also loads the loop.
+- **Proposal:** the loop moves to a file of its own, for example `first_loop.py`. The shared types stay in `investigation.py`, so **`verdict.py` needs no change**. The Ollama client gets its own file, and `baseline.py` passes the old names on. `ReviewWorkflow.start`, which only the experiment and tests use, moves to the experiment. One paragraph in the architecture document says which part is alive.
+- **Risk and protection:** saved cases. They are stored as plain data without class names, so moving a class does not touch them. The recovery tests of both stores check that. The evaluation programs keep working, and their recorded results belong to [older commits](phase-5f-plan.md#what-it-does-not-do).
+- **Phase 6:** yes, together with 5.
+
+**Nothing is deleted.** The evaluation code is the evidence for the published results.
+
+### 5. Make the health checks light and honest
+
+- **Place:** `CHECKS` in [container.py](../src/tainttrace/app/container.py), and [compose.yaml](../compose.yaml).
+- **Evidence:** the checks of `api`, `worker` and the scripted model each start a new Python process that loads the complete agent software: **1.8 s and about 110 MB, for each check, every 30 seconds**. A process that loads only an HTTP client needs about 0.1 s. This was measured on Windows, and the containers can differ. The check of `api` only tests that it refuses a request without a session, so it stays green when the database is gone.
+- **Harm:** on a small machine with two processors, the three checks alone would use up to a fifth of one. And "healthy" promises more than it tests.
+- **Proposal:** a small module for the checks that imports only what each one needs. Then decide whether "running" and "ready for work" should be two different answers.
+- **Risk and protection:** a check that is always green. The Compose check stops services on purpose, and it gets one case for a stopped database.
+- **Phase 6:** yes. Every tool there builds on these checks.
+
+### 6. Give every reason code a text on the website
+
+- **Place:** `labels` in [presentation.ts](../frontend/src/lib/presentation.ts), the codes in [worker.py](../src/tainttrace/app/worker.py) and [jobs.py](../src/tainttrace/app/jobs.py), and the texts of the command line in [review_cli.py](../src/tainttrace/review_cli.py).
+- **Evidence:** 8 of the worker's 19 codes have no text, for example `attempts_exhausted`, `case_blocked` and `another_investigation_running`. The page then shows the bare code without its underscores. Two texts, `model_busy` and `worker_busy`, belong to codes that no longer exist. The status filter of the findings has no entry for "Blocked".
+- **Harm:** the three lists are kept by hand, and they have already drifted apart.
+- **Proposal:** add the missing texts, remove the two old ones, and add a test that compares the lists. The API stays the same.
+- **Risk and protection:** only texts change.
+- **Phase 6:** no, but Phase 7 builds on these texts.
+
+### 7. Check Python types in CI
+
+- **Place:** all of `src`, starting with the product.
+- **Evidence:** `mypy` reports 87 errors in its normal mode, 67 of them in the product. Those that looked like defects were read, and **none is a real defect**. Most say that a value may be empty (24), that LangGraph expects another type (14) or that a text should be one of a fixed list (12). A few show real gaps in an interface: the protocol `Recommender` does not name `capacity`, although the PostgreSQL store calls it.
+- **Harm:** the type hints promise more than they prove. A new model class without `capacity` fails only when a job runs.
+- **Proposal:** repair the errors of the product in small steps, and then add the check to the Python workflow. The evaluation code stays out.
+- **Risk and protection:** a new development tool in the lockfile, which needs its own approval.
+- **Phase 6:** no.
+
+### 8. Make shared helpers public
+
+- **Place:** 31 imports of names that start with an underscore, in 14 modules.
+- **Evidence:** `method_review.py` alone takes five private names from `review.py`, and `method_evidence.py` builds on the private class `_Lookup`.
+- **Harm:** the underscore says "safe to change", but other files depend on these names.
+- **Proposal:** give about ten names a public form, in the same step as 4. The names that `verdict.py` imports stay available as they are.
+- **Risk and protection:** only names change, and every test covers them.
+- **Phase 6:** no.
+
+### 9. One page for settings and logs
+
+- **Evidence:** the settings are spread over two local files, nine environment variables and fixed values in the code. Five of the variables are in no document. [.env.example](../.env.example) names two settings that no program reads, and one of them is a model that the product does not use. The log lines have no time and no level.
+- **Proposal:** one table with every setting, its place and its default. Remove `.env.example`, or make it true. Add the time to the log lines of the worker and the API.
+- **Phase 6:** yes. Deployment and monitoring both start from such a table.
+
+### 10. A newer Python for Windows
+
+- **Evidence:** Windows uses 3.13.7. The containers use 3.13.18. Python 3.13 now gets only security fixes, and 3.13.17 is the [last version with a Windows installer](phase-5a-review.md#s3-cpython-3137). The known flaws were rated low, because they concern parts that TaintTrace does not use.
+- **Proposal:** keep 3.13.7 during the first round, so that a changed test result has only one possible cause. After it, install 3.13.17 in a folder of its own, like PostgreSQL and Node.js, so that other projects keep theirs. Python 3.14 is a later step, after checking that Semgrep and all pinned packages support it.
+- **Other dependencies:** no upgrade is recommended now. Newer versions exist for 28 of the Python packages and 5 of the website's, but the advisory check of the Python packages passes, and no change above needs one. TypeScript 7 and `mcp` 2 are large jumps without a benefit here.
+
+## Looked at, and better left alone
+
+| What | Why |
+| --- | --- |
+| `create_app` with 262 lines | It holds eleven short, independent routes. 98% of the file is tested. Splitting it would make no change easier |
+| `_Lookup` with 368 lines | It answers one question, which method a call means. Only its name should change, see 8 |
+| `experiment.py` with 806 lines, and the other evaluation programs | They are finished and prove the published results |
+| The SQLite and the PostgreSQL store | They share one base class. In all of `src` and `scripts`, only three short passages repeat |
+| Opening a case takes 95 ms | It makes two new database connections each time. For one user, that is no problem |
+| Reading a project of 250 files for each view | 74 ms in the usual case. The limits of 256 files and 4 MiB keep it small |
+| Start of the API and the worker | About 1.6 s and 115 MB each, mostly LangGraph |
+| Four of the seven handlers that catch every error | They keep the cause and pass it on. The other three belong to 1 |
+| Two search functions in `evidence.py` that only tests use, about 45 lines | Harmless. They can go when somebody works on that file |
+
+## Tests and coverage
+
+The suite ran once, in four parallel parts of under three minutes, on temporary databases only: **856 passed, 3 skipped**.
+
+| Part | Lines and branches reached |
+| --- | --- |
+| Product, 47 files | 89% |
+| Closed evaluation, 7 files | 63% |
+| Together | 84% |
+
+The real numbers are higher, because programs that a test starts as a separate process are not counted. That explains most of the gaps in the command line. **The percentage is not a goal.** The gaps that matter are in number 2.
+
+## Notes for Phase 6
+
+These are facts about the present state. No technology is chosen here.
+
+| Topic | Today | Missing | Which exercise would have a real purpose |
+| --- | --- | --- | --- |
+| Settings | Files, variables and fixed values | One list, see 9 | Deployment automation needs it first |
+| Logs | Plain lines on the error output, at most 2 MB for each container | Time, kind and place of an error, see 1 and 9 | **Observability**, after 1 and 9 |
+| Health | One check for each service | Light checks, and "ready for work", see 5 | The same |
+| Measurements | Job counts and free memory in the signed-in status page | Duration of jobs, number of retries | The same |
+| Start and stop | Compose, tested by hand and in CI | A tested restart of single services | Deployment automation |
+| Images | Built and checked in CI, published nowhere | A decision about publishing | Deployment automation |
+| Infrastructure as code | None. 5E is deferred | A real target | Only when a cloud session is planned again |
+| Kubernetes | None | A need. One user and one worker do not have it | Only as a labeled local exercise |
+
+## Implementation plan
+
+Each line is one small commit with its tests, and each needs approval. The full suites run once before the first change and once after each round. The hosted workflows must pass at the end of each round.
+
+| Round | Order | Ends with |
+| --- | --- | --- |
+| **A. Small and independent** | **2** tests, **1** error place, **3** job list, **6** texts, **5** health checks | Four green workflows |
+| **B. Structure** | **4** first loop, **8** public names, **7** type check | Four green workflows, and an updated architecture document |
+| **C. Optional** | **9** settings and logs, **10** Python for Windows | The maintainer decides after round B |
+
+**Recommendation:** approve round A as a whole. Decide on round B after it. If time is short, A alone is enough to start Phase 6.
+
+## What was not examined
+
+- The guide for new developers was not followed from a new clone. This belongs to the final release.
+- The website was read only in its two largest components, the API client and the texts.
+- Nothing was measured inside the containers or on Linux.
+- Of the 67 type errors in the product, only those that looked like defects were read closely.
+
+**How it was done:** `mypy` 2.5.0 and `coverage` 7.18.1 ran from a temporary folder outside the project. All databases were temporary. The private databases, the model and Azure were not used.
