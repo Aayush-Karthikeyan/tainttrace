@@ -93,6 +93,16 @@ def _place(columns: Sequence[sa.Column], values: tuple) -> sa.Tuple:
     return sa.tuple_(*values, types=[column.type for column in columns])
 
 
+# What `job_out` shows. The payload is not in it: a complete imported report can have megabytes.
+JOB_COLUMNS = [
+    jobs.c[name]
+    for name in (
+        "id", "kind", "project_key", "state", "attempts", "wait_reason", "last_error", "finding_id",
+        "investigation_id", "scan_id", "created_at", "updated_at",
+    )
+]  # fmt: skip
+
+
 def job_out(row, config: AppConfig) -> JobOut:
     project = config.by_database_key()[row["project_key"]].key
     return JobOut(
@@ -195,7 +205,7 @@ def finding_page(
 
 
 def job_page(connection, config: AppConfig, project: Project, cursor, limit: int) -> JobPage:
-    query = sa.select(jobs).where(jobs.c.project_key == project.database_key)
+    query = sa.select(*JOB_COLUMNS).where(jobs.c.project_key == project.database_key)
     order = (jobs.c.created_at, jobs.c.id)
     if after := cursor_in(cursor, _moment, _identifier):
         query = query.where(sa.tuple_(*order) < _place(order, after))

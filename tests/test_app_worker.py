@@ -3,6 +3,7 @@
 import _thread
 import itertools
 import json
+import re
 import threading
 import time
 from subprocess import run
@@ -21,6 +22,7 @@ from tainttrace import review_store
 from tainttrace.app import cli, jobs
 from tainttrace.app import worker as worker_module
 from tainttrace.app.cluster import ADMIN, DatabaseProblem
+from tainttrace.app.presence import worker_connected
 from tainttrace.app.schema import engine_for
 from tainttrace.app.store import _RUN, open_checkpoints, open_database_review
 from tainttrace.app.tables import jobs as job_table
@@ -273,7 +275,7 @@ def test_another_running_investigation_waits_and_refunds_the_attempt(setup, monk
     assert job(setup, queued["id"])["state"] == "done"
 
 
-def test_repeated_failures_end_visibly_without_repeating_secrets(setup, monkeypatch):
+def test_repeated_failures_end_visibly_without_repeating_secrets(setup, monkeypatch, capfd):
     queued = queue_scan_and_alert(setup, monkeypatch)
 
     def broken(*args, **kwargs):
@@ -288,6 +290,13 @@ def test_repeated_failures_end_visibly_without_repeating_secrets(setup, monkeypa
     row = job(setup, queued["id"])
     assert (row["state"], row["attempts"], row["last_error"]) == ("failed", 2, "internal_error")
     assert "secret" not in str(row["last_error"]) and str(setup.project.path) not in str(row)
+    printed = capfd.readouterr().err
+    name = f"investigation {str(queued['id'])[:8]}"
+    place = r"RuntimeError at app\.worker\.run_once:\d+ > app\.worker\._dispatch:\d+ > "
+    place += r"app\.worker\._investigate:\d+"
+    assert len(re.findall(rf"(?m)^{name}: {place}\r?$", printed)) == 2
+    assert "secret" not in printed and str(setup.project.path) not in printed
+    assert "Traceback" not in printed
 
 
 def test_a_worker_without_its_lease_stops_before_writing(setup, monkeypatch):
@@ -343,6 +352,80 @@ def test_a_worker_that_lost_its_lease_does_not_save_its_scan(setup, monkeypatch)
     row = job(setup, scan["id"])
     assert (row["state"], row["lease_owner"]) == ("running", "new")
     assert admin(setup.database, "SELECT count(*) FROM tainttrace.scans") == [(0,)]
+
+
+@pytest.mark.parametrize("taken_over", [True, False])
+def test_a_worker_that_lost_its_lease_does_not_finish_its_investigation(
+    setup, monkeypatch, capfd, taken_over
+):
+    """The lease is lost while the model answers. Each of the two safeguards must be enough.
+
+    After a new claim the database refuses the old worker, even if it has not noticed anything.
+    Before a new claim the database would still accept its result, so it must stop itself.
+    """
+    queued = queue_scan_and_alert(setup, monkeypatch)
+    model = Slow(1.5)
+    first = setup.worker(model, lease=1)
+    renew, taken = jobs.renew, []
+
+    def refused(engine, claim, lease):
+        if not model.loaded:
+            return renew(engine, claim, lease)
+        if taken_over and not taken:
+            expire(setup.database, queued["id"])
+            taken.append(jobs.claim(setup.engine, "new"))
+        return taken_over
+
+    monkeypatch.setattr(jobs, "renew", refused)
+    capfd.readouterr()
+    assert first.run_once()
+    row = job(setup, queued["id"])
+    assert [claim.id for claim in taken] == [str(queued["id"])] * taken_over
+    owner = ("new", 2) if taken_over else (first.owner, 1)
+    assert (row["state"], row["lease_owner"], row["fence"]) == ("running", *owner)
+    assert capfd.readouterr().err.split("\n")[-2].endswith(": stale")
+
+
+def test_the_worker_continues_after_a_database_restart(cluster, setup, monkeypatch, capfd):
+    """The registration connection breaks. The worker says so, connects again and takes jobs."""
+    fake_scan(monkeypatch, setup.report, setup.binding)
+    monkeypatch.setattr(worker_module, "RETRY", 0.5)
+    worker, stop = setup.worker(poll=0.1), threading.Event()
+    runner = threading.Thread(target=worker.run_forever, args=(stop,), daemon=True)
+
+    def until(condition):
+        deadline = time.monotonic() + 30
+        while not condition() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert condition()
+
+    def registered():
+        with setup.engine.connect() as connection:
+            return worker_connected(connection)
+
+    printed = []
+
+    def noticed():
+        printed.append(capfd.readouterr().err)
+        return "worker: database_unavailable_retrying" in "".join(printed)
+
+    runner.start()
+    try:
+        until(registered)
+        cluster.stop()
+        try:
+            until(noticed)
+        finally:
+            cluster.start()
+        setup.engine.dispose()
+        until(registered)
+        queued, _ = jobs.enqueue_project_job(setup.engine, setup.project.database_key, "scan", None)
+        until(lambda: job(setup, queued["id"])["state"] == "done")
+        assert job(setup, queued["id"])["attempts"] == 1
+    finally:
+        stop.set()
+        runner.join(timeout=30)
+    assert not runner.is_alive()
 
 
 class Refused:

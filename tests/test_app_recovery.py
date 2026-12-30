@@ -5,6 +5,7 @@ Imported reports, changed source, lost connections, failed and waiting jobs, and
 
 import hashlib
 import json
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -14,6 +15,7 @@ import pytest
 
 pytest.importorskip("alembic", reason="The database packages are not installed.")
 
+import psycopg
 import sqlalchemy as sa
 from app_support import (
     API,
@@ -42,7 +44,7 @@ from app_support import (
 from test_method_evidence import RULE
 from test_method_review import BODY
 
-from tainttrace.app import store, views
+from tainttrace.app import api, store, views
 from tainttrace.app import worker as worker_module
 from tainttrace.app.api import create_app
 from tainttrace.app.cluster import ADMIN
@@ -328,6 +330,26 @@ def test_a_database_that_stops_answering_is_reported_as_unavailable(served):
 
 
 @pytest.mark.parametrize(
+    "error", [sa.exc.OperationalError("SELECT private", {}, Exception("private")),
+              psycopg.OperationalError("private")]
+)  # fmt: skip
+def test_a_database_error_during_the_status_query_is_shown_and_not_raised(
+    served, monkeypatch, error
+):
+    """The connection works, and then the question about the worker fails."""
+
+    def broken(connection):
+        raise error
+
+    login(served.client)
+    monkeypatch.setattr(api, "worker_connected", broken)
+    response = served.client.get(f"{API}/health")
+    assert response.status_code == 200 and "private" not in response.text
+    status = response.json()
+    assert (status["database"], status["worker"], status["jobs"]) == ("unavailable", "unknown", [])
+
+
+@pytest.mark.parametrize(
     "error, status, code",
     [
         (sa.exc.OperationalError("SELECT private", {}, Exception("private")), 503,
@@ -348,7 +370,7 @@ def test_an_unexpected_failure_keeps_the_error_shape_and_its_details_private(
     assert response.headers["x-content-type-options"] == "nosniff"
     assert "private" not in response.text
     logged = "".join(capfd.readouterr())
-    assert type(error).__name__ in logged
+    assert re.search(rf"api: {type(error).__name__} .*at .*app\.api\.\w+:\d+", logged)
     assert "private" not in logged and "Traceback" not in logged
 
 
@@ -416,6 +438,41 @@ def test_pages_of_jobs_continue_from_their_own_cursors(served):
         if not (cursor := page["next_cursor"]):
             break
     assert len(seen) == len(set(seen)) == 3
+
+
+def test_the_job_list_leaves_imported_reports_in_the_database(served):
+    """Same items, order and pages as the complete rows give, but without reading a report."""
+    login(served.client)
+    for number in range(4):
+        raw = semgrep_json(served.alert, message=f"Report {number}")
+        assert send_import(served, raw).status_code == 202
+        assert served.worker.run_once()
+    served.client.post(f"{API}/projects/orders/scans", headers=WRITE)
+    # Equal times: the identifier decides the order then, also at the border between two pages.
+    admin(served.database, "UPDATE tainttrace.jobs SET created_at = '2026-01-01T00:00:00Z' "
+                           "WHERE kind = 'import'")  # fmt: skip
+    with served.app.state.engine.connect() as connection:
+        order = (views.jobs.c.created_at.desc(), views.jobs.c.id.desc())
+        rows = connection.execute(sa.select(views.jobs).order_by(*order)).mappings().all()
+    complete = [views.job_out(row, served.config).model_dump(mode="json") for row in rows]
+    assert [item["kind"] for item in complete] == ["scan"] + ["import"] * 4
+    statements = []
+
+    @sa.event.listens_for(served.app.state.engine, "before_cursor_execute")
+    def note(connection, cursor, statement, *rest):
+        statements.append(statement)
+
+    pages, cursor = [], None
+    while True:
+        params = {"limit": 2, **({"cursor": cursor} if cursor else {})}
+        page = served.client.get(f"{API}/projects/orders/jobs", params=params).json()
+        pages.append(page["items"])
+        if not (cursor := page["next_cursor"]):
+            break
+    assert pages == [complete[:2], complete[2:4], complete[4:]]
+    assert job_of(served, complete[1]["id"]) == complete[1]
+    selects = [text for text in statements if "FROM tainttrace.jobs" in text]
+    assert len(selects) == 4 and not any("payload" in text for text in selects)
 
 
 # Failed and waiting investigations

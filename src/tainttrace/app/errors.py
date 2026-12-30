@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from tainttrace.app.cluster import DatabaseProblem
+from tainttrace.app.diagnostics import describe
 from tainttrace.app.jobs import ProjectBusy
 from tainttrace.app.records import RecordConflict
 from tainttrace.evidence import EvidenceError
@@ -36,13 +37,13 @@ def body(status: int, code: str, message: str, details: list | None = None) -> J
     return JSONResponse({"error": error}, status_code=status, headers=SECURITY_HEADERS)
 
 
-def _log(error: Exception) -> None:
-    """Name the kind of a failure. Its message and its trace can hold source text and paths."""
-    print(f"api: {type(error).__name__}", file=sys.stderr, flush=True)
+def log(error: Exception) -> None:
+    """Name the kind and the place of a failure. Its message can hold source text and paths."""
+    print(f"api: {describe(error)}", file=sys.stderr, flush=True)
 
 
 def unexpected(error: Exception) -> JSONResponse:
-    _log(error)
+    log(error)
     return body(500, "internal_error", "Something went wrong. Try again.")
 
 
@@ -72,7 +73,7 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(sa.exc.SQLAlchemyError)
     @app.exception_handler(psycopg.Error)
     async def query(request: Request, error: Exception):
-        _log(error)
+        log(error)
         return body(503, "database_unavailable", "The database stopped the request. Try again.")
 
     @app.exception_handler(EvidenceError)

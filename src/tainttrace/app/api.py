@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from tainttrace.app import jobs, scripted_model, views
 from tainttrace.app.cluster import APP, Database, DatabaseProblem
 from tainttrace.app.config import AppConfig
-from tainttrace.app.errors import ApiError, install
+from tainttrace.app.errors import ApiError, install, log
 from tainttrace.app.presence import worker_connected
 from tainttrace.app.schema import check_versions, engine_for
 from tainttrace.app.schemas import (
@@ -140,8 +140,10 @@ class ModelStatus:
         try:
             result = self._check()
             value = "ready" if result is None else result
-        except Exception:  # The status page must never fail because of the model server.
+        except Exception as error:  # The status page must never fail because of the model server.
             value = "model_check_failed"
+            if self._value != value:  # Once, and not again at every refresh.
+                log(error)
         with self._lock:
             self._value, self._at, self._busy = value, time.monotonic(), False
 
@@ -368,7 +370,7 @@ def create_app(
         """Poll a job. This works before its investigation identifier is known to the page."""
         with engine().connect() as connection:
             row = (
-                connection.execute(sa.select(job_table).where(job_table.c.id == job_id))
+                connection.execute(sa.select(*views.JOB_COLUMNS).where(job_table.c.id == job_id))
                 .mappings()
                 .first()
             )

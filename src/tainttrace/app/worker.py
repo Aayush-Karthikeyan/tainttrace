@@ -17,6 +17,7 @@ import sqlalchemy as sa
 from tainttrace.app import jobs
 from tainttrace.app.cluster import APP, Database, DatabaseProblem
 from tainttrace.app.config import AppConfig, Project
+from tainttrace.app.diagnostics import describe
 from tainttrace.app.presence import register_worker
 from tainttrace.app.records import RecordConflict
 from tainttrace.app.schema import engine_for
@@ -118,7 +119,8 @@ class Worker:
                 outcome = self._dispatch(job, beat)
             except jobs.StaleJob:
                 outcome = "stale"
-            except Exception as error:  # Only a short code is kept, never the message.
+            except Exception as error:  # A short code is kept and the place is printed, no message.
+                self._report(job, describe(error))
                 outcome = self._failed(job, error)
         self._report(job, outcome)
         return True
