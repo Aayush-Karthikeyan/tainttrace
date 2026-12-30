@@ -1,6 +1,6 @@
 # Phase 5 plan: containers, CI and deployment
 
-**5A and 5B are accepted. 5C is accepted for restricted local scripted use, and 5D for the same use and CI. 5E is prepared but deferred, and nothing ran in the cloud. 5F is next and has a [plan](phase-5f-plan.md).**
+**5A and 5B are accepted. 5C is accepted for restricted local scripted use, and 5D for the same use and CI. 5E is prepared but deferred, and nothing ran in the cloud. The [audit](phase-5f-review.md) of 5F is finished, and its changes wait for approval.**
 
 Phase 5 lets someone else start TaintTrace with one command, checks every change automatically, and teaches a small, safe
 cloud deployment. It does not change how TaintTrace decides.

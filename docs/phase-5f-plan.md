@@ -1,6 +1,6 @@
 # Phase 5F plan: maintainability audit
 
-**Status: a proposal of December 30, 2026. The audit has not started, and no code has changed.** It needs the maintainer's approval, see [decisions](#decisions-for-the-maintainer). The [roadmap](roadmap.md#phase-5f-code-quality-and-maintainability) has the goal and the rules of this phase.
+**Status: approved on December 30, 2026. The audit, step 5F.1, is finished, and its [report](phase-5f-review.md) waits for decisions.** No code has changed. The maintainer approved the audit with a limit of 45 minutes, both tools in a temporary folder, and Python 3.13.7 for its duration, and set the order of the questions. The sections below are the plan as it was approved. The [roadmap](roadmap.md#phase-5f-code-quality-and-maintainability) has the goal and the rules of this phase.
 
 ## Goal
 
