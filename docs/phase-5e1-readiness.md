@@ -1,6 +1,6 @@
 # Checkpoint 5E.1: readiness for a private Azure demonstration
 
-**Status on December 30, 2026 (UTC): not ready to deploy.** The maintainer chose [Scheduled Actions](#automatic-deallocation) to stop the bill after three hours, and the [runbook](#3-create-the-machine-cloud-shell) now has the complete commands for it. The [repair of the recovery](#defect-an-unfinished-case-after-a-crash) is published, and the hosted Python, Frontend and Containers workflows passed with it. **The hosted Security workflow failed**, because [four more SQLite advisories](#four-more-sqlite-advisories) appeared on the same day. The policy update [M4](#policy-update-m4) for them is only a proposal. The [final text of S1 to S3](#decisions-s1-to-s3) waits for the maintainer. **Nothing was created in Azure, and nothing was spent.** Only the maintainer's [read-only checks](#azure-checks-by-the-maintainer) have been run there. This document follows the [Azure proposal](phase-5e-azure-proposal.md).
+**Status on December 30, 2026 (UTC): not ready to deploy.** The maintainer chose [Scheduled Actions](#automatic-deallocation) to stop the bill after three hours, and the [runbook](#3-create-the-machine-cloud-shell) now has the complete commands for it. The [repair of the recovery](#defect-an-unfinished-case-after-a-crash) is published, and the hosted Python, Frontend and Containers workflows passed with it. **The hosted Security workflow failed**, because [four more SQLite advisories](#four-more-sqlite-advisories) appeared on the same day. The maintainer approved them for local use and CI, and the policy update [M4](#policy-update-m4) contains them. The hosted workflows have not confirmed it yet. The [final text of S1 to S3](#decisions-s1-to-s3) waits for the maintainer. **Nothing was created in Azure, and nothing was spent.** Only the maintainer's [read-only checks](#azure-checks-by-the-maintainer) have been run there. This document follows the [Azure proposal](phase-5e-azure-proposal.md).
 
 ## Result
 
@@ -39,14 +39,14 @@ Microsoft's [product table](https://azure.microsoft.com/en-us/explore/global-inf
 
 **Still open, and also read-only.** The commands are in [step 1](#1-read-only-checks-cloud-shell).
 
-1. **The price of `Standard_B2als_v2` in Denmark East.** This is the only price that is missing. The portal shows it, and Microsoft's public list does not. It may be at most CAD 82 per month.
+1. **The price of `Standard_B2als_v2` in Denmark East.** This is the only price that is missing. The portal shows it, and Microsoft's public list does not. It may be at most CAD 82, or USD 57, per month.
 2. The maintainer's role in the subscription, and the version of the Scheduled Actions interface.
 
 ## Blockers
 
 | Still open | How it is resolved |
 | --- | --- |
-| 1. **[Four more SQLite advisories](#four-more-sqlite-advisories) stop the hosted Security workflow** | The maintainer approves [M4](#policy-update-m4) by number. Then the policy is changed, committed and pushed. All four workflows must pass on that commit, and step 5 of the runbook then names it |
+| 1. **The hosted workflows have not confirmed [M4](#policy-update-m4) yet.** It is approved, and it passes the local check | The maintainer commits and pushes it. All four workflows must pass on that commit, and step 5 of the runbook then names it |
 | 2. S1 to S3 need a new acceptance | The maintainer decides on the [final text](#decisions-s1-to-s3) |
 | 3. The price in Denmark East is only an estimate, and the role and the interface version are not checked | [Step 1](#1-read-only-checks-cloud-shell): one look in the portal and two read-only commands |
 | 4. No approval to create resources | [Approval B](#checklist): a written approval with a date, an end time and a maximum of CAD 5 of credit |
@@ -74,18 +74,18 @@ Microsoft's [product table](https://azure.microsoft.com/en-us/explore/global-inf
 
 ### Every open finding
 
-5C asks for a look at every entry before cloud work. On December 28, 2026 all 257 accepted advisories were read again in OSV: **none has a fix for Debian 13, and none was withdrawn.** All packages of the four images were then checked for entries outside that list. This found [two new ones](#two-new-perl-advisories), so 259 distinct advisories were open. They stand for 1,176 entries, because the policy lists each advisory for each affected package and image. On December 30, 2026 (UTC) OSV named [two more, for SQLite](#two-new-sqlite-advisories). Later that day the hosted check named [four more, for OpenSSL](#four-new-openssl-advisories). **That makes 265 open advisories and 1,228 entries.** At 09:00 UTC on the same day it named [four more, again for SQLite](#four-more-sqlite-advisories). They are not accepted yet. With them there would be 269 advisories and 1,244 entries. The images are the ones reviewed in [5C](phase-5c-review.md#risk-register) and [5D](phase-5d-review.md#advisory-exceptions), with the same digests and pinned packages. "Not reached" is a reading of our configuration, not a proof.
+5C asks for a look at every entry before cloud work. On December 28, 2026 all 257 accepted advisories were read again in OSV: **none has a fix for Debian 13, and none was withdrawn.** All packages of the four images were then checked for entries outside that list. This found [two new ones](#two-new-perl-advisories), so 259 distinct advisories were open. They stand for 1,176 entries, because the policy lists each advisory for each affected package and image. On December 30, 2026 (UTC) OSV named [two more, for SQLite](#two-new-sqlite-advisories). Later that day the hosted check named [four more, for OpenSSL](#four-new-openssl-advisories). At 09:00 UTC on the same day OSV named [four more, again for SQLite](#four-more-sqlite-advisories). **That makes 269 open advisories and 1,244 entries.** The images are the ones reviewed in [5C](phase-5c-review.md#risk-register) and [5D](phase-5d-review.md#advisory-exceptions), with the same digests and pinned packages. "Not reached" is a reading of our configuration, not a proof.
 
 | Group and number of advisories | Packages | What an attacker would need | In this deployment |
 | --- | --- | --- | --- |
 | Command-line programs and login tools, 56 | acl 2, apt 1, attr 1, bzip2 1, coreutils 4, dash 2, diffutils 1, dpkg 1, gnupg2 5, less 1, ncurses 2, pam 3, perl 14, shadow 2, systemd 6, tar 4, util-linux 6 | To run these programs in a container, or to feed them a crafted file | Nobody logs in to a container. Start scripts and health checks use fixed input |
-| SQLite, 52 | sqlite3 | To run SQL of their own, or to open a crafted database. Many concern optional extensions | TaintTrace keeps one small lock file and accepts no SQL or database file |
+| SQLite, 56 | sqlite3 | To run SQL of their own, or to open a crafted database. Many concern optional extensions | TaintTrace keeps one small lock file and accepts no SQL or database file |
 | Unused PostgreSQL features, 59 | libxml2 19, krb5 13, gnutls28 9, openldap 5, libxslt 3, llvm 3, cyrus-sasl2 2, libgcrypt20 2, p11-kit 2, icu 1 | XML functions, Kerberos, LDAP, foreign certificates or crafted SQL | PostgreSQL **loads** most of these libraries, but nothing calls the faulty parts. Login is by password on an internal network, and the image holds no Kerberos key. The SQL comes from TaintTrace's code, not from a visitor |
 | Core libraries, 25 | glibc 11, gcc-14 7, openssl 7 | Hostile patterns, character sets, DNS answers, certificates, DTLS packets or rare kinds of encryption | The running containers make no connection to the internet. **This group deserves the first look when a fix appears**, because every program loads these libraries |
 | Go code in `gosu`, 66 | go 65, sys 1 | `gosu` must run | PostgreSQL starts as its own user, so it never runs. A test checks this |
 | Python packages of the worker, 7 | mcp 5, wcmatch 2 | An MCP connection, or hostile file names | No MCP server or client starts. Only two fixtures are scanned |
 
-**Result:** Azure opens no new path to any of the 265, or to the four that are not accepted yet. The next sections give the evidence.
+**Result:** Azure opens no new path to any of the 269. The next sections give the evidence.
 
 ### Severity and exploitation
 
@@ -93,7 +93,7 @@ Microsoft's [product table](https://azure.microsoft.com/en-us/explore/global-inf
 | --- | --- | --- |
 | Score in OSV | 5 | 51 |
 | `gosu`, without a score in OSV. Rated by CISA in the CVE record | 4 | 34 |
-| **Total of 265** | **9** | **85** |
+| **Total of 269** | **9** | **85** |
 
 - **None of our CVEs is in CISA's [list of exploited vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)**, read on December 28, 2026, and on December 30 for the new ones.
 - For ten critical and high entries, CISA notes a public proof of concept. They are marked with * below.
@@ -234,7 +234,7 @@ OSV linked them to Debian on December 30, 2026 at 09:00 UTC, a quarter of an hou
 - **Here:** the faulty code is present, and nothing reaches it. The findings of the [earlier review](phase-5d-review.md#two-sqlite-advisories-added-on-december-30-2026) still hold: the library file is the same in all four images, and the repair of the recovery added no use of SQLite. `api` opens no SQLite database, `worker` opens one empty lock file of its own, and in the recorded run `web` and `postgres` did not load the library. Nobody can send them SQL or a database file.
 - **Not seen by the gate:** Node in `web` has its own copy, SQLite 3.54.1, with the same flaws. No file of the website uses it.
 
-**Assessment:** a low risk, like the other SQLite entries, as part of [S1](#decisions-s1-to-s3).
+**Decision:** the maintainer accepted them on December 30, 2026 for local use and CI, with [M4](#policy-update-m4). **For Azure:** a low risk, like the other SQLite entries, as part of [S1](#decisions-s1-to-s3), which is still open.
 
 ### Controls and their evidence
 
@@ -255,7 +255,7 @@ Even if one reading above is wrong, an attacker first needs a way in, and then a
 
 ### The `less` review
 
-`DEBIAN-CVE-2026-158802` is not one of the 265. It was [reviewed as not affected](phase-5d-review.md#checkpoint-5d4b): the faulty function was added in less 669, and the image has 668, with a verified checksum. `less` starts only when somebody opens `psql` in the container. **Its approval excludes the cloud and ends on January 11, 2027 at 00:00 UTC.**
+`DEBIAN-CVE-2026-158802` is not one of the 269. It was [reviewed as not affected](phase-5d-review.md#checkpoint-5d4b): the faulty function was added in less 669, and the image has 668, with a verified checksum. `less` starts only when somebody opens `psql` in the container. **Its approval excludes the cloud and ends on January 11, 2027 at 00:00 UTC.**
 
 **The OSV record changed on December 29, 2026 at 10:00 UTC, so the review ended early, as agreed.** In the official CVE record, only an assessment by CISA was added: no known exploitation. The affected versions are still 669 to 714, and our image still has 668 with the same digest and checksum. Debian still lists 668 as affected, with a note that this may be wrong. The conclusion "not affected" still fits. The [renewal](phase-5d-review.md#renewal-on-december-30-2026) is part of [M2](#policy-update-m2) and keeps the same end.
 
@@ -391,16 +391,14 @@ Nothing else changes: no end date, no other entry, and not the check itself. It 
 
 ### Policy update M4
 
-**A proposal of December 30, 2026. The policy in this repository is unchanged**, and it changes only after the maintainer's written approval. This would be the complete change:
+**Approved by the maintainer on December 30, 2026** for local use and CI only, until January 26, 2027, and then applied. The approval covers exactly these four advisories and 16 entries. **The hosted workflows have not confirmed it yet.** This is the complete change of the [policy](../.github/advisory-exceptions.json):
 
-| | Now | After M4 |
+| | Before | After M4 |
 | --- | --- | --- |
 | Accepted advisories for `libsqlite3-0` in `api`, `worker`, `web` and `postgres` | 52 in each image | 56 in each image, with `DEBIAN-CVE-2026-162305`, `-162306`, `-162307` and `-162312` |
 | Whole list | 265 advisories, 1,228 entries | 269 advisories, 1,244 entries |
 
-Nothing else would change: no end date, no other entry, and not the check itself. The proposed file was tested outside the repository with the gate's own code. The present policy blocks exactly these 16 entries, and the proposed one passes. All 41 test cases gave the expected result, most of them with a missing, wrong or expired entry that must block.
-
-**Words for the approval:** "I approve CVE-2026-162305, CVE-2026-162306, CVE-2026-162307 and CVE-2026-162312 for `libsqlite3-0` 3.46.1-7+deb13u2 in api, worker, web and postgres, for local use and CI, until January 26, 2027." The use in Azure is a separate decision, [S1](#decisions-s1-to-s3).
+Nothing else changes: no end date, no other entry, and not the check itself. It passes the complete check on the local computer, and all 41 test cases, most of them with a missing, wrong or expired entry, gave the [expected result](phase-5d-review.md#four-sqlite-advisories-added-on-december-30-2026). The use in Azure is a separate decision, [S1](#decisions-s1-to-s3).
 
 ### Session-day approvals
 
@@ -755,11 +753,12 @@ Expected: a line with `Owner` or `Contributor`, and `User`. If there are several
 **Price.** Only the portal can show it. Nothing is created:
 
 1. Open **Virtual machines** and **Create**, and choose the normal Azure virtual machine.
-2. Choose the student subscription and the region **Denmark East**.
-3. At **Size**, open **See all sizes**, search for `B2als_v2` and write down the cost per month with its currency. For the fallback, do the same with `B2as_v2`.
-4. Close the page. **Do not go to "Review + create".**
+2. Choose the student subscription and the region **Denmark East**. Leave the resource group and the name empty.
+3. Choose the image **Ubuntu Server 24.04 LTS** for x64, and leave the discount for **Spot** off. The image matters, because a Windows machine costs more.
+4. At **Size**, open **See all sizes**, search for `B2als_v2` and write down the cost per month with its currency. For the fallback, do the same with `B2as_v2`.
+5. Close the page and discard the entries. **Do not go to "Review + create".**
 
-**Continue only if `B2als_v2` costs at most CAD 82 per month**, which is USD 0.0787 per hour. `B2as_v2` may cost at most twice as much. A higher price needs a new estimate. **If the portal shows no price, stop too.**
+**Continue only if `B2als_v2` costs at most CAD 82, or USD 57, per month**, which is USD 0.0787 per hour. `B2as_v2` may cost at most twice as much. A higher price needs a new estimate. **If the portal shows no price, stop too.**
 
 ### 2. SSH key (PC)
 
@@ -1142,7 +1141,7 @@ Only `NetworkWatcherRG` may remain. If the order does not say `Cancelled`, it co
 
 ## Shortest way to finish 5E
 
-1. The maintainer decides on [M4](#policy-update-m4). After the approval, the policy is changed, committed and pushed, and all four workflows must pass. Step 5 of the runbook then names this commit.
+1. The maintainer commits and pushes [M4](#policy-update-m4), which is approved and applied. All four workflows must pass. Step 5 of the runbook then names this commit.
 2. The open read-only [Azure checks](#1-read-only-checks-cloud-shell): the price, the role and the version. They can be done at any time.
 3. The maintainer decides [S1 to S3](#decisions-s1-to-s3). The decisions are written into this document and committed.
 4. **5E.2:** one session of three hours with the [checklist](#checklist), before January 11, 2027.
@@ -1202,7 +1201,7 @@ Also checked: Microsoft's pages for the region, the SSH settings in a temporary 
 | --- | --- |
 | Hosted workflows on `e477bcb` | [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693001), [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720692973) and [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693021) passed. **[Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693062) failed** in the image check. Its checks of the dependencies and secrets passed |
 | The same image check on the development computer | Repeated at 18:04 UTC: still exactly these four in each image, and nothing else new |
-| The proposed policy [M4](#policy-update-m4) | 41 of 41 test cases as expected, outside the repository |
+| The policy update [M4](#policy-update-m4) | 41 of 41 test cases as expected before the approval. Then applied without a difference. The complete image, Python and runtime checks passed at 18:16 UTC, with 0 entries to review |
 | Commands for the [automatic deallocation](#automatic-deallocation) | 60 of 60 scenarios as expected and 13 of 13 damaged versions noticed, without Azure |
 | All Azure commands and options in this document | They exist in Microsoft's reference |
 | Tables of Azure CLI | They leave out columns with the name `type`. The lists of resources in steps 3 and 8 therefore showed only names. The column is now called `kind` |
@@ -1211,7 +1210,7 @@ Also checked: Microsoft's pages for the region, the SSH settings in a temporary 
 
 ## Appendix: critical and high findings
 
-Read on December 28, 2026. This is every one of the 9 critical and 85 high advisories, and the two new ones without a score. The reasons are in the tables of [severity and exploitation](#severity-and-exploitation), by package. "Entries" counts packages and images. * means that CISA notes a public proof of concept. The remaining 165 advisories are lower or have no score, and the [policy](../.github/advisory-exceptions.json) lists them.
+Read on December 28, 2026. This is every one of the 9 critical and 85 high advisories, and the two new ones without a score. The reasons are in the tables of [severity and exploitation](#severity-and-exploitation), by package. "Entries" counts packages and images. * means that CISA notes a public proof of concept. The remaining 173 advisories are lower or have no score, and the [policy](../.github/advisory-exceptions.json) lists them.
 
 ### Debian and Python packages
 
