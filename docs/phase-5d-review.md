@@ -528,6 +528,42 @@ OSV published them on December 29, 2026 at 20:19 UTC. The hosted [Security run](
 
 Every end date, the scanner, the gate and all other exceptions are unchanged. **The end date is also the day on which OpenSSL plans its releases**, and Debian needs some days after that. So these entries will need a decision in the week before, like all others. New advisories now follow the [maintenance rhythm](../SECURITY.md#advisory-maintenance). The hosted [Security run](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52714285644) confirmed this update on December 30, 2026, on commit `59d5046`.
 
+### Four SQLite advisories added on December 30, 2026
+
+OSV linked them to Debian's `sqlite3` on December 30, 2026 at 09:00 UTC. The hosted [Security run](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693062) on `e477bcb` then failed in its image check. **The maintainer approved exactly these four advisories, 16 entries, for local use and CI only, until January 26, 2027.** They cover no cloud use.
+
+| Advisory | Score in CVSS 4.0 and 3.1 | Fault | Repair in the source code |
+| --- | --- | --- | --- |
+| [CVE-2026-162305](https://www.cve.org/CVERecord?id=CVE-2026-162305) | 6.9 and 6.1, medium | R-Tree, an index for areas: reading past the end of a list | [ed87e3c](https://github.com/sqlite/sqlite/commit/ed87e3c0f2c4b880f4fdfdcef80a1e073b90d051) |
+| [CVE-2026-162306](https://www.cve.org/CVERecord?id=CVE-2026-162306) | 4.8 and 4.4, medium | FTS5, text search: use of freed memory | [932afe8](https://github.com/sqlite/sqlite/commit/932afe8238c0ff7c665c6ec16d75119a6b361a18) |
+| [CVE-2026-162307](https://www.cve.org/CVERecord?id=CVE-2026-162307) | 6.9 and 6.1, medium | FTS3 and FTS4, text search: writing past the end of a buffer | [2845f9e](https://github.com/sqlite/sqlite/commit/2845f9e77b8bbea9927bc3aca028824df69145ac) |
+| [CVE-2026-162312](https://www.cve.org/CVERecord?id=CVE-2026-162312) | 4.8 and 4.4, medium | JSON functions: reading past the end of a buffer | [7d7f091](https://github.com/sqlite/sqlite/commit/7d7f091ddeed8278646a999fd3c3e97cd189031a) |
+
+- **Fix:** none can be installed. SQLite up to 3.55.0, the newest release, is affected, and Debian lists `sqlite3` 3.46.1-7+deb13u2 as [vulnerable](https://security-tracker.debian.org/tracker/source-package/sqlite3).
+- **Exploitation:** none is in CISA's list of exploited flaws.
+- **Present, but not reached.** An attack needs SQL of the attacker's own or a crafted database file, and no visitor can send either. The review of the [two earlier SQLite advisories](#two-sqlite-advisories-added-on-december-30-2026) still holds: the library file is the same in all four images, and the application uses SQLite only for one empty lock file. The [repair of the recovery](phase-5e1-readiness.md#the-repair) added no use of it. So the entries are accepted as open findings and not reviewed as "not affected". "Not reached" is a reading of the code and one observed run, not a proof.
+- **Not seen by the gate:** Node 24.24.0 in `web` contains its own SQLite 3.54.1 with the same flaws. No file of the website uses it.
+
+| | Distinct advisory IDs | Entries | `api` | `worker` | `web` | `postgres` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Before | 265 | 1,228 | 238 | 245 | 229 | 516 |
+| Added | 4 | 16 | 4 | 4 | 4 | 4 |
+| **After this update** | **269** | **1,244** | **242** | **249** | **233** | **520** |
+
+| Local check on December 30, 2026 | Result |
+| --- | --- |
+| The old policy with OSV-Scanner 2.8.1 on the four images | Blocks with exactly these 16 findings |
+| The new policy with the unchanged gate | Passes: 1,244 open and reviewed, 0 need review, `less` reviewed as not affected |
+| Python and runtime gates | Pass |
+| Each of the 16 entries removed, one at a time | Blocks each time, with exactly one finding |
+| An unknown SQLite advisory, or another version of the package, in each image | Blocks |
+| Another architecture, Debian release or package name | Blocks |
+| One of the four in another package, or approved only for the other images | Blocks |
+| January 26, 2027 | All entries block. On January 25 they still pass |
+| `less` at January 11, 2027, 00:00 UTC, or without its review | Blocks |
+
+Every end date, the scanner, the gate and all other exceptions are unchanged. The hosted workflows have not confirmed this update yet.
+
 ## Local verification before the first hosted runs
 
 On December 27, 2026, 111 focused Python tests and 17 frontend unit tests passed. Ruff lint and formatting, Windows pip consistency, the frontend generated OpenAPI check, TypeScript without emission and ESLint for the changed Playwright files passed. The four workflow files parsed, including 21 Bash and five PowerShell command blocks. The reviewed exception pairs matched the four 5C scanner reports, and all four Linux lockfiles passed the offline consistency check. Isolated failing assertions returned exit code 1 in pytest and Vitest. Fixtures also exercised the missing PostgreSQL tag, missing digest, wrong image and advisory-service and scanner failures.

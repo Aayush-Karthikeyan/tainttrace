@@ -227,6 +227,10 @@
           "DEBIAN-CVE-2026-159504",
           "DEBIAN-CVE-2026-161338",
           "DEBIAN-CVE-2026-161339",
+          "DEBIAN-CVE-2026-162305",
+          "DEBIAN-CVE-2026-162306",
+          "DEBIAN-CVE-2026-162307",
+          "DEBIAN-CVE-2026-162312",
           "DEBIAN-CVE-2026-50812",
           "DEBIAN-CVE-2026-50813"
         ],
@@ -552,6 +556,10 @@
           "DEBIAN-CVE-2026-159504",
           "DEBIAN-CVE-2026-161338",
           "DEBIAN-CVE-2026-161339",
+          "DEBIAN-CVE-2026-162305",
+          "DEBIAN-CVE-2026-162306",
+          "DEBIAN-CVE-2026-162307",
+          "DEBIAN-CVE-2026-162312",
           "DEBIAN-CVE-2026-50812",
           "DEBIAN-CVE-2026-50813"
         ],
@@ -884,6 +892,10 @@
           "DEBIAN-CVE-2026-159504",
           "DEBIAN-CVE-2026-161338",
           "DEBIAN-CVE-2026-161339",
+          "DEBIAN-CVE-2026-162305",
+          "DEBIAN-CVE-2026-162306",
+          "DEBIAN-CVE-2026-162307",
+          "DEBIAN-CVE-2026-162312",
           "DEBIAN-CVE-2026-50812",
           "DEBIAN-CVE-2026-50813"
         ],
@@ -1383,6 +1395,10 @@
           "DEBIAN-CVE-2026-159504",
           "DEBIAN-CVE-2026-161338",
           "DEBIAN-CVE-2026-161339",
+          "DEBIAN-CVE-2026-162305",
+          "DEBIAN-CVE-2026-162306",
+          "DEBIAN-CVE-2026-162307",
+          "DEBIAN-CVE-2026-162312",
           "DEBIAN-CVE-2026-50812",
           "DEBIAN-CVE-2026-50813"
         ],
