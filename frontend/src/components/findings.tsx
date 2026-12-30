@@ -197,7 +197,7 @@ function ProjectQueue({ project, jobId, switching }: { project: string; jobId?: 
               <option value="queued">Queued</option><option value="running">Running</option>
               <option value="waiting">Waiting</option><option value="in_progress">In progress</option>
               <option value="awaiting_review">Awaiting review</option><option value="closed">Closed</option>
-              <option value="failed">Failed</option>
+              <option value="failed">Failed</option><option value="blocked">Blocked</option>
             </select>
           </div>
           <button className="button secondary" type="button" onClick={refreshFindings}>

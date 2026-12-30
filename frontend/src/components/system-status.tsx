@@ -2,7 +2,7 @@
 
 import { RefreshCw } from 'lucide-react';
 import { api, type Schema } from '@/lib/api';
-import { activeJob, label } from '@/lib/presentation';
+import { activeJob, label, reason } from '@/lib/presentation';
 import { useResource } from '@/lib/use-resource';
 import { Failure, Heading, Loading, Panel } from './ui';
 
@@ -38,7 +38,8 @@ export function SystemStatus() {
         {info.scripted && <p>No AI model runs here. A fixed rule answers every investigation. Ollama is not connected.</p>}
         <dl className="keyvals">
           <div><dt>{info.scripted ? 'Answer source' : 'Configured model'}</dt><dd><code>{info.model_name}</code></dd></div>
-          <div><dt>Readiness</dt><dd>{info.scripted && info.model === 'ready' ? 'Demonstration ready' : info.scripted && info.model === 'checking' ? 'Checking' : label(info.model)}</dd></div>
+          <div><dt>Readiness</dt><dd>{info.scripted && info.model === 'ready' ? 'Demonstration ready' : info.scripted && info.model === 'checking' ? 'Checking'
+            : ['checking', 'ready'].includes(info.model) ? label(info.model) : reason(info.model)}</dd></div>
           {info.model_digest && <div className="col-span-full"><dt>Installed model digest</dt><dd><code>{info.model_digest}</code></dd></div>}
         </dl>
       </Panel>

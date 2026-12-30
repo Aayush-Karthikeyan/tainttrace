@@ -4,7 +4,7 @@ import { ArrowLeft, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Schema } from '@/lib/api';
-import { activeCase, label, lineRange, shortId, time, visibleText } from '@/lib/presentation';
+import { activeCase, label, lineRange, reason, shortId, time, visibleText } from '@/lib/presentation';
 import { useResource } from '@/lib/use-resource';
 import { ReviewForm } from './review-form';
 import { Badge, Failure, Heading, Loading, Panel } from './ui';
@@ -50,8 +50,8 @@ export function Investigation({ id }: { id: string }) {
     {investigation.error !== undefined && <Failure error={investigation.error} retry={investigation.refresh} />}
     {!report && investigation.loading && <Loading>Loading investigation…</Loading>}
     {report && <>
-      {report.wait_reason && <div className="notice warning"><p>{label(report.wait_reason)}</p></div>}
-      {report.failure_reason && <div className="notice danger"><p>{label(report.failure_reason)}</p></div>}
+      {report.wait_reason && <div className="notice warning"><p>{reason(report.wait_reason)}</p></div>}
+      {report.failure_reason && <div className="notice danger"><p>{reason(report.failure_reason)}</p></div>}
       {report.blocked_reason && <div className="notice danger"><p>{visibleText(report.blocked_reason)}</p></div>}
       <ScannerAlert report={report} />
       <MissingEvidence report={report} />

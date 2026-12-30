@@ -1,6 +1,6 @@
 import { AlertCircle, ChevronLeft, ChevronRight, Clock3, LoaderCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { activeJob, label, shortId, time } from '@/lib/presentation';
+import { activeJob, label, reason, shortId, time } from '@/lib/presentation';
 import { message, type Schema } from '@/lib/api';
 
 export function Heading({ section, title, children }: { section: string; title: string; children?: ReactNode }) {
@@ -66,7 +66,7 @@ export function JobSummary({ job }: { job: Schema['JobOut'] }) {
     <div className="job-summary">
       <div className="job-title"><Badge state={job.state} /><strong>{label(job.kind)}</strong> <code>{shortId(job.id)}</code></div>
       <div className="job-time"><Clock3 size={14} aria-hidden="true" /><time dateTime={job.updated_at}>{time(job.updated_at)}</time></div>
-      {(job.wait_reason || job.last_error) && <p>{label(job.wait_reason || job.last_error || '')}</p>}
+      {(job.wait_reason || job.last_error) && <p>{reason(job.wait_reason || job.last_error || '')}</p>}
     </div>
   );
 }

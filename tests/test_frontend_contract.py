@@ -1,6 +1,11 @@
 """Browser-facing evidence, provenance and worker status on the real PostgreSQL fixture."""
 
+import ast
+import inspect
+import re
 import threading
+from pathlib import Path
+from typing import get_args
 
 from app_support import (
     API,
@@ -14,6 +19,41 @@ from app_support import (
     serving,
 )
 from test_method_review import Ollama
+
+from tainttrace import local_model
+from tainttrace.app import jobs, schemas, scripted_model, worker
+
+WEBSITE = Path(__file__).resolve().parents[1] / "frontend/src"
+# Other words with an underscore in the two files that store reasons. A new word must be added here
+# if it is not a reason. Otherwise the website needs a description of it.
+NOT_REASONS = {
+    "await_review", "collect_evidence", "database_unavailable_retrying", "finding_hashes",
+    "finding_id", "investigation_id", "last_error", "lease_owner", "project_key", "scan_id",
+    "snapshot_sha256",
+}  # fmt: skip
+
+
+def words(code) -> set[str]:
+    texts = {node.value for node in ast.walk(ast.parse(inspect.getsource(code).strip()))
+             if isinstance(node, ast.Constant) and isinstance(node.value, str)}  # fmt: skip
+    return {text for text in texts if re.fullmatch(r"[a-z]+(_[a-z0-9]+)+", text)}
+
+
+def test_the_website_describes_every_reason_and_no_other():
+    stored = (words(worker) | words(jobs)) - NOT_REASONS | set(worker.FAILURE_CODES.values())
+    model = words(local_model.LocalModel.problem) | words(local_model.LocalModel.capacity)
+    model |= {scripted_model.UNAVAILABLE, "model_check_failed"}
+    assert model - {"model_check_failed"} <= stored
+    text = (WEBSITE / "lib/presentation.ts").read_text(encoding="utf-8")
+    block = re.search(r"const reasons: Record<string, string> = \{\n(.*?)\n\};", text, re.S)
+    assert set(re.findall(r"^  (\w+): '", block[1], re.M)) == stored | model
+
+
+def test_the_status_filter_offers_every_state_of_an_investigation():
+    text = (WEBSITE / "components/findings.tsx").read_text(encoding="utf-8")
+    select = re.search(r'<select id="investigation-state".*?</select>', text, re.S)[0]
+    offered = set(re.findall(r'<option value="(\w+)">', select))
+    assert offered == {"uninvestigated", *get_args(schemas.InvestigationState)}
 
 
 def test_worker_presence_comes_and_goes(migrated_database, tmp_path, monkeypatch):
