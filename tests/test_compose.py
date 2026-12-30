@@ -143,6 +143,21 @@ def test_the_services_start_in_a_fixed_order():
     assert {name for name in SERVICES if "healthcheck" not in SERVICES[name]} == {"migrate"}
 
 
+def test_the_programs_report_readiness_and_only_an_ended_program_is_started_again():
+    """The checks exist, and an answer "not ready" cannot restart a service that works."""
+    pytest.importorskip("psycopg", reason="The database packages are not installed.")
+    from tainttrace.app import health
+
+    asked = {name: service["healthcheck"]["test"] for name, service in SERVICES.items()
+             if "tainttrace.app.health" in service.get("healthcheck", {}).get("test", [])}  # fmt: skip
+    program = ["CMD", "python", "-m", "tainttrace.app.health", "ready"]
+    assert asked == {
+        "api": [*program, "api"], "worker": [*program, "worker"], "scripted-model": [*program, "model"],
+    }  # fmt: skip
+    assert {tuple(test[4:]) for test in asked.values()} < set(health.CHECKS)
+    assert {service["restart"] for service in SERVICES.values()} == {"on-failure:5", "no"}
+
+
 def test_the_database_uses_the_checked_image_and_the_real_model_is_not_named():
     base = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert f"FROM {SERVICES['db']['image']} AS postgres" in base

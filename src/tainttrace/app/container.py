@@ -4,7 +4,6 @@ The names are the service names in compose.yaml. Compose mounts each password as
 the services that need it.
 """
 
-import http.client
 import os
 import re
 from dataclasses import replace
@@ -19,9 +18,6 @@ from tainttrace.app.cluster import (
     add_database,
     add_roles,
 )
-from tainttrace.app.presence import worker_connected
-from tainttrace.app.schema import engine_for, upgrade
-from tainttrace.app.scripted_model import ScriptedModel
 
 DATABASE_HOST, DATABASE_PORT = "db", 5432
 API_NAME = "api:8000"  # The website uses this name. It is accepted as a Host, never as an Origin.
@@ -64,37 +60,9 @@ def database() -> Database:
 
 def prepare(target: Database) -> None:
     """Add what is missing: the two roles, the database and the newest tables. Safe to repeat."""
+    from tainttrace.app.schema import upgrade  # Heavy, and the health checks use this module too.
+
     server = replace(target, name="postgres")
     add_roles(server, missing_only=True)
     add_database(server, target.name, missing_only=True)
     upgrade(target)
-
-
-def _api_answers() -> bool:
-    """The API is up when it refuses a request without a session."""
-    connection = http.client.HTTPConnection("127.0.0.1", 8000, timeout=5)
-    try:
-        connection.request("GET", "/api/v1/health")
-        return connection.getresponse().status == 401
-    except OSError:
-        return False
-    finally:
-        connection.close()
-
-
-def _worker_registered() -> bool:
-    engine = engine_for(database(), APP)
-    try:
-        with engine.connect() as connection:
-            return worker_connected(connection)
-    except DatabaseProblem:
-        return False
-    finally:
-        engine.dispose()
-
-
-CHECKS = {
-    "api": _api_answers,
-    "worker": _worker_registered,
-    "model": lambda: ScriptedModel("127.0.0.1").problem() is None,
-}

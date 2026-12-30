@@ -49,7 +49,9 @@ def test_the_linux_job_gives_the_tests_every_file_that_they_read():
 
 def test_the_browser_gets_a_project_without_earlier_investigations():
     steps = commands("containers.yml", "integration")
-    (checks,) = [i for i, text in enumerate(steps) if "security workflow recovery restart" in text]
+    (checks,) = [
+        i for i, text in enumerate(steps) if "security workflow recovery outage restart" in text
+    ]
     (fresh,) = [i for i, text in enumerate(steps) if text.endswith("check_compose.py remove start")]
     (browser,) = [i for i, text in enumerate(steps) if "playwright test" in text]
     assert checks < fresh < browser == fresh + 1

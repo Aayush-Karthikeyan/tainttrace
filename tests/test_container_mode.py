@@ -314,7 +314,7 @@ def test_a_container_accepts_projects_below_its_source_folder_only(tmp_path):
         read(link)
 
 
-@pytest.mark.parametrize("words", [["prepare"], ["scripted-model"], ["check", "api"]])
+@pytest.mark.parametrize("words", [["prepare"], ["scripted-model"]])
 def test_the_container_commands_do_nothing_on_windows(words, capsys):
     assert app_main(words) == 1
     assert "container demonstration" in capsys.readouterr().err

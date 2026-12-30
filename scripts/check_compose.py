@@ -393,6 +393,53 @@ def recovery() -> None:
                                          "db", "verify"), False)  # fmt: skip
 
 
+def _ready(kind: str, service: str, name: str | None = None) -> bool:
+    """Ask a health question, as Docker does. The last line is the exit code of the command."""
+    code = "import sys; from tainttrace.app import health; print(health.main(sys.argv[1:]))"
+    return inside(service, code, kind, name or service).split()[-1] == "0"
+
+
+def outage() -> None:
+    """Stop only the database. No other program may end, and all of them must work again afterwards."""
+    session, programs = login(), ("api", "worker", "scripted-model", "web", "door")
+
+    def runs():
+        found = {name: details(name) for name in programs}
+        return {
+            name: (one["State"]["StartedAt"], one["RestartCount"]) for name, one in found.items()
+        }
+
+    def answers():
+        return {
+            "API is live": _ready("live", "api"),
+            "API is ready": _ready("ready", "api"),
+            "worker is ready": _ready("ready", "worker"),
+            "scripted service is ready": _ready("ready", "scripted-model", "model"),
+        }
+
+    before, good = runs(), dict.fromkeys(answers(), True)
+    expect("every service is ready", answers(), good)
+    TEST.compose("stop", "db")
+    try:
+        without = {**good, "API is ready": False, "worker is ready": False}
+        expect("without the database: live, but not ready", answers(), without)
+        _, health = call("GET", f"{V1}/health", session=session)
+        expect("the status page names the reason", health["database"], "unavailable")
+        expect(
+            "a request is refused", status("GET", f"{V1}/projects/java/jobs", session=session), 503
+        )
+    finally:
+        TEST.compose("start", "db")
+    began = time.monotonic()
+    while answers() != good and time.monotonic() - began < 60:
+        time.sleep(1)
+    print(f"     ready again {time.monotonic() - began:.0f} s after the start of the database")
+    expect("every service is ready again", answers(), good)
+    expect("no program was started again", runs(), before)
+    _, job = _investigate(session, "java")
+    expect("the old session and the worker continue", wait(session, job["id"])["state"], "done")
+
+
 def _records(session: str) -> dict:
     """Every stored finding, case, decision and job, without values that may change."""
     found = {}
@@ -450,7 +497,9 @@ def remove() -> None:
     expect("nothing remains", (left, TEST.volume_exists()), ("", False))
 
 
-PARTS = {part.__name__: part for part in (start, security, workflow, recovery, restart, remove)}
+PARTS = {
+    part.__name__: part for part in (start, security, workflow, recovery, outage, restart, remove)
+}
 
 
 def main() -> int:

@@ -22,6 +22,8 @@ x-program: &program
 x-private-folder: &private-folder /srv/tainttrace/.local:uid=10001,gid=10001,mode=0700,size=16m,noexec,nosuid,nodev
 x-scratch: &scratch /tmp:mode=1777,size=128m,noexec,nosuid,nodev
 
+# The status "healthy" means that a service can do its work now. Docker uses it for the start order and
+# shows it. It never restarts a service because of it, so a database that is away interrupts no program.
 x-check: &check
   interval: 30s
   timeout: 10s
@@ -100,7 +102,7 @@ services:
     cpus: 0.5
     healthcheck:
       <<: *check
-      test: [CMD, python, -m, tainttrace, app, check, model]
+      test: [CMD, python, -m, tainttrace.app.health, ready, model]
 
   api:
     <<: *program
@@ -120,7 +122,7 @@ services:
       db: { condition: service_healthy }
     healthcheck:
       <<: *check
-      test: [CMD, python, -m, tainttrace, app, check, api]
+      test: [CMD, python, -m, tainttrace.app.health, ready, api]
 
   worker:
     <<: *program
@@ -140,7 +142,7 @@ services:
       scripted-model: { condition: service_healthy }
     healthcheck:
       <<: *check
-      test: [CMD, python, -m, tainttrace, app, check, worker]
+      test: [CMD, python, -m, tainttrace.app.health, ready, worker]
 
   web:
     <<: *program

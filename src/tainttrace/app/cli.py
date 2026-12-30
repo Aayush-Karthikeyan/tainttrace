@@ -168,15 +168,13 @@ def openapi(output: Path | None) -> int:
     return 0
 
 
-def container_command(action: str, part: str | None) -> int:
+def container_command(action: str) -> int:
     """Commands of the Compose services. They have no meaning in the Windows setup."""
     if not in_container():
         print("tainttrace: this command belongs to the container demonstration.", file=sys.stderr)
         return 1
     from tainttrace.app import container, scripted_model
 
-    if action == "check":
-        return 0 if container.CHECKS[part]() else 1
     if action == "prepare":
         container.prepare(container.database())
         print("The database is ready.")
@@ -201,8 +199,6 @@ def main(words: list[str]) -> int:
     spec.add_argument("--out", type=Path, help="a file to write, instead of printing")
     actions.add_parser("prepare", help="containers only: add roles, database and tables")
     actions.add_parser("scripted-model", help="containers only: serve the demonstration answers")
-    checking = actions.add_parser("check", help="containers only: test the health of a service")
-    checking.add_argument("part", choices=("api", "worker", "model"))
     args = parser.parse_args(words)
     try:
         if args.action == "serve":
@@ -211,7 +207,7 @@ def main(words: list[str]) -> int:
             return work(args.config)
         if args.action == "openapi":
             return openapi(args.out)
-        return container_command(args.action, getattr(args, "part", None))
+        return container_command(args.action)
     except ConfigProblem as error:
         print(f"tainttrace: {error}", file=sys.stderr)
         return 1
