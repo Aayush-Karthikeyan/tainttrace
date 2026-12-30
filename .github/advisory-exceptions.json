@@ -231,8 +231,12 @@
           "DEBIAN-CVE-2026-50813"
         ],
         "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-107495",
           "DEBIAN-CVE-2026-120664",
           "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-133887",
+          "DEBIAN-CVE-2026-136763",
+          "DEBIAN-CVE-2026-72896",
           "DEBIAN-CVE-2026-95690"
         ],
         "pkg:deb/debian/libstdc%2B%2B6@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
@@ -301,13 +305,21 @@
           "DEBIAN-CVE-2025-69720"
         ],
         "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-107495",
           "DEBIAN-CVE-2026-120664",
           "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-133887",
+          "DEBIAN-CVE-2026-136763",
+          "DEBIAN-CVE-2026-72896",
           "DEBIAN-CVE-2026-95690"
         ],
         "pkg:deb/debian/openssl@3.5.10-1~deb13u1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-107495",
           "DEBIAN-CVE-2026-120664",
           "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-133887",
+          "DEBIAN-CVE-2026-136763",
+          "DEBIAN-CVE-2026-72896",
           "DEBIAN-CVE-2026-95690"
         ],
         "pkg:deb/debian/passwd@1:4.17.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=shadow": [
@@ -544,8 +556,12 @@
           "DEBIAN-CVE-2026-50813"
         ],
         "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-107495",
           "DEBIAN-CVE-2026-120664",
           "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-133887",
+          "DEBIAN-CVE-2026-136763",
+          "DEBIAN-CVE-2026-72896",
           "DEBIAN-CVE-2026-95690"
         ],
         "pkg:deb/debian/libstdc%2B%2B6@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
@@ -614,13 +630,21 @@
           "DEBIAN-CVE-2025-69720"
         ],
         "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-107495",
           "DEBIAN-CVE-2026-120664",
           "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-133887",
+          "DEBIAN-CVE-2026-136763",
+          "DEBIAN-CVE-2026-72896",
           "DEBIAN-CVE-2026-95690"
         ],
         "pkg:deb/debian/openssl@3.5.10-1~deb13u1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-107495",
           "DEBIAN-CVE-2026-120664",
           "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-133887",
+          "DEBIAN-CVE-2026-136763",
+          "DEBIAN-CVE-2026-72896",
           "DEBIAN-CVE-2026-95690"
         ],
         "pkg:deb/debian/passwd@1:4.17.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=shadow": [
@@ -864,8 +888,12 @@
           "DEBIAN-CVE-2026-50813"
         ],
         "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-107495",
           "DEBIAN-CVE-2026-120664",
           "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-133887",
+          "DEBIAN-CVE-2026-136763",
+          "DEBIAN-CVE-2026-72896",
           "DEBIAN-CVE-2026-95690"
         ],
         "pkg:deb/debian/libstdc%2B%2B6@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
@@ -934,8 +962,12 @@
           "DEBIAN-CVE-2025-69720"
         ],
         "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-107495",
           "DEBIAN-CVE-2026-120664",
           "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-133887",
+          "DEBIAN-CVE-2026-136763",
+          "DEBIAN-CVE-2026-72896",
           "DEBIAN-CVE-2026-95690"
         ],
         "pkg:deb/debian/passwd@1:4.17.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=shadow": [
@@ -1355,8 +1387,12 @@
           "DEBIAN-CVE-2026-50813"
         ],
         "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-107495",
           "DEBIAN-CVE-2026-120664",
           "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-133887",
+          "DEBIAN-CVE-2026-136763",
+          "DEBIAN-CVE-2026-72896",
           "DEBIAN-CVE-2026-95690"
         ],
         "pkg:deb/debian/libstdc%2B%2B6@14.2.0-19?arch=amd64&distro=trixie&source=gcc-14": [
@@ -1472,13 +1508,21 @@
           "DEBIAN-CVE-2025-69720"
         ],
         "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u1?arch=amd64&distro=trixie&source=openssl": [
+          "DEBIAN-CVE-2026-107495",
           "DEBIAN-CVE-2026-120664",
           "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-133887",
+          "DEBIAN-CVE-2026-136763",
+          "DEBIAN-CVE-2026-72896",
           "DEBIAN-CVE-2026-95690"
         ],
         "pkg:deb/debian/openssl@3.5.10-1~deb13u1?arch=amd64&distro=trixie": [
+          "DEBIAN-CVE-2026-107495",
           "DEBIAN-CVE-2026-120664",
           "DEBIAN-CVE-2026-121481",
+          "DEBIAN-CVE-2026-133887",
+          "DEBIAN-CVE-2026-136763",
+          "DEBIAN-CVE-2026-72896",
           "DEBIAN-CVE-2026-95690"
         ],
         "pkg:deb/debian/passwd@1:4.17.5-0%2Bdeb13u1?arch=amd64&distro=trixie&source=shadow": [

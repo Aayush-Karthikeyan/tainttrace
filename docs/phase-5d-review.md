@@ -478,9 +478,55 @@ The package is `libsqlite3-0` 3.46.1-7+deb13u2 for `amd64` in each image. The im
 | January 26, 2027 | All entries block. On January 25 they still pass |
 | `less` at January 11, 2027, 00:00 UTC, with the old date, with another artifact, or without a review | Blocks |
 
-The review date, the scanner, the gate and all other exceptions are unchanged. **The hosted Security run has not confirmed this update yet.**
+The review date, the scanner, the gate and all other exceptions are unchanged. The hosted [Security run](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52707938307) on `fc32538` accepted these entries and the `less` renewal. It failed only because of the four OpenSSL advisories below.
 
 **A limit of the gate.** Node 24.24.0 in `web` contains its own SQLite 3.54.1, which is also an affected version. The gate reads package lists and does not see it. No file of the website uses it.
+
+### Four OpenSSL advisories added on December 30, 2026
+
+OSV published them on December 29, 2026 at 20:19 UTC. The hosted [Security run](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52707938307) on `fc32538` accepted the SQLite and `less` update above and then blocked these four, with 44 findings. **The maintainer approved exactly these 44 entries for local use and CI only.** They cover no cloud use.
+
+| Advisory | Flaw | What a program must do to be affected |
+| --- | --- | --- |
+| [CVE-2026-72896](https://www.cve.org/CVERecord?id=CVE-2026-72896) | Part of a CCM nonce is ignored | Use CCM encryption directly, and set its options after the key |
+| [CVE-2026-107495](https://www.cve.org/CVERecord?id=CVE-2026-107495) | Part of the extra data of a CCM message is not protected | Use CCM directly, and pass the extra data in several calls |
+| [CVE-2026-133887](https://www.cve.org/CVERecord?id=CVE-2026-133887) | Crash while a signature is checked | Check RSA signatures in the X9.31 format |
+| [CVE-2026-136763](https://www.cve.org/CVERecord?id=CVE-2026-136763) | A client certificate is accepted without proof | Run a TLS server with GOST encryption, the GOST engine and client certificates |
+
+- **Rating:** OpenSSL rates all four Low. CISA gives CVE-2026-133887 a score of 5.9, medium, and notes no exploitation. None is in CISA's list.
+- **Fix:** none can be installed. OpenSSL repaired the source code and [plans the releases for January 26, 2027](https://openssl-library.org/news/secadv/20261229.txt). Debian lists every release as [vulnerable](https://security-tracker.debian.org/tracker/source-package/openssl), and the pinned base images are still the newest ones.
+- **Loaded, but not reached.** `api`, `worker`, `door`, the scripted model and the database load OpenSSL, so all entries are accepted as open findings and not reviewed as "not affected". A search of every file in the four images found the names of these functions only in OpenSSL itself, in other cryptography libraries, in language bindings and in Semgrep's own program, apart from accidental matches. Our code does not use them. There is no GOST engine, and OpenSSL offers no GOST encryption here. The database runs with `ssl = off`. "Not reached" is a reading and one observed run, not a proof.
+
+| Image | Packages, all version 3.5.10-1~deb13u1 for `amd64` | New entries | Entries after this update |
+| --- | --- | --- | --- |
+| `api` | `libssl3t64`, `openssl`, `openssl-provider-legacy` | 12 | 238 |
+| `worker` | the same three | 12 | 245 |
+| `web` | `libssl3t64`, `openssl-provider-legacy` | 8 | 229 |
+| `postgres` | the same three as `api` | 12 | 516 |
+| **Together** | | **44** | **1,228**, for 265 advisories instead of 261 |
+
+**Copies of OpenSSL that the gate does not see.** They come inside other packages, and a Debian update does not repair them:
+
+| Copy | Image | Version | Affected by | Use |
+| --- | --- | --- | --- | --- |
+| Inside Node 24.24.0 | `web` | 3.5.10 | All four | No JavaScript file in the image names CCM or X9.31 encryption |
+| Inside `psycopg_binary` | `api`, `worker` | 3.5.10 | All four | Our database connections switch [TLS off](../src/tainttrace/app/cluster.py) |
+| Inside Semgrep | `worker` | 3.5.9 | All four | Two logged scans [never called it](phase-5e1-readiness.md#libraries-inside-the-semgrep-package) |
+| Inside `cryptography` 51.0.1 | `worker` | 4.1.1 | The first three | Loaded while Semgrep starts. No other package in the image uses its CCM function |
+
+| Local check on December 30, 2026 | Result |
+| --- | --- |
+| The old policy with OSV-Scanner 2.8.1 on the four images | Blocks with exactly these 44 findings |
+| The new policy with the unchanged gate | Passes: 1,228 open and reviewed, 0 need review, `less` reviewed as not affected |
+| Python and runtime gates | Pass |
+| Each of the 44 entries removed, one at a time | Blocks each time, with exactly one finding |
+| An unknown OpenSSL advisory, in each image | Blocks |
+| Another version of each package in each image, another architecture, Debian release or package name | Blocks |
+| One of the four in another package, or approved only for the other images | Blocks |
+| January 26, 2027 | All entries block. On January 25 they still pass |
+| `less` at January 11, 2027, 00:00 UTC, with another date or artifact, or without a review | Blocks |
+
+Every end date, the scanner, the gate and all other exceptions are unchanged. **The end date is also the day on which OpenSSL plans its releases**, and Debian needs some days after that. So these entries will need a decision in the week before, like all others. New advisories now follow the [maintenance rhythm](../SECURITY.md#advisory-maintenance). **The hosted Security run has not confirmed this update yet.**
 
 ## Local verification before the first hosted runs
 
