@@ -526,7 +526,7 @@ OSV published them on December 29, 2026 at 20:19 UTC. The hosted [Security run](
 | January 26, 2027 | All entries block. On January 25 they still pass |
 | `less` at January 11, 2027, 00:00 UTC, with another date or artifact, or without a review | Blocks |
 
-Every end date, the scanner, the gate and all other exceptions are unchanged. **The end date is also the day on which OpenSSL plans its releases**, and Debian needs some days after that. So these entries will need a decision in the week before, like all others. New advisories now follow the [maintenance rhythm](../SECURITY.md#advisory-maintenance). **The hosted Security run has not confirmed this update yet.**
+Every end date, the scanner, the gate and all other exceptions are unchanged. **The end date is also the day on which OpenSSL plans its releases**, and Debian needs some days after that. So these entries will need a decision in the week before, like all others. New advisories now follow the [maintenance rhythm](../SECURITY.md#advisory-maintenance). The hosted [Security run](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52714285644) confirmed this update on December 30, 2026, on commit `59d5046`.
 
 ## Local verification before the first hosted runs
 

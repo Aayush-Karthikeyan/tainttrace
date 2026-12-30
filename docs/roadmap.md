@@ -25,7 +25,7 @@
 | 5B. Container images | Hardened images for the API, the worker and the website, hashed Linux lockfiles | Accepted for isolated local use. [Results, scan findings and limits](phase-5b-review.md) |
 | 5C. Docker Compose | One-command scripted demonstration, separate networks, own database volume, memory safeguard, risk register | Accepted for restricted local scripted demonstration use. [Results, risks and limits](phase-5c-review.md) |
 | 5D. CI | Hosted Python, frontend, browser, container and security checks | [Accepted](phase-5d-review.md#acceptance-record) on December 28, 2026 for restricted local scripted use and CI only. The deliberate hosted Frontend failure is [waived](phase-5d-review.md#waived-criterion), not met |
-| 5E. Azure demonstration | One private session of at most three hours, then complete deletion | [Prepared](phase-5e1-readiness.md), not started. The security decisions S1 to S3 and the approval to create resources are open |
+| 5E. Azure demonstration | One private session of at most three hours, then complete deletion | [Prepared](phase-5e1-readiness.md), not started. The automatic deallocation, the security decisions S1 to S3 and the approval to create resources are open |
 | 5F. Code quality | Audit of structure, types, errors, unused code, efficiency and tests, then justified improvements | Planned. [Scope](#phase-5f-code-quality-and-maintainability) |
 | 6. Infrastructure engineering | Local and free exercises, each with a documented purpose | Planned. [Scope](#phase-6-infrastructure-engineering) |
 | 7. Frontend and product identity | Original brand, landing page and professional investigation workspace | Planned. [Scope](#phase-7-frontend-and-product-identity) |
@@ -61,7 +61,7 @@ Also decided on December 28, 2026:
 - **The first public presentation is a recorded, labeled scripted demonstration.** A genuine local AI demonstration stays a goal.
 - **MIT is the preferred license**, after a review of third-party obligations. None is added yet. The [release readiness review](release-readiness.md) lists what is missing.
 
-**Now: finish 5E.** The [readiness document](phase-5e1-readiness.md) has the security review, the cost, a one-page checklist and the runbook for one private session. On December 30, 2026 a test found a [defect in the recovery after a crash](phase-5e1-readiness.md#defect-an-unfinished-case-after-a-crash), which should be repaired first. New advisories now follow a [weekly rhythm](../SECURITY.md#advisory-maintenance). The maintainer decides on the repair and on S1 to S3, approves the creation and then runs the session, before January 11, 2027. Nothing runs unattended.
+**Now: finish 5E.** The [readiness document](phase-5e1-readiness.md) has the security review, the cost, a one-page checklist and the runbook for one private session. On December 30, 2026 a test found a [defect in the recovery after a crash](phase-5e1-readiness.md#defect-an-unfinished-case-after-a-crash). It is repaired, and the hosted workflows must confirm it. On the same day Azure answered that its automatic shutdown does not exist in Denmark East, so the plan needs [another automatic deallocation](phase-5e1-readiness.md#automatic-deallocation). New advisories now follow a [weekly rhythm](../SECURITY.md#advisory-maintenance). The maintainer chooses the automatic deallocation, decides on S1 to S3, approves the creation and then runs the session, before January 11, 2027. Nothing runs unattended.
 
 ## After the Azure demonstration
 

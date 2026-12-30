@@ -374,11 +374,13 @@ collect_evidence ──> recommend ──> check_citations ──> validate_verd
 
 **Recovery.** SQLite saves the state after every step, before the next one starts. `resume` continues with the first step
 that has no saved result. If the process stops after the reply is saved, the model is not asked again. If it stops while
-the model is answering, or in the moment before the reply is saved, that one question is repeated.
+the model is answering, or in the moment before the reply is saved, that one question is repeated. The result of a step
+and its checkpoint are two writes. If the process stops between them, the saved record names the next step.
 
 **Decisions.** The guard can recognize a query made only of fixed text. In this workflow that is information for the
 reviewer and closes nothing. The earlier `ReviewWorkflow` still closes such a case itself, and its behavior and the guard
-are unchanged. A decision on an unfinished case is refused and never starts the model.
+are unchanged. A decision on an unfinished case is refused and never starts the model. A decision and its checkpoint are
+one write, so a crash leaves both or none, and the decision is read back before it is confirmed.
 
 **The model.** `local_model.py` accepts only the evaluated `gpt-oss:20b`, by digest, with the evaluated settings and
 prompt. A test compares the request with the evaluated one. Loading needs 16 GB of free memory. Other models are freed
