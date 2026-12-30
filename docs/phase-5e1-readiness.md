@@ -1,34 +1,54 @@
 # Checkpoint 5E.1: readiness for a private Azure demonstration
 
-**Status: draft of December 28, 2026, for the maintainer's review. Nothing was created in Azure, no Azure sign-in was used by the author of this draft, and nothing was spent.** No Azure command below has been run. It follows the [Azure proposal](phase-5e-azure-proposal.md).
+**Status on December 30, 2026 (UTC): not ready to deploy. The region is now Denmark East. The provisional acceptance of S1 to S3 has ended by its own conditions, because new advisories appeared. The [policy update M2](#policy-update-m2) for them is prepared and passes on the local computer, and it is not published. The [revised acceptance record](#acceptance-record) waits for the maintainer. Nothing was created in Azure, and nothing was spent.** Only the maintainer's [read-only checks](#azure-checks-by-the-maintainer) have been run there. This document follows the [Azure proposal](phase-5e-azure-proposal.md).
 
 ## Result
 
 | Question | Answer |
 | --- | --- |
 | Architecture | One Ubuntu 24.04 machine runs the existing scripted Compose application for one session of three hours. An SSH tunnel is the only way in. Then everything is deleted |
-| Region | **West US 2.** The account does not offer the suitable sizes in Canada Central |
+| Region | **Denmark East** (`denmarkeast`). The account does not offer the suitable x64 sizes in Canada Central or West US 2 |
 | Machine | `Standard_B2als_v2`: 2 vCPU, 4 GiB, AMD x86-64 |
-| Fallback | `Standard_B2as_v2` with 8 GiB |
+| Fallback | `Standard_B2as_v2` with 8 GiB, not checked in Denmark East yet |
 | Application code | No change |
-| Estimated cost | **USD 0.18, about CAD 0.26**, for the whole session with setup and teardown. The machine alone is USD 0.11 of that |
-| Ready to deploy? | **Not yet.** No technical blocker is known. [Two decisions and a recheck](#blockers) are open |
+| Estimated cost | **About USD 0.19, CAD 0.28**, for the whole session with setup and teardown. At most about CAD 0.43. The machine's price in this region is [an estimate](#cost) |
+| Ready to deploy? | **No.** [Five points](#blockers) are open. The first two come from new advisories |
 
-The maintainer checked the account in the portal: the student subscription is active, West US 2 is allowed, both sizes can be chosen, the processor quotas are sufficient, and a monthly budget of CAD 5 sends alerts at 50%, 80% and 100%.
+### Azure checks by the maintainer
 
-**Spending limit: verified.** On December 28, 2026 the maintainer ran the read-only command of [step 1](#1-read-only-checks-cloud-shell). It returned spending limit `On` and offer `AzureForStudents_2018-01-01`.
+All of them only read. They were made on December 28 and 29, 2026.
+
+| Check | Result |
+| --- | --- |
+| Subscription | Azure for Students, active. Spending limit `On`, offer `AzureForStudents_2018-01-01`. Reported spending CAD 0, and the credit covers the session |
+| Budget | CAD 5 per month, with alerts at 50%, 80% and 100% |
+| x64 machines in West US 2 | All four B-series sizes on our list are restricted for this account, although the portal had offered two of them |
+| Machines without a restriction in Canada Central and West US 2 | Only ARM machines. Our images and their reviews are for x64, so ARM would need a new build and a new review |
+| **`Standard_B2als_v2` in Denmark East** | **`blocked = []`, so it is not restricted** |
+| Processor quota in Denmark East | 0 of 6 used in the region, and 0 of 10 in the `Basv2` family. We need 2 |
+| Ubuntu 24.04 image in Denmark East | Version `24.04.202612220`, x64, generation V2 |
+
+Microsoft's [product table](https://azure.microsoft.com/en-us/explore/global-infrastructure/products-by-region/table) lists the `Basv2` machines, managed disks, public addresses and DevTest Labs, which provides the automatic shutdown, as generally available in Denmark East. The region has [no paired region](https://learn.microsoft.com/en-us/azure/reliability/regions-list), and a session of three hours needs none.
+
+**Still open, and also read-only.** The commands are in [step 1](#1-read-only-checks-cloud-shell).
+
+1. **Is Denmark East allowed for this subscription?** Student subscriptions have [their own list of allowed regions](https://learn.microsoft.com/en-us/answers/questions/5826596/my-subscription-is-restricted-to-certain-regions-i). The size check does not show this rule. If the region is missing from the list, Azure refuses to create anything.
+2. What does the machine cost there? Microsoft's public list has no price.
+3. Does Azure confirm the shutdown schedule for this region, and is the name `tainttrace-demo` free?
 
 ## Blockers
 
 | Still open | How it is resolved |
 | --- | --- |
-| 1. The security approvals cover local use and CI only | The maintainer decides [S1 to S3](#decisions-s1-to-s3) in writing. None is accepted by this draft |
-| 2. No approval to create resources | [Approval B](#checklist): a written approval with a date, an end time and a maximum of CAD 5 of credit |
-| 3. New advisories can appear on any day | The [recheck on the day](#recheck-on-the-day) must pass |
+| 1. The [policy update M2](#policy-update-m2) is prepared, but not published. Until then the hosted Security check is expected to fail | The maintainer reviews, commits and pushes it. All four workflows must pass |
+| 2. S1 to S3 need a new acceptance | The maintainer decides on the [revised record](#acceptance-record) |
+| 3. Three Azure checks are missing: allowed regions, price, schedule and group | [Approval A](#checklist), then [step 1](#1-read-only-checks-cloud-shell) |
+| 4. No approval to create resources | [Approval B](#checklist): a written approval with a date, an end time and a maximum of CAD 5 of credit |
+| 5. New advisories can appear on any day | The [recheck on the day](#recheck-on-the-day) must pass |
 
 **Resolved on December 28, 2026:**
 
-- **The Security workflow is green again.** All four workflows passed on commit [`6e36335`](https://github.com/Aayush-Karthikeyan/tainttrace/commit/6e363352739d13ca17056e3a0cfc03996653de40), with the [two Perl advisories](phase-5d-review.md#two-perl-advisories-added-on-december-28-2026) in the policy.
+- **The [two Perl advisories](phase-5d-review.md#two-perl-advisories-added-on-december-28-2026) are in the policy.** All four workflows passed with them on commit [`6e36335`](https://github.com/Aayush-Karthikeyan/tainttrace/commit/6e363352739d13ca17056e3a0cfc03996653de40), and again on `a28c92b` on December 29.
 - The spending limit is `On`, and the firewall concern is [solved and tested](#the-guard).
 - The libraries that Semgrep brings itself were [examined](#libraries-inside-the-semgrep-package). They are a limited risk and no blocker for this session.
 
@@ -44,18 +64,18 @@ The maintainer checked the account in the portal: the student subscription is ac
 
 ### Every open finding
 
-5C asks for a look at every entry before cloud work. On December 28, 2026 all 257 accepted advisories were read again in OSV: **none has a fix for Debian 13, and none was withdrawn.** All packages of the four images were then checked for entries outside that list. This found [two new ones](#two-new-perl-advisories), so **259 distinct advisories are open**. They stand for 1,176 entries, because the policy lists each advisory for each affected package and image. The images are the ones reviewed in [5C](phase-5c-review.md#risk-register) and [5D](phase-5d-review.md#advisory-exceptions), with the same digests and pinned packages. "Not reached" is a reading of our configuration, not a proof.
+5C asks for a look at every entry before cloud work. On December 28, 2026 all 257 accepted advisories were read again in OSV: **none has a fix for Debian 13, and none was withdrawn.** All packages of the four images were then checked for entries outside that list. This found [two new ones](#two-new-perl-advisories), so 259 distinct advisories were open. They stand for 1,176 entries, because the policy lists each advisory for each affected package and image. On December 30, 2026 (UTC) OSV named [two more, for SQLite](#two-new-sqlite-advisories). **That makes 261 open advisories and 1,184 entries.** The images are the ones reviewed in [5C](phase-5c-review.md#risk-register) and [5D](phase-5d-review.md#advisory-exceptions), with the same digests and pinned packages. "Not reached" is a reading of our configuration, not a proof.
 
 | Group and number of advisories | Packages | What an attacker would need | In this deployment |
 | --- | --- | --- | --- |
 | Command-line programs and login tools, 56 | acl 2, apt 1, attr 1, bzip2 1, coreutils 4, dash 2, diffutils 1, dpkg 1, gnupg2 5, less 1, ncurses 2, pam 3, perl 14, shadow 2, systemd 6, tar 4, util-linux 6 | To run these programs in a container, or to feed them a crafted file | Nobody logs in to a container. Start scripts and health checks use fixed input |
-| SQLite, 50 | sqlite3 | To run SQL of their own, or to open a crafted database. Many concern optional extensions | TaintTrace keeps one small lock file and accepts no SQL or database file |
+| SQLite, 52 | sqlite3 | To run SQL of their own, or to open a crafted database. Many concern optional extensions | TaintTrace keeps one small lock file and accepts no SQL or database file |
 | Unused PostgreSQL features, 59 | libxml2 19, krb5 13, gnutls28 9, openldap 5, libxslt 3, llvm 3, cyrus-sasl2 2, libgcrypt20 2, p11-kit 2, icu 1 | XML functions, Kerberos, LDAP, foreign certificates or crafted SQL | PostgreSQL **loads** most of these libraries, but nothing calls the faulty parts. Login is by password on an internal network, and the image holds no Kerberos key. The SQL comes from TaintTrace's code, not from a visitor |
 | Core libraries, 21 | glibc 11, gcc-14 7, openssl 3 | Hostile patterns, character sets, DNS answers, certificates or DTLS packets | The running containers make no connection to the internet. **This group deserves the first look when a fix appears**, because every program loads these libraries |
 | Go code in `gosu`, 66 | go 65, sys 1 | `gosu` must run | PostgreSQL starts as its own user, so it never runs. A test checks this |
 | Python packages of the worker, 7 | mcp 5, wcmatch 2 | An MCP connection, or hostile file names | No MCP server or client starts. Only two fixtures are scanned |
 
-**Result:** Azure opens no new path to any of the 259. The next sections give the evidence.
+**Result:** Azure opens no new path to any of the 261. The next sections give the evidence.
 
 ### Severity and exploitation
 
@@ -63,7 +83,7 @@ The maintainer checked the account in the portal: the student subscription is ac
 | --- | --- | --- |
 | Score in OSV | 5 | 51 |
 | `gosu`, without a score in OSV. Rated by CISA in the CVE record | 4 | 34 |
-| **Total of 259** | **9** | **85** |
+| **Total of 261** | **9** | **85** |
 
 - **None of our CVEs is in CISA's [list of exploited vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)**, read on December 28, 2026.
 - For ten critical and high entries, CISA notes a public proof of concept. They are marked with * below.
@@ -159,7 +179,22 @@ Two more updates with 3 CVEs are missing for glibc. They repair text conversion 
 
 `DEBIAN-CVE-2026-147836` and `DEBIAN-CVE-2026-147837` can only make a Perl program slow. The module is absent from `api`, `worker` and `web`, and nothing starts it in `postgres`. The [exception record](phase-5d-review.md#two-perl-advisories-added-on-december-28-2026) has versions, images, fixes and tests. The first version of this draft missed them, because it looked only at the accepted entries.
 
-**Assessment for Azure:** a low risk. It is part of S1 and needs that separate decision.
+**Assessment for Azure:** a low risk. It is part of [S1](#decisions-s1-to-s3).
+
+### Two new SQLite advisories
+
+Published on December 29, 2026, after the last hosted check. Both are faults in FTS5, SQLite's text search.
+
+| Advisory | Score | Fault |
+| --- | --- | --- |
+| [`DEBIAN-CVE-2026-161338`](https://security-tracker.debian.org/tracker/CVE-2026-161338) | 6.9, medium | Use of freed memory, and writing past its end |
+| [`DEBIAN-CVE-2026-161339`](https://security-tracker.debian.org/tracker/CVE-2026-161339) | 4.8, medium | Use of freed memory |
+
+- **Affected:** every SQLite up to 3.55.0, the newest release, so also Debian's 3.46.1 in all four images. SQLite has the repairs in its source code, but there is no release and no Debian package with them.
+- **What an attack needs:** SQL of the attacker's own that works on FTS5 tables.
+- **Here:** the faulty code is in the library of all four images, and nothing reaches it. In a test run only `api` and `worker` loaded the library. `api` opened no SQLite database, and `worker` used one empty lock file. Neither accepts SQL from outside. CISA notes no exploitation. The [exception record](phase-5d-review.md#two-sqlite-advisories-added-on-december-30-2026) has the evidence for each image.
+
+**Assessment:** a low risk, like the 50 known SQLite entries. It belongs to [S1](#decisions-s1-to-s3). In the same days 11 of those 50 received a new score, and all 11 are still medium.
 
 ### Controls and their evidence
 
@@ -180,14 +215,70 @@ Even if one reading above is wrong, an attacker first needs a way in, and then a
 
 ### The `less` review
 
-`DEBIAN-CVE-2026-158802` is not one of the 259. It was [reviewed as not affected](phase-5d-review.md#checkpoint-5d4b): the faulty function was added in less 669, and the image has 668, with a verified checksum. The image digest and the OSV record are unchanged, so the evidence still fits. `less` starts only when somebody opens `psql` in the container. **Its approval excludes the cloud and ends on January 11, 2027 at 00:00 UTC.**
+`DEBIAN-CVE-2026-158802` is not one of the 261. It was [reviewed as not affected](phase-5d-review.md#checkpoint-5d4b): the faulty function was added in less 669, and the image has 668, with a verified checksum. `less` starts only when somebody opens `psql` in the container. **Its approval excludes the cloud and ends on January 11, 2027 at 00:00 UTC.**
+
+**The OSV record changed on December 29, 2026 at 10:00 UTC, so the review ended early, as agreed.** In the official CVE record, only an assessment by CISA was added: no known exploitation. The affected versions are still 669 to 714, and our image still has 668 with the same digest and checksum. Debian still lists 668 as affected, with a note that this may be wrong. The conclusion "not affected" still fits. The [renewal](phase-5d-review.md#renewal-on-december-30-2026) is part of [M2](#policy-update-m2) and keeps the same end.
 
 ### Software that only the machine uses
 
 | Software | Finding |
 | --- | --- |
-| Docker Engine 29.10.2, containerd 2.4.3, Buildx 0.39.1, Compose 5.8.1 | No open advisory applies. OSV still names 29.10.2 for some entries under Docker's old module names. Their real fixes are in 29.8.2 or earlier |
+| Docker Engine 29.10.2 with BuildKit 0.35.2, Buildx 0.39.1, Compose 5.8.1 | Every published fix is included. OSV still names 29.10.2 for some entries under Docker's old module names. Their real fixes are in 29.8.2 or earlier |
+| containerd 2.4.3 with runc 1.5.3, one package from Docker | **Four known flaws.** The projects fixed them on December 18 and 22, 2026, but Docker offers no newer package yet. This was checked again on December 30, also in Docker's test channel. None of the four fits this session |
+| OpenSSH 9.6p1 from Ubuntu 24.04, `1:9.6p1-3ubuntu13.20` | **54 known flaws, published on December 29, 2026.** Ubuntu has no fix yet. [None gives access without the key](#new-openssh-advisories) |
 | Ubuntu 24.04 | All available updates are installed before use |
+
+**Correction of December 29, 2026 (UTC).** The first version of this table said that no open advisory applies. It relied on OSV, which does not list these four. The public CVE database has no record for them yet either. The projects' own lists do. The fixes are in containerd 2.0.15, 2.3.9 and 2.4.4, and in runc 1.4.5, 1.5.4 and 1.6.1.
+
+| Flaw and official source | Affected versions | What an attack needs | Evidence for this session |
+| --- | --- | --- | --- |
+| [CVE-2026-156993](https://github.com/containerd/containerd/security/advisories/GHSA-mg9q-2m7w-vv47), containerd, **high** | 2.0.0 to 2.0.14, 2.3.0 to 2.3.8, **2.4.0 to 2.4.3** | Somebody restores a container from a hostile checkpoint image | Neither the runbook nor our code creates or restores a checkpoint, and in Docker this is an [experimental command](https://docs.docker.com/reference/cli/docker/checkpoint/). The [part of Docker 29.10.2](https://github.com/moby/moby/blob/docker-v29.10.2/daemon/internal/libcontainerd/remote/client.go) that starts containers does not call the faulty restore function |
+| [CVE-2026-151720](https://github.com/opencontainers/runc/security/advisories/GHSA-xvf6-j2xc-68w3), runc, **high** | 1.0.0-rc3 to 1.4.4, **1.5.0-rc.1 to 1.5.3**, 1.6.0-rc.1 to 1.6.0 | The mount option `tmpcopyup` on a writable volume that two containers share | The advisory says that Docker and BuildKit do not use this option. A test with Docker 29.10.2 and runc 1.5.3 agreed: a folder with 35 files was empty as a temporary folder. Our only writable volume belongs to `db` alone, see [compose.yaml](../compose.yaml) |
+| [CVE-2026-156994](https://github.com/containerd/containerd/security/advisories/GHSA-pg7v-24wh-2qrv), containerd, medium | 2.0.13 to 2.0.14, 2.3.6 to 2.3.8, **2.4.0 to 2.4.3** | The download of a hostile image that fills the memory | Three official images, each pinned by digest, so their content cannot change. The hosted workflows download the same digests without a problem |
+| [CVE-2026-53490](https://github.com/containerd/containerd/security/advisories/GHSA-f8w3-6xjc-xvf6), containerd, low | 2.0.0 to 2.0.14, 2.3.0 to 2.3.8, **2.4.0 to 2.4.3** | A download from a hostile registry, which then sends containerd to internal addresses | Images come only from Docker Hub. Azure's internal service [rejects requests without a special header](https://learn.microsoft.com/en-us/azure/virtual-machines/instance-metadata-service), and these requests have none. The machine has no identity whose token could leak |
+
+### New OpenSSH advisories
+
+[OpenSSH 10.7](https://www.openssh.com/txt/release-10.7) appeared on December 28, 2026. One day later, 54 flaws of older versions were published, `CVE-2026-161179` to `CVE-2026-161271`. **SSH is the only service that this machine shows to the network, so this matters.** The CVE records rate one flaw high, 16 medium and 37 low. None is in CISA's list. [Ubuntu's tracker](https://ubuntu.com/security/CVE-2026-161184) gives all 54 the priority medium. Its status for 24.04 is "needs-triage", so Ubuntu has not finished its own examination, and there is no fixed package.
+
+The project says that all but three have limited impact, are hard to reach or need rare settings. These are the three:
+
+| Flaw | What an attack needs | Here |
+| --- | --- | --- |
+| [CVE-2026-161184](https://www.cve.org/CVERecord?id=CVE-2026-161184), server, **high, 8.2** | Login through Kerberos, an attacker between the server and the Kerberos service, and a valid login | Kerberos login is off in Ubuntu 24.04. This was tested with the same package version. There is no Kerberos service |
+| [CVE-2026-161179](https://www.cve.org/CVERecord?id=CVE-2026-161179), client, medium, 6.8 | The option `-O proxy` and a hostile server | The runbook does not use the option, and it compares the server's fingerprint |
+| [CVE-2026-161186](https://www.cve.org/CVERecord?id=CVE-2026-161186), client, low, 3.1 | Server keys that are checked through DNS | Off by default and not used. The fingerprint comes from Azure |
+
+Of the 54, 18 name the server, 33 the client programs and tools, and 3 both. Our reading of each description:
+
+| Number | Flaws, `CVE-2026-` | Why they do not fit, or what remains |
+| --- | --- | --- |
+| 9 of the server | 161184, 161187, 161200, 161266, 161204, 161206, 161208, 161209, 161202 | They need Kerberos, GSSAPI, host-based login, a debug log, a server without PAM, or name lookups. The settings below exclude all of these |
+| 2 of the server | 161191, 161197 | They need an RSA key, or login rules from certificates. The machine has one Ed25519 key and no certificates |
+| 4 of the server | 161210, 161212, 161213, 161195 | They need the function `PerSourcePenalties`, which 9.6 does not have, the start option `-i`, or an account that is locked only in `/etc/passwd`. None is used here |
+| **3 of the server** | 161199, 161263, 161271 | **They can apply:** old state after a failed subsystem, for somebody who is already logged in, too many key questions in one connection, and too many log lines |
+| **3 of both** | 161192, 161193, 161236 | **They can apply:** two small timing differences in the cryptography, and line breaks in log text |
+| 33 of the client and tools | The others | They need `scp`, `sftp`, `ssh-agent`, certificates, connection sharing, remote forwarding, special client settings or a hostile server. The runbook uses only plain `ssh`, one local tunnel, and `ssh-keygen` to make a key and show a fingerprint |
+
+By their descriptions, none of the 54 allows a login without an accepted key. Only somebody behind the maintainer's internet address can reach the server at all.
+
+**These settings must be confirmed before the application starts.** They are the values of Ubuntu 24.04 with Azure's key-only login:
+
+| Setting | Must be | Flaws that it excludes |
+| --- | --- | --- |
+| `kerberosauthentication` | `no` | 161184 (high), 161187, 161200 |
+| `gssapiauthentication`, `gssapikeyexchange` | `no` | 161266 |
+| `hostbasedauthentication` | `no` | 161204, 161206 |
+| `passwordauthentication`, `kbdinteractiveauthentication` | `no` | 161208, and all guessing of passwords |
+| `usepam` | `yes` | 161209 |
+| `usedns` | `no` | 161202 |
+| `loglevel` | `INFO` | 161208 |
+| `trustedusercakeys`, `authorizedprincipalsfile` | `none` | 161197 |
+| `pubkeyauthentication` | `yes`, with one key type, `ssh-ed25519` | 161191 |
+
+[Step 4](#4-guard-and-docker-pc-then-machine) saves this as a small check, and [step 6](#6-start-machine) runs it again. **If one value differs, the application does not start.** The check was tested in a temporary Ubuntu 24.04 container with the same package version: it passed with the right settings, and it failed with Kerberos, password login, host-based login, an extra RSA key and a damaged configuration. The machine also installs all updates first, so it receives Ubuntu's fix as soon as one exists.
+
+**Assessment:** a low risk for this session, as part of [S3](#decisions-s1-to-s3). One flaw is rated high, and a new high advisory is an agreed reason to end the earlier acceptance.
 
 ### The guard
 
@@ -224,46 +315,75 @@ One detail: the guard closes the machine's ports 1 to 32767 to containers. The h
 | Data | The public repository and two fixtures. **No private source and no AI model** |
 | Disk | [Encrypted by Azure](https://learn.microsoft.com/en-us/azure/virtual-machines/disk-encryption-overview). Trusted Launch is on |
 
+### Policy update M2
+
+**Prepared on December 30, 2026, not published yet.** The maintainer approved preparing it for local use and CI. This is the complete change of the [policy](../.github/advisory-exceptions.json):
+
+| | Before | After M2 |
+| --- | --- | --- |
+| Accepted advisories for `libsqlite3-0` in `api`, `worker`, `web` and `postgres` | 50 in each image | 52 in each image, with `DEBIAN-CVE-2026-161338` and `DEBIAN-CVE-2026-161339` |
+| Whole list | 259 advisories, 1,176 entries | 261 advisories, 1,184 entries |
+| `advisory_modified` in the `less` review | `2026-12-27T22:00:10.680638756Z` | `2026-12-29T10:00:31.033131604Z` |
+
+Nothing else changes: the policy keeps its review date of January 26, 2027, the `less` review still ends on January 11, 2027 at 00:00 UTC, and the check itself stays as strict as it is. The new policy passes the complete check on the local computer, and all 36 test cases with wrong, missing and expired entries gave the expected result. The [exception record](phase-5d-review.md#two-sqlite-advisories-added-on-december-30-2026) has the details. If OSV changes the `less` record again before the commit, it needs another look.
+
 ### Decisions S1 to S3
 
-**These are recommendations. Nothing is accepted yet.** The maintainer decides separately, and the decisions are recorded only here. The CI policy does not change. M1, the two Perl advisories for local use and CI, is done: published in `2ae57aa`, and the hosted check passed.
+**This is the revised text for Denmark East. It is not accepted yet.** The provisional acceptance of December 29, 2026 has [ended](#acceptance-record). The decisions are recorded only here. M1, the two Perl advisories for local use and CI, is done.
 
-| | What would be accepted | Evidence | Recommendation |
+| | What is accepted | Evidence | Recommendation |
 | --- | --- | --- | --- |
-| **S1, part 1** | The 259 reviewed advisories, 1,176 entries, stay open in the containers of this machine | No fix for Debian 13 exists. None is known to be exploited. Every critical and high one was [traced](#severity-and-exploitation), and Azure opens no new path. The hosted check passed with exactly this list | **Accept** |
+| **S1, part 1** | The 261 reviewed advisories, 1,184 entries after [M2](#policy-update-m2), stay open in the containers of this machine | No fix for Debian 13 exists. None is known to be exploited. Every critical and high one was [traced](#severity-and-exploitation), the two new ones are [medium](#two-new-sqlite-advisories), and Azure opens no new path. The hosted check must pass with exactly this list | **Accept, after M2** |
 | **S1, part 2** | The gate does not see compiled libraries inside packages. In Semgrep's libraries, 125 known CVEs stay open | [Examined by hand](#libraries-inside-the-semgrep-package). The vulnerable network and compression libraries are never called, no flaw is critical or known to be exploited, and the scan reads only our fixtures | **Accept**, as its own line |
-| **S2** | The not-affected review of `DEBIAN-CVE-2026-158802` also counts for this machine | The faulty function does not exist in `less` 668. The image digest and the OSV record are unchanged | **Accept** |
-| **S3** | What no setting removes: an unknown flaw in SSH, Docker or the Linux kernel, and downloads with internet access during the build | **SSH:** key only, one address, and Ubuntu has a fix for every OpenSSH entry in OSV. **Docker:** no open advisory applies. **Kernel:** an attacker must first control a container, which has no rights. **Build:** images by digest, packages by checksum, Azure's internal addresses blocked | **Accept** |
+| **S2** | The not-affected review of `DEBIAN-CVE-2026-158802` also counts for this machine | The faulty function does not exist in `less` 668. The image digest is unchanged. The OSV record changed, but [the facts did not](#the-less-review) | **Accept, after M2** |
+| **S3** | What no setting removes: the four known flaws in containerd and runc, the 54 known flaws in OpenSSH, an unknown flaw in SSH, Docker or the Linux kernel, and downloads with internet access during the build | **SSH:** key only, one address, and none of the 54 flaws [gives access without the key](#new-openssh-advisories). **Docker:** four known flaws wait for a new package, and [none fits this session](#software-that-only-the-machine-uses). **Kernel:** an attacker must first control a container, which has no rights. **Build:** images by digest, packages by checksum, Azure's internal addresses blocked | **Accept** |
 
-**Limits of all four lines:** one machine in West US 2, one session of at most three hours, our fixtures and scripted answers only, SSH from one address, and an active guard. Nobody opens `psql` in the container. They end with the deletion of the machine, and at the latest on **January 11, 2027 at 00:00 UTC**. The dates for local use and CI stay as they are.
+**Limits of all four lines:** one machine in Denmark East, one session of at most three hours, our fixtures and scripted answers only, SSH from one address, and an active guard. Nobody opens `psql` in the container. They end with the deletion of the machine, and at the latest on **January 11, 2027 at 00:00 UTC**. The dates for local use and CI stay as they are.
 
 **They end earlier** if a new critical or high advisory appears, a fix for Debian 13 is published, an entry joins CISA's list, an image digest, the Semgrep version, the CI policy or the OSV record of `less` changes, or the recheck names a library advisory that is not in this document.
 
 **Why accept:** no path leads from the internet to the containers, no entry is known to be exploited, and the machine holds nothing private. **If one line is refused, do not deploy.** 5E can then end with this study.
 
+### Acceptance record
+
+| Point | Record |
+| --- | --- |
+| State | **Waiting for the maintainer.** The provisional acceptance of December 29, 2026 ended by two of its own conditions: the OSV record of `less` changed, and a new high advisory appeared, for OpenSSH. Without a new acceptance, nothing may be deployed |
+| To accept | S1 part 1, S1 part 2, S2 and S3, as written above |
+| New since December 29 | The region Denmark East, two medium [SQLite advisories](#two-new-sqlite-advisories), the renewed [`less` review](#the-less-review) and 54 [OpenSSH flaws](#new-openssh-advisories), one of them high. The [four flaws](#software-that-only-the-machine-uses) in containerd and runc are the same |
+| Takes effect | When [M2](#policy-update-m2) is published and the hosted Security workflow passes with exactly the 261 advisories. A later change of the policy ends the acceptance |
+| Purpose | One private Azure demonstration of at most three hours |
+| End | The deletion of the machine, or one of the conditions above, and at the latest January 11, 2027 at 00:00 UTC |
+| Unchanged | The x64 machine and its size, all security controls, all early-end conditions, all limits except the region, and the review dates for local use and CI |
+| Money | CAD 0 of personal spending, and at most CAD 5 of student credit for the session. The budget only sends alerts and is not a cap. The spending limit must be `On` |
+| Evidence | Commit `a28c92b` and the [rechecks of December 30, 2026](#what-was-checked-and-what-was-not). Four passed, and the hosted one must be repeated after M2. All five must pass again on the day of the session |
+| Not allowed by this | Creating resources, which needs [Approval B](#checklist). A second session, public access, other source code or a real AI model |
+
 ## Cost
 
-List prices from the [Azure Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices) for West US 2, read on December 28, 2026, in USD without tax. The portal showed the same machine prices. CAD uses 1.4315, the rate shown in the portal that day. **These are estimates, not a bill.**
+List prices from the [Azure Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices) for Denmark East, read on December 30, 2026 (UTC), in USD without tax. CAD uses 1.4315, the rate shown in the portal on December 28. **These are estimates, not a bill.**
 
-| Part | List price, USD | Three hours, USD |
-| --- | --- | --- |
-| **Machine `B2als_v2` (compute)** | 0.0376 per hour | **0.113** |
-| Public address | 0.005 per hour | 0.015 |
-| Disk, 32 GB Standard SSD (E4) | 2.40 per month | 0.010 |
-| Disk operations, about 200,000 | 0.002 per 10,000 | 0.040 |
-| Data transfer, metrics, network rules, shutdown schedule | [First 100 GB out](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) and basic metrics are free. No price expected for the others | 0 |
-| **Total** | | **0.18, about CAD 0.26** |
+**The machine's price is not published for Denmark East.** The list has no B-series price there at all. So this table uses the price of West Europe: five of six similar machine sizes cost exactly the same in both regions. The last column uses the highest price of any region, Brazil Southeast. **The real price must be read in the portal before Approval B**, see [step 1](#1-read-only-checks-cloud-shell).
 
-| Time that the resources exist | `B2als_v2` compute only | `B2als_v2` total | `B2as_v2` total |
+| Part | List price, USD | Three hours, expected | Three hours, highest |
 | --- | --- | --- | --- |
-| 1 hour | USD 0.04 | USD 0.09, CAD 0.12 | USD 0.12, CAD 0.18 |
-| **3 hours** | **USD 0.11** | **USD 0.18, CAD 0.26** | **USD 0.29, CAD 0.42** |
-| 8 hours | USD 0.30 | USD 0.41, CAD 0.58 | USD 0.71, CAD 1.01 |
-| 24 hours | USD 0.90 | USD 1.14, CAD 1.63 | USD 2.04, CAD 2.93 |
+| **Machine `B2als_v2` (compute), estimate** | 0.0432 per hour, at most 0.0787 | **0.130** | **0.236** |
+| Public address | 0.005 per hour | 0.015 | 0.015 |
+| Disk, 32 GB Standard SSD (E4) | 2.40 per month | 0.010 | 0.010 |
+| Disk operations, about 200,000 | 0.002 per 10,000 | 0.040 | 0.040 |
+| Data transfer, metrics, network rules, shutdown schedule | [First 100 GB out](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) and basic metrics are free. No price expected for the others | 0 | 0 |
+| **Total** | | **0.19, about CAD 0.28** | **0.30, about CAD 0.43** |
+
+| Time that the resources exist | `B2als_v2` compute only | `B2als_v2` total | `B2als_v2` total at the highest price | `B2as_v2` total |
+| --- | --- | --- | --- | --- |
+| 1 hour | USD 0.04 | USD 0.09, CAD 0.13 | USD 0.13, CAD 0.18 | USD 0.13, CAD 0.19 |
+| **3 hours** | **USD 0.13** | **USD 0.19, CAD 0.28** | **USD 0.30, CAD 0.43** | **USD 0.32, CAD 0.46** |
+| 8 hours | USD 0.35 | USD 0.45, CAD 0.65 | USD 0.74, CAD 1.05 | USD 0.80, CAD 1.14 |
+| 24 hours | USD 1.04 | USD 1.28, CAD 1.83 | USD 2.13, CAD 3.05 | USD 2.31, CAD 3.31 |
 
 **When things go wrong:**
 
-- A forgotten running machine would use CAD 5 of credit after about three days. The automatic shutdown stops this after three hours.
+- A forgotten running machine would use CAD 5 of credit after about 2.7 days, or after 1.6 days at the highest price. The automatic shutdown stops this after three hours.
 - After that shutdown, the disk and address still cost about CAD 0.28 per day until they are deleted.
 - Even if Azure charged a whole month for the disk, the session would stay below CAD 4.
 - **A budget alert does not stop spending**, and cost data arrives hours later. The spending limit is what protects against personal charges: with `On`, Azure [disables the services](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/spending-limit) when the credit is used up. Do not upgrade the subscription.
@@ -287,15 +407,15 @@ The whole session on one page. "Line" means a line of this list, and "step" mean
 | | Time | Step | Go on only if |
 | --- | --- | --- | --- |
 | 1 | Any day before | **Approval:** decide [S1, S2 and S3](#decisions-s1-to-s3) in writing | All lines are accepted |
-| 2 | Same day, at most 4 hours before | **Check:** the [recheck](#recheck-on-the-day) | All four results are as expected |
+| 2 | Same day, at most 4 hours before | **Check:** the [recheck](#recheck-on-the-day) | All five results are as expected |
 | 3 | | Plan four hours at the computer. Stop the local application. Keep a VPN as it is, on or off | Nobody has to leave during lines 7 to 14 |
-| 4 | | **Approval A:** sign in and run [step 1](#1-read-only-checks-cloud-shell). It only reads | The spending limit is `On`, the size is free, the group does not exist |
+| 4 | | **Approval A:** sign in and run [step 1](#1-read-only-checks-cloud-shell). It only reads | The spending limit is `On`, the region is allowed, the size is free, the price is not above the limit in step 1, and the group does not exist |
 | 5 | | Make the SSH key, [step 2](#2-ssh-key-pc) | The key and your address are noted |
 | 6 | | **Approval B:** allow the creation in writing, with date, end time and CAD 5 at most | Lines 1 to 5 are done |
 | 7 | 0:00 | Create the rules and then the machine, [step 3](#3-create-the-machine-cloud-shell). Billing starts | **Check:** the shutdown is `Enabled` at the right time, one rule allows one address, no identity |
-| 8 | 0:10 | Log in, install the guard and then Docker, [step 4](#4-guard-and-docker-pc-then-machine) | **Check:** the fingerprint is the same, and Docker's key test prints `1` |
+| 8 | 0:10 | Log in, install the guard and then Docker, [step 4](#4-guard-and-docker-pc-then-machine) | **Check:** the fingerprint is the same, the SSH settings are as reviewed, and Docker's key test prints `1` |
 | 9 | 0:25 | Build and test, then close the way out, [step 5](#5-build-and-check-machine) | **Check:** `containers are blocked`, and `0 problems` |
-| 10 | 1:00 | **Approval C:** start the application, [step 6](#6-start-machine) | **Check:** `internet closed`, all services healthy, only port 22 open to all, `finished, 6 containers` and no `PROBLEM` |
+| 10 | 1:00 | **Approval C:** start the application, [step 6](#6-start-machine) | **Check:** `internet closed`, SSH settings as reviewed, all services healthy, only port 22 open to all, `finished, 6 containers` and no `PROBLEM` |
 | 11 | 1:10 | Open the tunnel, [step 7](#7-use-it-pc) | **Check:** port 3000 is `False` from outside, and the page says "Scripted demonstration" |
 | 12 | Until 2:30 | Demonstrate and write down the results | |
 | 13 | **2:30** | **Approval D:** read the list, then delete everything, [step 8](#8-delete-everything-cloud-shell) | The list has only the [planned resources](#resources) |
@@ -357,11 +477,28 @@ $found = (Invoke-RestMethod https://api.osv.dev/v1/querybatch -Method Post -Cont
 "known: $(@($found | Where-Object { $_ -in $known }).Count) of 6, new: $(@($found | Where-Object { $_ -and $_ -notin $known }) -join ', ')"
 ```
 
-Enter the commands of 2 to 4 in the project folder. **If one of the four finds something, do not deploy.** An update or a new advisory needs a new review first.
+5. **Docker and SSH:** OSV can be days behind, so this asks Docker's projects directly. It also looks for OpenSSH flaws outside the [54 reviewed ones](#new-openssh-advisories). Nothing may follow `new or changed:` and `not reviewed:`, and the last line must say `2.4.3`.
+
+```powershell
+$changed = foreach ($r in "moby/moby", "moby/buildkit", "containerd/containerd", "opencontainers/runc", "docker/compose") {
+  (Invoke-RestMethod "https://api.github.com/repos/$r/security-advisories?sort=updated&per_page=30") |
+    Where-Object { $_.updated_at -gt "2026-12-29T06:00:00Z" } | ForEach-Object { "$r $($_.cve_id) $($_.severity)" }
+}
+$index = Invoke-RestMethod https://download.docker.com/linux/ubuntu/dists/noble/stable/binary-amd64/Packages
+$newest = [regex]::Matches($index, "Package: containerd\.io\n(?:.+\n)*?Version: ([\d.]+)-") |
+  ForEach-Object { [version]$_.Groups[1].Value } | Sort-Object | Select-Object -Last 1
+$ask = '{"version": "1:9.6p1-3ubuntu13.20", "package": {"name": "openssh", "ecosystem": "Ubuntu:24.04:LTS"}}'
+$ssh = (Invoke-RestMethod https://api.osv.dev/v1/query -Method Post -ContentType application/json -Body $ask).vulns.id
+"Docker's projects, new or changed: $($changed -join ', ')"
+"OpenSSH: $(@($ssh).Count) open, not reviewed: $(@($ssh | Where-Object { [int]($_ -split '-')[-1] -notin 161179..161271 }) -join ', ')"
+"containerd.io: $newest"
+```
+
+Enter the commands of 2 to 5 in the project folder. **If one of the five finds something, do not deploy.** An update or a new advisory needs a new review first. One result is good news: a `containerd.io` newer than 2.4.3 brings the missing fixes, and step 4 should then install it.
 
 ### 1. Read-only checks (Cloud Shell)
 
-**Approval A.** The first command shows the spending limit and prints no subscription ID. It returned `On` on December 28, 2026. Run it again on the day of the session.
+**Approval A.** The first command shows the spending limit and prints no subscription ID. It returned `On` on December 28 and 29, 2026. Run it again on the day of the session.
 
 ```bash
 az rest --method get \
@@ -372,7 +509,7 @@ az rest --method get \
 Type `{subscriptionId}` exactly as it is. Azure CLI [fills it in](https://learn.microsoft.com/en-us/cli/azure/reference-index?view=azure-cli-latest#az-rest). **Continue only if `spendingLimit` is `On`** and the offer starts with `AzureForStudents`. The [other values](https://learn.microsoft.com/en-us/rest/api/resources/subscriptions/get?view=rest-resources-2022-12-01) are `Off` and `CurrentPeriodOff`, and both mean stop.
 
 ```bash
-LOC=westus2
+LOC=denmarkeast
 SIZE=Standard_B2als_v2
 az vm list-skus --location "$LOC" --size "$SIZE" --all --query "[].{size:name, blocked:restrictions[].reasonCode}" --output json
 az vm list-usage --location "$LOC" --query "[?contains(localName, 'Basv2') || contains(localName, 'Total Regional vCPUs')].{name:localName, used:currentValue, limit:limit}" --output table
@@ -381,7 +518,20 @@ for p in Compute Network DevTestLab; do az provider show --namespace "Microsoft.
 az group exists --name tainttrace-demo
 ```
 
-Expected: `blocked` is empty, two processors are free in both lines, the image is x64 and V2, and the group does not exist (`false`).
+Expected: `blocked` is empty, two processors are free in both lines, the image is x64 and V2, and the group does not exist (`false`). For Network and DevTestLab, `NotRegistered` is no problem, because step 3 registers them. To check the fallback size too, set `SIZE=Standard_B2as_v2` and repeat the `list-skus` line.
+
+**Region rules.** The first command lists the regions that this subscription may use. The second asks whether the shutdown schedule exists in Denmark East.
+
+```bash
+az policy assignment list --disable-scope-strict-match \
+  --query "[?contains(displayName || '', 'region')].{rule:displayName, values:parameters}" --output json
+az provider show --namespace Microsoft.DevTestLab \
+  --query "resourceTypes[?resourceType=='schedules'].locations[] | [?@=='Denmark East']" --output tsv
+```
+
+Expected: the list contains `denmarkeast`, and the second command prints `Denmark East`. If the first prints only `[]`, look in the portal under **Policy**, **Assignments**, **Allowed resource deployment regions**. **If Denmark East is missing in one of them, stop.** Without the schedule there is no automatic shutdown.
+
+**Price.** In the portal, open the page for a new virtual machine, choose Denmark East and look at the list of sizes. Then close the page without creating anything. **Continue only if `B2als_v2` costs at most CAD 82 per month**, which is USD 0.0787 per hour. A higher price needs a new cost estimate.
 
 ### 2. SSH key (PC)
 
@@ -408,7 +558,7 @@ Fill in the first two lines.
 MY_IP=""       # from step 2
 PUBLIC_KEY=""  # from step 2, the whole line
 RG=tainttrace-demo
-LOC=westus2
+LOC=denmarkeast
 VM=tainttrace-vm
 SIZE=Standard_B2als_v2
 OFF=$(date -u -d '+3 hours' +%H%M)
@@ -465,7 +615,33 @@ Answer `yes` only if the fingerprint is the one from step 3. Then on the machine
 sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get -y upgrade && sudo reboot
 ```
 
-Connect again after a minute. **The guard comes before Docker**, so Docker never runs without it.
+Connect again after a minute. Save and run the check of the [SSH settings](#new-openssh-advisories). It only reads:
+
+```bash
+cat > ~/ssh-check <<'CHECK'
+diff - <(sudo sshd -T | grep -E '^(authorizedprincipalsfile|gssapiauthentication|gssapikeyexchange|hostbasedauthentication|kbdinteractiveauthentication|kerberosauthentication|loglevel|passwordauthentication|pubkeyauthentication|trustedusercakeys|usedns|usepam) ' | sort
+  cut -d' ' -f1 ~/.ssh/authorized_keys | sort -u) <<'EOF' && echo "SSH settings are as reviewed"
+authorizedprincipalsfile none
+gssapiauthentication no
+gssapikeyexchange no
+hostbasedauthentication no
+kbdinteractiveauthentication no
+kerberosauthentication no
+loglevel INFO
+passwordauthentication no
+pubkeyauthentication yes
+trustedusercakeys none
+usedns no
+usepam yes
+ssh-ed25519
+EOF
+CHECK
+bash ~/ssh-check
+```
+
+It must print only `SSH settings are as reviewed`. A line with `>` shows a value that differs. Then stop and delete everything.
+
+**The guard comes before Docker**, so Docker never runs without it.
 
 ```bash
 sudo apt-get install -y nftables
@@ -585,11 +761,11 @@ az network nsg rule create --resource-group "$RG" --nsg-name tainttrace-nsg --na
 ```bash
 cd ~/tainttrace
 timeout 5 bash -c '</dev/tcp/1.1.1.1/443' 2>/dev/null && echo "PROBLEM: the internet is still open" || echo "internet closed"
-tainttrace-guard && python3 -B scripts/compose.py start && python3 -B scripts/compose.py status
+bash ~/ssh-check && tainttrace-guard && python3 -B scripts/compose.py start && python3 -B scripts/compose.py status
 sudo ss -ltnp
 ```
 
-Every service must be `healthy`, and `migrate` must be `finished`. Only port 22 may listen on all addresses. Port 3000 must be on `127.0.0.1`. Then try the forbidden addresses from the network of every container:
+The first lines must be `internet closed` and `SSH settings are as reviewed`. Every service must be `healthy`, and `migrate` must be `finished`. Only port 22 may listen on all addresses. Port 3000 must be on `127.0.0.1`. Then try the forbidden addresses from the network of every container:
 
 ```bash
 for c in $(docker ps --format '{{.Names}}'); do
@@ -664,15 +840,31 @@ Only `NetworkWatcherRG` may remain. Look at **Cost analysis** the next day and a
 | Severity in OSV and in the CVE records, and CISA's list of exploited vulnerabilities | 9 critical, 85 high, none in the list |
 | Semgrep's 26 libraries: versions, advisories, and two scans with a log of every called function | 125 known CVEs, none critical. No missing update concerns a function that was called |
 | Spending limit, by the maintainer | `On` |
-| Prices for West US 2 | Read from the public price list |
+| Prices for West US 2, the region planned at that time | Read from the public price list |
 | Syntax of the Bash blocks, and the PowerShell blocks 3 and 4 of the recheck | Correct, and the two rechecks work |
 | Hosted workflows on `6e36335` | All passed: [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52388071162) with 824 passed, 2 skipped on Windows and 822 passed, 5 skipped on Ubuntu, [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52388071196), [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52388071172) and [Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52388071222) |
 
-**Not checked:** every Azure command, the guard against Azure's real addresses, Azure's own Linux kernel and the build time on this machine. The test system used the kernel of Docker Desktop. The full test suites were not repeated on the development computer, because no code changed.
+**Repeated on December 29, 2026, between 05:43 and 06:30 UTC.** All four workflows passed on `a28c92b`, which changed only documents. OSV was asked again about every package of the four images, and it names exactly the 259 approved advisories. None of them was withdrawn or has a new rating in OSV, and none is in CISA's list. Debian offers no update for the four images. The record of `less` is unchanged, and OSV names nothing new for Semgrep's libraries. The prices are the same, and Microsoft's reference has all Azure commands and options of the runbook. New were the four flaws in [containerd and runc](#software-that-only-the-machine-uses). Because OSV had missed them, the own lists of 25 projects behind the application were read too: our versions have every fix since October 15. **None of this replaces the recheck on the day.**
+
+**Repeated on December 30, 2026, for Denmark East, and finished at 03:11 UTC.** The four-hour window of the day before had ended.
+
+| Recheck | Result |
+| --- | --- |
+| 1. Hosted Security workflow | **Open.** It last passed on December 29 at 05:43 UTC on `a28c92b`, before the new advisories appeared. It was not started again. It is expected to fail until [M2](#policy-update-m2), because OSV now names 261 advisories and the `less` record changed |
+| 2. Updates from Debian | Passed: `0` for all four images |
+| 3. CISA's list | Passed: 1,874 entries, none of ours |
+| 4. Semgrep's libraries | Passed: 6 of 6 known, nothing new |
+| 5. Docker and SSH | Passed for Docker: nothing new or changed, and `containerd.io` 2.4.3 is still the newest package. For SSH, 54 new flaws were found and [reviewed](#new-openssh-advisories) |
+
+Also checked: Microsoft's pages for the region, the SSH settings in a temporary Ubuntu 24.04 container, and the two new Azure queries with sample data.
+
+**For M2, later on December 30, 2026 (UTC):** the two SQLite records and the `less` record at their sources, all 54 OpenSSH entries in Ubuntu's tracker, the four images, one run of a separate test copy of the application with 0 problems, and the complete image, Python and runtime checks with the new policy. All passed on the local computer. The hosted workflows have not run with M2 yet.
+
+**Not checked:** a run of the Azure commands that create or change something, the open points in the [Azure checks](#azure-checks-by-the-maintainer), the guard against Azure's real addresses, Azure's own Linux kernel and the build time on this machine. The test system used the kernel of Docker Desktop. The full test suites were not repeated on the development computer, because no code changed.
 
 ## Appendix: critical and high findings
 
-Read on December 28, 2026. This is every one of the 9 critical and 85 high advisories, and the two new ones without a score. The reasons are in the tables of [severity and exploitation](#severity-and-exploitation), by package. "Entries" counts packages and images. * means that CISA notes a public proof of concept. The remaining 163 advisories are lower or have no score, and the [policy](../.github/advisory-exceptions.json) lists them.
+Read on December 28, 2026. This is every one of the 9 critical and 85 high advisories, and the two new ones without a score. The reasons are in the tables of [severity and exploitation](#severity-and-exploitation), by package. "Entries" counts packages and images. * means that CISA notes a public proof of concept. The remaining 165 advisories are lower or have no score, and the [policy](../.github/advisory-exceptions.json) lists them.
 
 ### Debian and Python packages
 
