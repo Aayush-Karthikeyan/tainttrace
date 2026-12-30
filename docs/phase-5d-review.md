@@ -562,7 +562,7 @@ OSV linked them to Debian's `sqlite3` on December 30, 2026 at 09:00 UTC. The hos
 | January 26, 2027 | All entries block. On January 25 they still pass |
 | `less` at January 11, 2027, 00:00 UTC, or without its review | Blocks |
 
-Every end date, the scanner, the gate and all other exceptions are unchanged. The hosted workflows have not confirmed this update yet.
+Every end date, the scanner, the gate and all other exceptions are unchanged. The hosted [Security run](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52813717132) confirmed this update on December 30, 2026, on commit `6616847`.
 
 ## Local verification before the first hosted runs
 

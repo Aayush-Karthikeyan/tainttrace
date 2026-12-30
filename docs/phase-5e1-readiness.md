@@ -1,6 +1,22 @@
 # Checkpoint 5E.1: readiness for a private Azure demonstration
 
-**Status on December 30, 2026 (UTC): not ready to deploy.** The maintainer chose [Scheduled Actions](#automatic-deallocation) to stop the bill after three hours, and the [runbook](#3-create-the-machine-cloud-shell) now has the complete commands for it. The [repair of the recovery](#defect-an-unfinished-case-after-a-crash) is published, and the hosted Python, Frontend and Containers workflows passed with it. **The hosted Security workflow failed**, because [four more SQLite advisories](#four-more-sqlite-advisories) appeared on the same day. The maintainer approved them for local use and CI, and the policy update [M4](#policy-update-m4) contains them. The hosted workflows have not confirmed it yet. The [final text of S1 to S3](#decisions-s1-to-s3) waits for the maintainer. **Nothing was created in Azure, and nothing was spent.** Only the maintainer's [read-only checks](#azure-checks-by-the-maintainer) have been run there. This document follows the [Azure proposal](phase-5e-azure-proposal.md).
+**Status on December 30, 2026 (UTC): deferred, not completed.** The preparation is finished, but no machine was ever created, and the application has never run in Azure. The price could not be confirmed, so the maintainer [deferred the deployment](#deferral). **Nothing was created in Azure, and nothing was spent.** Only the maintainer's [read-only checks](#azure-checks-by-the-maintainer) have been run there. The review, the checklist and the runbook stay here for a later session. This document follows the [Azure proposal](phase-5e-azure-proposal.md).
+
+## Deferral
+
+**The reason.** On December 30, 2026 the portal showed **"Unavailable"** as the monthly cost of both reviewed sizes in Denmark East, `Standard_B2als_v2` and `Standard_B2as_v2`. Microsoft's public price list has no price for them there either. The [rule in step 1](#1-read-only-checks-cloud-shell) says: no price, no machine. Why the portal shows no price is not known, and this says nothing about whether Azure would create the machine.
+
+**The decision.** The maintainer deferred the cloud deployment on the same day, without a new date. No other region, size or platform is being searched. 5E.2, the session, and 5E.3, its result, have not taken place.
+
+**What stays in force.** Every safeguard in this document: the price limit, the spending limit `On`, the confirmed automatic deallocation, the approvals A to D, and the rule that a failed check stops the session. The deferral is not an approval of anything.
+
+**What a later session needs:**
+
+1. A price that the portal shows and that is within the limit. Another region or size needs a new review of price, quota and rules.
+2. The checks that are still open: the maintainer's role, and the version of the Scheduled Actions interface.
+3. The [recheck](#recheck-on-the-day) of all advisories, and a commit on which all four hosted workflows pass.
+4. A new version of [S1 to S3](#decisions-s1-to-s3), because the present text ends on January 11, 2027 at the latest.
+5. [Approval B](#checklist) with a date, an end time and at most CAD 5 of student credit.
 
 ## Result
 
@@ -12,8 +28,8 @@
 | Fallback | `Standard_B2as_v2` with 8 GiB, also without a restriction in Denmark East |
 | Application code | No change for Azure. One [repair](#defect-an-unfinished-case-after-a-crash) for the recovery after a crash, which the maintainer approved on December 30, 2026 |
 | Automatic stop | **[Scheduled Actions](#automatic-deallocation) deallocates the machine after three hours.** If Azure does not confirm this directly after the creation, the runbook deletes everything at once |
-| Estimated cost | **About USD 0.19, CAD 0.28**, for the whole session with setup and teardown. At most about CAD 0.43. The machine's price in this region is [an estimate](#cost) |
-| Ready to deploy? | **No.** [Five points](#blockers) are open |
+| Estimated cost | **About USD 0.19, CAD 0.28**, for the whole session with setup and teardown. At most about CAD 0.43. The machine's price in this region is [an estimate](#cost), and the portal [could not confirm it](#deferral) |
+| Ready to deploy? | **No. [Deferred](#deferral)** on December 30, 2026 |
 
 ### Azure checks by the maintainer
 
@@ -34,26 +50,25 @@ All of them only read. They were made from December 28 to 30, 2026.
 | Services | Compute is registered. Network, DevTestLab and ComputeSchedule are not |
 | Automatic shutdown in Denmark East | **Not available.** The service offers it in 39 regions, and Denmark East is not one of them |
 | **Scheduled Actions in Denmark East** | **Available.** The service offers `virtualMachinesSubmitDeallocate` in 57 regions, and Denmark East is one of them |
+| **Price in Denmark East** | **Not shown.** The portal says "Unavailable" as the monthly cost of `Standard_B2als_v2` and `Standard_B2as_v2` |
 
 Microsoft's [product table](https://azure.microsoft.com/en-us/explore/global-infrastructure/products-by-region/table) lists the `Basv2` machines, managed disks and public addresses as generally available in Denmark East. It lists DevTest Labs too, which provides the automatic shutdown. **The service's own answer to the maintainer is different, and it counts.** The region has [no paired region](https://learn.microsoft.com/en-us/azure/reliability/regions-list), and a session of three hours needs none.
 
-**Still open, and also read-only.** The commands are in [step 1](#1-read-only-checks-cloud-shell).
-
-1. **The price of `Standard_B2als_v2` in Denmark East.** This is the only price that is missing. The portal shows it, and Microsoft's public list does not. It may be at most CAD 82, or USD 57, per month.
-2. The maintainer's role in the subscription, and the version of the Scheduled Actions interface.
+**Still open, and also read-only:** the maintainer's role in the subscription, and the version of the Scheduled Actions interface. The commands are in [step 1](#1-read-only-checks-cloud-shell). They are needed only for a later session.
 
 ## Blockers
 
 | Still open | How it is resolved |
 | --- | --- |
-| 1. **The hosted workflows have not confirmed [M4](#policy-update-m4) yet.** It is approved, and it passes the local check | The maintainer commits and pushes it. All four workflows must pass on that commit, and step 5 of the runbook then names it |
-| 2. S1 to S3 need a new acceptance | The maintainer decides on the [final text](#decisions-s1-to-s3) |
-| 3. The price in Denmark East is only an estimate, and the role and the interface version are not checked | [Step 1](#1-read-only-checks-cloud-shell): one look in the portal and two read-only commands |
+| 1. **No price for the machine in Denmark East.** The portal shows "Unavailable" for both sizes | 5E is [deferred](#deferral). A later session starts with this check |
+| 2. S1 to S3 are not accepted | A later session needs a [new version](#decisions-s1-to-s3) with new dates |
+| 3. The role and the interface version are not checked | [Step 1](#1-read-only-checks-cloud-shell): two read-only commands |
 | 4. No approval to create resources | [Approval B](#checklist): a written approval with a date, an end time and a maximum of CAD 5 of credit |
 | 5. New advisories can appear on any day | The [recheck on the day](#recheck-on-the-day) must pass. For low and medium ones there is a [process for the same day](#session-day-approvals) |
 
 **Resolved:**
 
+- **[M4](#policy-update-m4) is published**, and all four workflows passed on December 30, 2026 on commit [`6616847`](https://github.com/Aayush-Karthikeyan/tainttrace/commit/6616847daf79ef02a6174179ece1624e360b9dbf).
 - **The way to stop the machine is chosen**, and its [commands are complete](#3-create-the-machine-cloud-shell). They were tested only [without Azure](#automatic-deallocation). The rehearsal on the day is the real test.
 - **The repair of the recovery passed** the hosted [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693001), [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720692973) and [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693021) workflows on `e477bcb`.
 - **[M3](#policy-update-m3) is published**, and all four workflows passed on December 30, 2026 on commit [`59d5046`](https://github.com/Aayush-Karthikeyan/tainttrace/commit/59d5046d5df5fae9cc73cea97b61f997b5fafc32).
@@ -62,7 +77,7 @@ Microsoft's [product table](https://azure.microsoft.com/en-us/explore/global-inf
 - The spending limit is `On`, and the firewall concern is [solved and tested](#the-guard).
 - The libraries that Semgrep brings itself were [examined](#libraries-inside-the-semgrep-package). They are a limited risk and no blocker for this session.
 
-**Do the session before January 11, 2027.** The `less` review ends then.
+**A session after January 11, 2027 also needs a renewed `less` review**, because the present one ends then.
 
 ## Security review for Azure
 
@@ -391,7 +406,7 @@ Nothing else changes: no end date, no other entry, and not the check itself. It 
 
 ### Policy update M4
 
-**Approved by the maintainer on December 30, 2026** for local use and CI only, until January 26, 2027, and then applied. The approval covers exactly these four advisories and 16 entries. **The hosted workflows have not confirmed it yet.** This is the complete change of the [policy](../.github/advisory-exceptions.json):
+**Approved by the maintainer on December 30, 2026** for local use and CI only, until January 26, 2027, and then applied. The approval covers exactly these four advisories and 16 entries. It was published with the commits `7da780f` and `6616847`, and all four hosted workflows passed on `6616847`: [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52813717158), [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52813717027), [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52813717227) and [Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52813717132). This is the complete change of the [policy](../.github/advisory-exceptions.json):
 
 | | Before | After M4 |
 | --- | --- | --- |
@@ -475,7 +490,7 @@ The [complete test suites](#what-was-checked-and-what-was-not) passed with it, e
 
 ### Decisions S1 to S3
 
-**This is the final text for the repaired application, Denmark East and Scheduled Actions. It is not accepted yet.** The provisional acceptance of December 29, 2026 has [ended](#acceptance-record). The decisions are recorded only here. M1, the two Perl advisories for local use and CI, is done.
+**This is the text for the repaired application, Denmark East and Scheduled Actions. It was never accepted, because 5E was [deferred](#deferral). A later session needs a new version.** The provisional acceptance of December 29, 2026 has [ended](#acceptance-record). The decisions are recorded only here. M1, the two Perl advisories for local use and CI, is done.
 
 | | What is accepted | Evidence | Recommendation |
 | --- | --- | --- | --- |
@@ -494,7 +509,7 @@ The [complete test suites](#what-was-checked-and-what-was-not) passed with it, e
 
 | Point | Record |
 | --- | --- |
-| State | **Waiting for the maintainer.** The provisional acceptance of December 29, 2026 ended by two of its own conditions: the OSV record of `less` changed, and a new high advisory appeared, for OpenSSH. Without a new acceptance, nothing may be deployed |
+| State | **Not accepted, and 5E is [deferred](#deferral).** No decision is needed now. The provisional acceptance of December 29, 2026 ended by two of its own conditions: the OSV record of `less` changed, and a new high advisory appeared, for OpenSSH. Without a new acceptance, nothing may be deployed |
 | To accept | S1 part 1, S1 part 2, S2 and S3, as written above |
 | Application | The version with the [repair of the recovery](#the-repair). Step 5 of the runbook names the exact commit |
 | New since December 29 | The region Denmark East, [Scheduled Actions](#automatic-deallocation), the repair of the recovery, six medium SQLite advisories ([two](#two-new-sqlite-advisories) and [four](#four-more-sqlite-advisories)), four low [OpenSSL advisories](#four-new-openssl-advisories) in the containers and eight on the [machine](#openssl-on-the-machine), the [process for the same day](#session-day-approvals), the renewed [`less` review](#the-less-review) and 54 [OpenSSH flaws](#new-openssh-advisories), one of them high. The [four flaws](#software-that-only-the-machine-uses) in containerd and runc are the same |
@@ -510,7 +525,7 @@ The [complete test suites](#what-was-checked-and-what-was-not) passed with it, e
 
 List prices from the [Azure Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices) for Denmark East, read on December 30, 2026 (UTC), in USD without tax. CAD uses 1.4315, the rate shown in the portal on December 28. **These are estimates, not a bill.**
 
-**The machine's price is not published for Denmark East.** The list has no B-series price there at all. So this table uses the price of West Europe: five of six similar machine sizes cost exactly the same in both regions. The last column uses the highest price of any region, Brazil Southeast. **The real price must be read in the portal before Approval B**, see [step 1](#1-read-only-checks-cloud-shell).
+**The machine's price is not published for Denmark East.** The list has no B-series price there at all. So this table uses the price of West Europe: five of six similar machine sizes cost exactly the same in both regions. The last column uses the highest price of any region, Brazil Southeast. **The real price must be read in the portal before Approval B**, see [step 1](#1-read-only-checks-cloud-shell). On December 30, 2026 the portal [showed none](#deferral), so this estimate is not confirmed.
 
 | Part | List price, USD | Three hours, expected | Three hours, highest |
 | --- | --- | --- | --- |
@@ -758,7 +773,7 @@ Expected: a line with `Owner` or `Contributor`, and `User`. If there are several
 4. At **Size**, open **See all sizes**, search for `B2als_v2` and write down the cost per month with its currency. For the fallback, do the same with `B2as_v2`.
 5. Close the page and discard the entries. **Do not go to "Review + create".**
 
-**Continue only if `B2als_v2` costs at most CAD 82, or USD 57, per month**, which is USD 0.0787 per hour. `B2as_v2` may cost at most twice as much. A higher price needs a new estimate. **If the portal shows no price, stop too.**
+**Continue only if `B2als_v2` costs at most CAD 82, or USD 57, per month**, which is USD 0.0787 per hour. `B2as_v2` may cost at most twice as much. A higher price needs a new estimate. **If the portal shows no price, stop too.** This happened on December 30, 2026, see [the deferral](#deferral).
 
 ### 2. SSH key (PC)
 
@@ -1056,7 +1071,7 @@ git checkout --detach COMMIT_WITH_THE_REPAIR && git rev-parse HEAD &&
 tainttrace-guard && python3 -B scripts/compose.py build && python3 -B scripts/check_compose.py
 ```
 
-**Replace `COMMIT_WITH_THE_REPAIR`** with the full number of the commit that has the [recovery repair](#defect-an-unfinished-case-after-a-crash) and [M4](#policy-update-m4), after all four hosted workflows have passed on it. No commit fulfils this yet: `e477bcb` has the repair, but its [Security workflow failed](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693062). As it stands here, the command fails, and nothing is built. The commit that was named here before, `6e36335`, has the defect.
+**Replace `COMMIT_WITH_THE_REPAIR`** with the full number of the commit that has the [recovery repair](#defect-an-unfinished-case-after-a-crash) and [M4](#policy-update-m4), after all four hosted workflows have passed on it. On December 30, 2026 `6616847` was the first commit that fulfilled this. New advisories appear often, so a later session must choose its commit on the day. As it stands here, the command fails, and nothing is built. The commit that was named here before, `6e36335`, has the defect.
 
 If the control reports that this machine cannot reach an address, do not change the script. Stop and delete everything.
 
@@ -1139,15 +1154,14 @@ Only `NetworkWatcherRG` may remain. If the order does not say `Cancelled`, it co
 
 **If something goes wrong, enter `delete_all`**, in a new session after block 1 of step 3. If it says `NOT DELETED`, delete the group `tainttrace-demo` in the portal. Shutting down inside Ubuntu [does not stop the cost](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing). After the automatic deallocation, the portal shows "Stopped (deallocated)". Even then, delete the group.
 
-## Shortest way to finish 5E
+## How to take up 5E again
 
-1. The maintainer commits and pushes [M4](#policy-update-m4), which is approved and applied. All four workflows must pass. Step 5 of the runbook then names this commit.
-2. The open read-only [Azure checks](#1-read-only-checks-cloud-shell): the price, the role and the version. They can be done at any time.
-3. The maintainer decides [S1 to S3](#decisions-s1-to-s3). The decisions are written into this document and committed.
-4. **5E.2:** one session of three hours with the [checklist](#checklist), before January 11, 2027.
-5. **5E.3:** a short result with the times, checks, deletion and final cost. Look at the cost the next day and a week later. Then update the roadmap and the Phase 5 plan, and close 5E.
+1. The maintainer decides to continue, and the portal shows a price within the limit.
+2. The other points of the [deferral](#deferral) are done: the open checks, the recheck, four green workflows and a new version of S1 to S3.
+3. **5E.2:** one session of three hours with the [checklist](#checklist).
+4. **5E.3:** a short result with the times, checks, deletion and final cost. Look at the cost the next day and a week later. Then update the roadmap and the Phase 5 plan, and close 5E.
 
-**Not needed for 5E:** automatic deployment, Terraform, a public website, a managed database, smaller base images or a second session. The recorded public demonstration belongs to the release work. The cloud part of 5E is optional in the [plan](phase-5-plan.md), so closing it with this study and no machine is also a valid end.
+**Not needed for 5E:** automatic deployment, Terraform, a public website, a managed database, smaller base images or a second session. The recorded public demonstration belongs to the release work. The cloud part of 5E is optional in the [plan](phase-5-plan.md), so the project can continue without it.
 
 ## What was checked, and what was not
 
@@ -1202,6 +1216,8 @@ Also checked: Microsoft's pages for the region, the SSH settings in a temporary 
 | Hosted workflows on `e477bcb` | [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693001), [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720692973) and [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693021) passed. **[Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693062) failed** in the image check. Its checks of the dependencies and secrets passed |
 | The same image check on the development computer | Repeated at 18:04 UTC: still exactly these four in each image, and nothing else new |
 | The policy update [M4](#policy-update-m4) | 41 of 41 test cases as expected before the approval. Then applied without a difference. The complete image, Python and runtime checks passed at 18:16 UTC, with 0 entries to review |
+| Hosted workflows on `6616847`, with M4 | All four passed: [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52813717158), [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52813717027), [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52813717227) and [Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52813717132) |
+| Price in the portal, read by the maintainer | **"Unavailable"** for both sizes in Denmark East. The check failed, and 5E was [deferred](#deferral) |
 | Commands for the [automatic deallocation](#automatic-deallocation) | 60 of 60 scenarios as expected and 13 of 13 damaged versions noticed, without Azure |
 | All Azure commands and options in this document | They exist in Microsoft's reference |
 | Tables of Azure CLI | They leave out columns with the name `type`. The lists of resources in steps 3 and 8 therefore showed only names. The column is now called `kind` |
