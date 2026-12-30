@@ -5,7 +5,7 @@
     {
       "image": "postgres",
       "advisory": "DEBIAN-CVE-2026-158802",
-      "advisory_modified": "2026-12-27T22:00:10.680638756Z",
+      "advisory_modified": "2026-12-29T10:00:31.033131604Z",
       "package": "pkg:deb/debian/less@668-1?arch=amd64&distro=trixie",
       "ecosystem": "Debian:13",
       "os": "Debian GNU/Linux 13 (trixie)",
@@ -225,6 +225,8 @@
           "DEBIAN-CVE-2026-159502",
           "DEBIAN-CVE-2026-159503",
           "DEBIAN-CVE-2026-159504",
+          "DEBIAN-CVE-2026-161338",
+          "DEBIAN-CVE-2026-161339",
           "DEBIAN-CVE-2026-50812",
           "DEBIAN-CVE-2026-50813"
         ],
@@ -536,6 +538,8 @@
           "DEBIAN-CVE-2026-159502",
           "DEBIAN-CVE-2026-159503",
           "DEBIAN-CVE-2026-159504",
+          "DEBIAN-CVE-2026-161338",
+          "DEBIAN-CVE-2026-161339",
           "DEBIAN-CVE-2026-50812",
           "DEBIAN-CVE-2026-50813"
         ],
@@ -854,6 +858,8 @@
           "DEBIAN-CVE-2026-159502",
           "DEBIAN-CVE-2026-159503",
           "DEBIAN-CVE-2026-159504",
+          "DEBIAN-CVE-2026-161338",
+          "DEBIAN-CVE-2026-161339",
           "DEBIAN-CVE-2026-50812",
           "DEBIAN-CVE-2026-50813"
         ],
@@ -1343,6 +1349,8 @@
           "DEBIAN-CVE-2026-159502",
           "DEBIAN-CVE-2026-159503",
           "DEBIAN-CVE-2026-159504",
+          "DEBIAN-CVE-2026-161338",
+          "DEBIAN-CVE-2026-161339",
           "DEBIAN-CVE-2026-50812",
           "DEBIAN-CVE-2026-50813"
         ],

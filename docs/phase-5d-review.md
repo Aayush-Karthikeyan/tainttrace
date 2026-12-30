@@ -87,6 +87,20 @@ Every other finding follows the old rules. There are 32 new tests: wrong and mis
 
 **Test counts in public.** GitHub shows complete logs only to signed-in people. Pytest now also writes its counts as a notice on the public run page.
 
+### Renewal on December 30, 2026
+
+OSV changed the record on December 29, 2026 at 10:00:31 UTC, so the review ended as designed. The maintainer approved preparing a renewal. What the review depends on was checked again:
+
+| Check | Result |
+| --- | --- |
+| What changed | The official CVE record has one public [change](https://github.com/CVEProject/cvelistV5/commits/main/cves/2026/158xxx/CVE-2026-158802.json) since it was created. On December 28 CISA added its assessment: no known exploitation, not automatable, partial impact. Versions, description and score are the same. OSV publishes no history, so this is the likely reason for its new date, not a proven one |
+| Affected versions | Still 669 up to, but not including, 715 |
+| Source code | The [fix](https://github.com/gwsw/less/commit/84ffeea7805a6f9babeef2dc1cbe93d094adbef4) repairs the code that reads the OSC type number. That code does not appear in `line.c` of v668, and it does in v669 |
+| Pinned artifact | The gate compared the image index, the manifest, the configuration, every layer and `/usr/bin/less` with the reviewed values. All match |
+| Debian | Still lists 668-1 as vulnerable, with the same note that this may be wrong |
+
+Only `advisory_modified` changed in the policy. The end stays **January 11, 2027 at 00:00 UTC**, and the approval still covers only local use and CI.
+
 ## Fifth hosted runs for 5D.4A
 
 These results are from GitHub Actions for [commit b2522dc](https://github.com/Aayush-Karthikeyan/tainttrace/commit/b2522dc73d86fa82f578415879482a06851478f0) on December 28, 2026 UTC. The local regression results are recorded separately in [Checkpoint 5D.4A](#checkpoint-5d4a).
@@ -401,7 +415,7 @@ All packages have version 5.40.1-6+deb13u1, for `amd64`, and `perl-modules-5.40`
 | --- | --- | --- | --- | --- | --- | --- |
 | Before | 257 | 1,162 | 222 | 229 | 217 | 494 |
 | Added | 2 | 14 | 2 | 2 | 2 | 8 |
-| **Now** | **259** | **1,176** | **224** | **231** | **219** | **502** |
+| **After this update** | **259** | **1,176** | **224** | **231** | **219** | **502** |
 
 The `less` finding is not in these numbers. It has its own [not-affected review](#checkpoint-5d4b).
 
@@ -419,6 +433,54 @@ The `less` finding is not in these numbers. It has its own [not-affected review]
 The review date, the scanner, the gate and all other exceptions are unchanged. The hosted [Security run](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52388071222) passed with the new policy on December 28, 2026, on commit `6e36335`. The other three workflows passed on the same commit.
 
 **What the gate cannot see.** It reads the package lists of Debian, Python, npm and Go. Compiled libraries inside a package are not on these lists. The largest case is Semgrep, with 26 libraries. They were [examined by hand](phase-5e1-readiness.md#libraries-inside-the-semgrep-package) on the same day.
+
+### Two SQLite advisories added on December 30, 2026
+
+OSV linked two new advisories to Debian's `sqlite3` on December 29, 2026, after the last hosted run. **The maintainer approved preparing this update for local use and CI only.** It covers no cloud use.
+
+| | `DEBIAN-CVE-2026-161338` | `DEBIAN-CVE-2026-161339` |
+| --- | --- | --- |
+| Severity | Medium: 6.9 in CVSS 4.0, 6.6 in CVSS 3.1 | Medium: 4.8 in CVSS 4.0, 4.4 in CVSS 3.1 |
+| Fault in FTS5, SQLite's text search | Use of freed memory, and writing past its end | Use of freed memory |
+| What an attack needs | SQL of the attacker's own that creates and writes FTS5 tables | SQL of the attacker's own that searches an FTS5 table |
+| Affected versions | SQLite up to 3.55.0, the newest release | The same |
+| Debian 13 | `sqlite3` 3.46.1-7+deb13u2 is [vulnerable](https://security-tracker.debian.org/tracker/CVE-2026-161338), no fix in any Debian release | The [same](https://security-tracker.debian.org/tracker/CVE-2026-161339) |
+| Repair | Only as [source code](https://github.com/sqlite/sqlite/commit/775866a8b0cc2640e487c8cea2eefb084a642273) | Only as [source code](https://github.com/sqlite/sqlite/commit/106755d1166e88aeb9bb2e97647514871af46204) |
+| Official record | [CVE-2026-161338](https://www.cve.org/CVERecord?id=CVE-2026-161338) | [CVE-2026-161339](https://www.cve.org/CVERecord?id=CVE-2026-161339) |
+
+Neither is in CISA's list of exploited flaws.
+
+**The faulty code is present.** All four images have the same library file, and it is built with FTS5. So both are accepted as open findings, not reviewed as "not affected". The question is whether anything reaches the code. The images were searched, and a separate copy of the application ran a scan, an investigation and a decision while the loaded libraries of its programs were recorded about 70 to 90 times per service.
+
+| Image | Package | Does a running program load the library? | Can FTS5 be reached? |
+| --- | --- | --- | --- |
+| `api` | `libsqlite3-0` | Yes, because one of our modules imports it | No. It opened no SQLite database |
+| `worker` | `libsqlite3-0` | Yes, for the same reason. Semgrep's own processes did not load it | No. The worker opens one [lock file](../src/tainttrace/review_store.py) and only starts and rolls back a transaction. The file has 0 bytes and no table. An add-on of `peewee` that can use FTS5 is installed. Neither our code nor Semgrep imports it |
+| `web` | `libsqlite3-0` | No | No |
+| `postgres` | `libsqlite3-0` | No. Only `gpg`, `keyboxd` and a login library are linked to it, and none of them ran | No |
+
+The package is `libsqlite3-0` 3.46.1-7+deb13u2 for `amd64` in each image. The images and bases are the ones of the Perl update above. No visitor can send SQL to any of these programs. "Not reached" is a reading of the code and one observed run, not a proof.
+
+| | Distinct advisory IDs | Entries | `api` | `worker` | `web` | `postgres` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Before | 259 | 1,176 | 224 | 231 | 219 | 502 |
+| Added | 2 | 8 | 2 | 2 | 2 | 2 |
+| **After this update** | **261** | **1,184** | **226** | **233** | **221** | **504** |
+
+| Local check on December 30, 2026 | Result |
+| --- | --- |
+| The old policy with OSV-Scanner 2.8.1 on the four images | Blocks with exactly 9 findings: these 8 entries and `less` |
+| The new policy with the unchanged gate | Passes: 1,184 open and reviewed, 0 need review, `less` reviewed as not affected |
+| Python and runtime gates | Pass |
+| Each of the 8 entries removed, one at a time | Blocks each time |
+| An unknown SQLite advisory, in each image | Blocks |
+| Another version, architecture, Debian release or package name, or one of the two in another package | Blocks |
+| January 26, 2027 | All entries block. On January 25 they still pass |
+| `less` at January 11, 2027, 00:00 UTC, with the old date, with another artifact, or without a review | Blocks |
+
+The review date, the scanner, the gate and all other exceptions are unchanged. **The hosted Security run has not confirmed this update yet.**
+
+**A limit of the gate.** Node 24.24.0 in `web` contains its own SQLite 3.54.1, which is also an affected version. The gate reads package lists and does not see it. No file of the website uses it.
 
 ## Local verification before the first hosted runs
 
