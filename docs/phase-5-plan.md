@@ -1,6 +1,6 @@
 # Phase 5 plan: containers, CI and deployment
 
-**5A and 5B are accepted. 5C is accepted for restricted local scripted use, and 5D for the same use and CI. 5E is prepared and waits for decisions. 5F is planned.**
+**5A and 5B are accepted. 5C is accepted for restricted local scripted use, and 5D for the same use and CI. 5E is prepared but deferred, and nothing ran in the cloud. 5F is next and has a [plan](phase-5f-plan.md).**
 
 Phase 5 lets someone else start TaintTrace with one command, checks every change automatically, and teaches a small, safe
 cloud deployment. It does not change how TaintTrace decides.
@@ -21,8 +21,8 @@ cloud deployment. It does not change how TaintTrace decides.
 | 5B | Three hardened images | 5A | 8.7 GB on `E:`, measured. The plan said 3 to 5 GB | CAD $0 |
 | 5C | One-command Compose application | 5B | None, measured: the disk file did not grow. At most 3 GB was allowed | CAD $0 |
 | 5D | Automated checks on GitHub | 5B and 5C for the container jobs | None locally | CAD $0 while the repository is public |
-| 5E | Cloud study, then an optional short demonstration [in Azure](phase-5e1-readiness.md) | 5C, 5D and a separate approval | 32 GB in Azure while it exists | About USD $0.18 of student credit for three hours, estimated |
-| 5F | Code quality and maintainability, after an audit | 5E | None | CAD $0 |
+| 5E | Cloud study, then an optional short demonstration [in Azure](phase-5e1-readiness.md). The study is done, the demonstration is [deferred](phase-5e1-readiness.md#deferral) | 5C, 5D and a separate approval | 32 GB in Azure while it exists | About USD $0.18 of student credit for three hours, estimated |
+| 5F | Code quality and maintainability, after an [audit](phase-5f-plan.md) | 5E finished or deferred | None | CAD $0 |
 
 Free space on December 26, 2026: 113 GB on `C:`, 321 GB on `D:`, 217 GB on `E:`. Docker already keeps its data on `E:`.
 
@@ -197,7 +197,7 @@ push that starts them. Changes to repository settings are made by the maintainer
 
 ## 5E: AWS study and optional demonstration
 
-**Azure became the preferred platform on December 28, 2026.** The [readiness document](phase-5e1-readiness.md) has the security review, the cost, the checklist and the runbook. No resource exists, and creating one needs a separate approval. The AWS design below stays as the earlier alternative.
+**Azure became the preferred platform on December 28, 2026.** The [readiness document](phase-5e1-readiness.md) has the security review, the cost, the checklist and the runbook. **On December 30, 2026 the maintainer [deferred the deployment](phase-5e1-readiness.md#deferral)**, because the price could not be confirmed. No resource was created, and creating one needs a separate approval. The AWS design below stays as the earlier alternative.
 
 **Learning goal.** Deploy, reach, observe and completely remove one small service, with least privilege and known cost.
 
@@ -257,7 +257,7 @@ and explicit approval, with a maximum cost and an end time. This plan is not tha
 
 ## 5F: code quality and maintainability
 
-The maintainer changed the content of 5F on December 28, 2026. It is now an audit of the code, followed by improvements with a clear benefit. The [roadmap](roadmap.md#phase-5f-code-quality-and-maintainability) has the scope and the rules.
+The maintainer changed the content of 5F on December 28, 2026. It is now an audit of the code, followed by improvements with a clear benefit. The [roadmap](roadmap.md#phase-5f-code-quality-and-maintainability) has the scope and the rules, and the [audit plan](phase-5f-plan.md) has the steps.
 
 The former content, the final verification, moved to the [final release](roadmap.md#final-release) with all its criteria.
 
@@ -273,4 +273,4 @@ The former content, the final verification, moved to the [final release](roadmap
 | Live model from containers | Not built. Real reviews stay native. A later relay needs its own approval | Open |
 | Smaller base images for `api` and `web` | Test distroless with an approved download, after 5D can compare scans | 5E |
 | Repository stays public | Yes, which keeps standard runners free | 5D |
-| Cloud demonstration | Azure is preferred. Architecture, quota and cost are [verified](phase-5e1-readiness.md). Open: the security decisions S1 to S3 and the approval to create resources | 5E |
+| Cloud demonstration | [Deferred](phase-5e1-readiness.md#deferral) on December 30, 2026. Azure stays the preference. The price in Denmark East is not confirmed | A later session |

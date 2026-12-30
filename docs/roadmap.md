@@ -25,8 +25,8 @@
 | 5B. Container images | Hardened images for the API, the worker and the website, hashed Linux lockfiles | Accepted for isolated local use. [Results, scan findings and limits](phase-5b-review.md) |
 | 5C. Docker Compose | One-command scripted demonstration, separate networks, own database volume, memory safeguard, risk register | Accepted for restricted local scripted demonstration use. [Results, risks and limits](phase-5c-review.md) |
 | 5D. CI | Hosted Python, frontend, browser, container and security checks | [Accepted](phase-5d-review.md#acceptance-record) on December 28, 2026 for restricted local scripted use and CI only. The deliberate hosted Frontend failure is [waived](phase-5d-review.md#waived-criterion), not met |
-| 5E. Azure demonstration | One private session of at most three hours, then complete deletion | [Prepared](phase-5e1-readiness.md), not started. The hosted check of the latest policy update, the security decisions S1 to S3, the price in Denmark East and the approval to create resources are open |
-| 5F. Code quality | Audit of structure, types, errors, unused code, efficiency and tests, then justified improvements | Planned. [Scope](#phase-5f-code-quality-and-maintainability) |
+| 5E. Azure demonstration | One private session of at most three hours, then complete deletion | **[Deferred](phase-5e1-readiness.md#deferral)** on December 30, 2026, not completed. The review and the runbook are ready, but the price could not be confirmed. Nothing was created or spent |
+| 5F. Code quality | Audit of structure, types, errors, unused code, efficiency and tests, then justified improvements | **Next.** The [audit plan](phase-5f-plan.md) waits for approval. [Scope](#phase-5f-code-quality-and-maintainability) |
 | 6. Infrastructure engineering | Local and free exercises, each with a documented purpose | Planned. [Scope](#phase-6-infrastructure-engineering) |
 | 7. Frontend and product identity | Original brand, landing page and professional investigation workspace | Planned. [Scope](#phase-7-frontend-and-product-identity) |
 | Final release | Last verification, licenses, documents, demonstrations and GitHub release | Planned. [Scope](#final-release) |
@@ -61,11 +61,13 @@ Also decided on December 28, 2026:
 - **The first public presentation is a recorded, labeled scripted demonstration.** A genuine local AI demonstration stays a goal.
 - **MIT is the preferred license**, after a review of third-party obligations. None is added yet. The [release readiness review](release-readiness.md) lists what is missing.
 
-**Now: finish 5E.** The [readiness document](phase-5e1-readiness.md) has the security review, the cost, a one-page checklist and the runbook for one private session. On December 30, 2026 a test found a [defect in the recovery after a crash](phase-5e1-readiness.md#defect-an-unfinished-case-after-a-crash). It is repaired, and the hosted Python, Frontend and Containers workflows passed with it. The Security workflow failed because of [four new SQLite advisories](phase-5e1-readiness.md#four-more-sqlite-advisories), which the maintainer then accepted for local use and CI. The hosted check of this [update](phase-5e1-readiness.md#policy-update-m4) is still open. Azure's automatic shutdown does not exist in Denmark East, so the maintainer chose [Scheduled Actions](phase-5e1-readiness.md#automatic-deallocation) instead. Its commands are complete and were tested without Azure. New advisories now follow a [weekly rhythm](../SECURITY.md#advisory-maintenance). The maintainer publishes the update, decides on S1 to S3, reads the price in the portal, approves the creation and then runs the session, before January 11, 2027. Nothing runs unattended.
+**5E is deferred.** On December 30, 2026 the portal showed no price for the two reviewed machine sizes in Denmark East, so the maintainer [deferred the cloud deployment](phase-5e1-readiness.md#deferral) without a new date. The application never ran in Azure, no resource was created, and nothing was spent. The [readiness document](phase-5e1-readiness.md) keeps the security review, the checklist, the runbook and all safeguards for a later session. The preparation was still useful: it found a [defect in the recovery after a crash](phase-5e1-readiness.md#defect-an-unfinished-case-after-a-crash), which is repaired, and it led to a [weekly rhythm](../SECURITY.md#advisory-maintenance) for new advisories.
 
-## After the Azure demonstration
+**Now: 5F.** The [audit plan](phase-5f-plan.md) is a proposal. The audit starts after the maintainer's approval and only reads. Each change after it needs its own approval.
 
-The maintainer set this order on December 28, 2026. Each phase needs its own approval and starts only after the one before it has ended.
+## After Phase 5E
+
+The maintainer set this order on December 28, 2026. Each phase needs its own approval and starts only after the one before it has ended. 5E is the exception: it is deferred, and 5F does not wait for it.
 
 ### Phase 5F: code quality and maintainability
 
@@ -116,7 +118,7 @@ TaintTrace is complete when all of this is done:
 - The complete Git history is scanned for secrets.
 - README, architecture diagrams, security notes and limits match the product.
 - Benchmark and evaluation results are reported as measured, including the missed Phase 3.2 target.
-- The scripted cloud demonstration and a real local AI demonstration are clearly told apart, with screenshots and a video.
+- The scripted demonstration and a real local AI demonstration are clearly told apart, with screenshots and a video.
 - A GitHub release is published, followed by a public announcement.
 
 **Publishing the project and hosting the application are separate decisions.** The application is built for one trusted user and is not opened to the public. The [release readiness review](release-readiness.md) lists the present gaps. Any tag or release needs the maintainer's approval.
