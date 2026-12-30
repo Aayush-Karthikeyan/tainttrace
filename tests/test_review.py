@@ -13,6 +13,7 @@ from test_investigation import ROOT, Scripted, finding, request
 from test_investigation import verdict as proposal
 
 from tainttrace import investigation, verdict
+from tainttrace import review as review_module
 from tainttrace.evidence import EvidenceIntegrityError, RepositoryEvidence
 from tainttrace.findings import Finding, SourcePosition
 from tainttrace.review import ReviewConflict, ReviewRecord, ReviewSubmission, ReviewWorkflow
@@ -126,6 +127,56 @@ def test_unbound_finding_and_unsupported_positive_need_review(tmp_path, monkeypa
     record = service.start(alert, snapshot_id="scan", scan_binding=binding, model=model)
     assert record.guard.reason == "proposal_requires_review"
     assert record.disposition == "PENDING"
+
+
+@pytest.mark.parametrize("field", ["errors", "uncertainty"])
+def test_an_incomplete_investigation_is_never_dismissed(tmp_path, monkeypatch, field):
+    """Everything else about this alert allows a dismissal, so only this check keeps it open."""
+    _, alert, binding, model = setup_query(tmp_path, monkeypatch)
+    repository = RepositoryEvidence(tmp_path)
+    record = ReviewWorkflow(repository).start(
+        alert, snapshot_id="scan", scan_binding=binding, model=model
+    )
+    assert record.guard.verdict == "FALSE_POSITIVE"
+    incomplete = record.investigation.model_copy(update={field: ("model_timeout",)})
+    result = verdict.validate_verdict(repository, incomplete, record.snapshot_sha256, binding)
+    assert (result.verdict, result.reason) == ("NEEDS_REVIEW", "incomplete_investigation")
+
+
+@pytest.mark.parametrize("change", [{"rule_id": "another-rule"}, {"cwe_ids": ("CWE-79",)}])
+def test_an_alert_of_another_rule_is_never_dismissed(tmp_path, monkeypatch, change):
+    """The scan reported the alert and the query is fixed text, but the proof covers one rule."""
+    _, alert, binding, model = setup_query(tmp_path, monkeypatch)
+    repository = RepositoryEvidence(tmp_path)
+    record = ReviewWorkflow(repository).start(
+        alert, snapshot_id="scan", scan_binding=binding, model=model
+    )
+    assert record.guard.verdict == "FALSE_POSITIVE"
+    other = alert.model_copy(update=change)
+    binding = binding.model_copy(update={"finding_hashes": (verdict._finding_hash(other),)})
+    changed = record.investigation.model_copy(update={"finding": other})
+    result = verdict.validate_verdict(repository, changed, record.snapshot_sha256, binding)
+    assert (result.verdict, result.reason) == ("NEEDS_REVIEW", "unsupported_rule")
+
+
+def test_a_source_check_that_takes_too_long_asks_a_person(tmp_path, monkeypatch):
+    _, alert, binding, model = setup_query(tmp_path, monkeypatch)
+    release = Event()
+
+    def late(*args):
+        release.wait(5)
+        return verdict.validate_verdict(*args)
+
+    monkeypatch.setattr(review_module, "validate_verdict", late)
+    monkeypatch.setattr(review_module, "_SOURCE_TIMEOUT", 0.2)
+    try:
+        record = ReviewWorkflow(RepositoryEvidence(tmp_path)).start(
+            alert, snapshot_id="scan", scan_binding=binding, model=model
+        )
+    finally:
+        release.set()
+    assert record.guard.reason == "source_verification_timeout"
+    assert record.disposition == "PENDING" and record.automated_verdict != "FALSE_POSITIVE"
 
 
 def test_review_interrupt_deferral_and_idempotent_resume(tmp_path, monkeypatch):
