@@ -61,7 +61,7 @@ Also decided on December 28, 2026:
 - **The first public presentation is a recorded, labeled scripted demonstration.** A genuine local AI demonstration stays a goal.
 - **MIT is the preferred license**, after a review of third-party obligations. None is added yet. The [release readiness review](release-readiness.md) lists what is missing.
 
-**Now: finish 5E.** The [readiness document](phase-5e1-readiness.md) has the security review, the cost, a one-page checklist and the runbook for one private session. All four workflows passed on commit `6e36335`, and no technical blocker is known. The maintainer decides S1 to S3, approves the creation and then runs the session, before January 11, 2027. Nothing runs unattended.
+**Now: finish 5E.** The [readiness document](phase-5e1-readiness.md) has the security review, the cost, a one-page checklist and the runbook for one private session. On December 30, 2026 a test found a [defect in the recovery after a crash](phase-5e1-readiness.md#defect-an-unfinished-case-after-a-crash), which should be repaired first. New advisories now follow a [weekly rhythm](../SECURITY.md#advisory-maintenance). The maintainer decides on the repair and on S1 to S3, approves the creation and then runs the session, before January 11, 2027. Nothing runs unattended.
 
 ## After the Azure demonstration
 
