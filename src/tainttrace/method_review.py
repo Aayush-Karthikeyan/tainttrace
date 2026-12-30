@@ -57,6 +57,17 @@ STEPS = ("collect_evidence", "recommend", "check_citations", "validate_verdict",
 _RUN_LOCK = Lock()
 
 
+def open_step(record: dict, collected: dict | None) -> str:
+    """Name the next step of an open case from its saved record alone."""
+    if record["guard"]:
+        return "await_review"
+    if record["investigation"]["termination_reason"]:
+        return "validate_verdict"
+    if record["investigation"]["model_history"]:
+        return "check_citations"
+    return "recommend" if collected else "collect_evidence"
+
+
 class CaseExists(ReviewConflict):
     """An investigation identifier names one case. A second start would erase its history."""
 
@@ -205,10 +216,13 @@ class MethodReviewWorkflow(ReviewWorkflow):
         record.investigation.termination_reason = reason
         return dict(_serialized(record))
 
-    def _continue_before_review(self, config: dict, next_steps: tuple[str, ...]) -> None:
-        if next_steps != ("await_review",):
+    def _open_step(self, values: dict) -> str:
+        return open_step(values["record"], values.get("collected"))
+
+    def _continue_before_review(self, config: dict, step: str) -> None:
+        if step != "await_review":
             raise ReviewConflict("This investigation is not finished. Resume it before deciding.")
-        super()._continue_before_review(config, next_steps)
+        super()._continue_before_review(config, step)
 
     def _advance(
         self, value: dict | None, config: dict, pause_after: Pause | None, progress: Progress | None
@@ -271,8 +285,7 @@ class MethodReviewWorkflow(ReviewWorkflow):
 
     def next_step(self, investigation_id: str) -> str | None:
         """The step that has not finished, or None for a closed case."""
-        state = self._graph.get_state(_thread_config(investigation_id))
-        return state.next[0] if state.next else None
+        return self._next_step(self._graph.get_state(_thread_config(investigation_id)))
 
     def resume(
         self,
@@ -286,7 +299,7 @@ class MethodReviewWorkflow(ReviewWorkflow):
             record = self.get(investigation_id)
             config = _thread_config(investigation_id)
             state = self._graph.get_state(config)
-            if not state.next or state.interrupts:
+            if self._next_step(state) is None or state.interrupts:
                 return record
             return self._advance(None, config, pause_after, progress)
 

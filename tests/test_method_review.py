@@ -1,6 +1,7 @@
 import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, suppress
 from subprocess import run
 from sys import executable
 
@@ -161,6 +162,88 @@ def test_a_killed_process_continues_from_its_last_saved_step(tmp_path, request, 
         assert service.resume(key) == record and len(server.chats) == calls
         assert service.submit(key, decision("dismiss")).disposition == "DISMISSED"
         assert [item.disposition for item in service.records()] == ["DISMISSED"]
+
+
+class Stopped(BaseException):
+    """The process is gone. No handler of the application may catch it."""
+
+
+@contextmanager
+def stop_after(service, monkeypatch, writes):
+    """The store saves this many more times. At the next write the process ends."""
+    saver, left = service._graph.checkpointer, [writes]
+
+    def limited(write):
+        def save(*args, **options):
+            if not left[0]:
+                raise Stopped
+            left[0] -= 1
+            return write(*args, **options)
+
+        return save
+
+    with monkeypatch.context() as patch:
+        patch.setattr(saver, "put", limited(saver.put))
+        patch.setattr(saver, "put_writes", limited(saver.put_writes))
+        yield
+
+
+@pytest.mark.parametrize("writes", range(2, 12))
+def test_a_run_that_stops_after_any_write_can_be_finished(tmp_path, monkeypatch, writes):
+    """The result of a step and its checkpoint are two writes. A crash can fall between them."""
+    repository, alert = make(tmp_path, BODY)
+    server, started = Ollama(), []
+    service = workflow(repository, server)
+    with stop_after(service, monkeypatch, writes), pytest.raises(Stopped):
+        service.start(alert, progress=lambda key, step: started.append(key))
+    key, asked = started[0], len(server.chats)
+    before, step = service.get(key), service.next_step(key)
+    assert before.disposition == "PENDING" and step is not None  # An open case always has a step.
+    if step != "await_review":
+        with pytest.raises(ReviewConflict, match="not finished"):
+            service.submit(key, decision("dismiss"))
+        assert len(server.chats) == asked and service.get(key) == before  # Nothing ran.
+    record = service.resume(key)
+    assert service.next_step(key) == "await_review" and record.guard is not None
+    assert len(server.chats) == asked + (not before.investigation.model_history)
+    done = service.submit(key, decision("dismiss"))
+    assert (done.disposition, len(done.human_history)) == ("DISMISSED", 1)
+    assert service.next_step(key) is None
+
+
+@pytest.mark.parametrize("action", ["retain", "dismiss", "defer"])
+def test_a_decision_is_saved_completely_or_not_at_all(tmp_path, monkeypatch, action):
+    """The tables show the checkpoint alone, so a decision without its checkpoint would be hidden."""
+    repository, alert = make(tmp_path, BODY)
+    service, finished = workflow(repository, Ollama()), False
+    for writes in range(9):
+        key = service.start(alert).investigation.investigation_id
+        with suppress(Stopped), stop_after(service, monkeypatch, writes):
+            service.submit(key, decision(action))
+            finished = True
+        place = {"configurable": {"thread_id": key, "checkpoint_ns": ""}}
+        checkpoint = service._graph.checkpointer.get_tuple(place).checkpoint
+        assert checkpoint["channel_values"]["record"] == service.get(key).model_dump(mode="json")
+        assert finished <= len(service.get(key).human_history) <= 1
+        for _ in range(2):  # The same request is safe to repeat and is recorded once.
+            again = service.submit(key, decision(action))
+            assert [event.submission for event in again.human_history] == [decision(action)]
+        assert (service.next_step(key) is None) == (action != "defer")
+        if finished:
+            return
+    pytest.fail("The decision never finished.")
+
+
+def test_a_decision_that_the_store_lost_is_not_confirmed(tmp_path, monkeypatch):
+    repository, alert = make(tmp_path, BODY)
+    service = workflow(repository, Ollama())
+    key = service.start(alert).investigation.investigation_id
+    with monkeypatch.context() as patch:
+        patch.setattr(service._graph.checkpointer, "put", lambda config, *saved: config)
+        with pytest.raises(ReviewConflict, match="was not saved"):
+            service.submit(key, decision("dismiss"))
+    assert service.get(key).disposition == "PENDING"
+    assert service.submit(key, decision("dismiss")).disposition == "DISMISSED"
 
 
 def test_a_decision_never_starts_an_unfinished_model_call(tmp_path):

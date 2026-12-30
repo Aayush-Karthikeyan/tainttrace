@@ -1,6 +1,7 @@
 """The background worker on a real PostgreSQL test database, with scripted model replies."""
 
 import _thread
+import itertools
 import json
 import threading
 import time
@@ -13,7 +14,8 @@ pytest.importorskip("alembic", reason="The database packages are not installed."
 
 import sqlalchemy as sa
 from app_support import Slow, admin, config_for, fake_scan, project_with_alert
-from test_method_review import Ollama
+from langgraph.checkpoint.postgres import PostgresSaver
+from test_method_review import Ollama, Stopped, decision
 
 from tainttrace import review_store
 from tainttrace.app import cli, jobs
@@ -193,6 +195,37 @@ def test_a_killed_worker_resumes_without_asking_the_model_again(setup, monkeypat
     row = job(setup, queued["id"])
     assert row["state"] == "done" and row["attempts"] == 2
     assert server.chats == []  # The saved model reply was reused.
+
+
+@pytest.mark.parametrize("checkpoint", range(2, 7))
+def test_a_worker_that_stops_before_a_checkpoint_is_recovered(setup, monkeypatch, checkpoint):
+    """The result of a step is saved and its checkpoint is not. The job may end only at a person."""
+    queued = queue_scan_and_alert(setup, monkeypatch)
+    save, count, server = PostgresSaver.put, itertools.count(1), Ollama()
+
+    def put(*arguments):
+        if next(count) == checkpoint:
+            raise Stopped
+        return save(*arguments)
+
+    with monkeypatch.context() as patch, pytest.raises(Stopped):
+        patch.setattr(PostgresSaver, "put", put)
+        setup.worker(server).run_once()
+    assert job(setup, queued["id"])["state"] == "running"
+    expire(setup.database, queued["id"])
+    assert setup.worker(server).run_once()
+    assert job(setup, queued["id"])["state"] == "done"
+    with setup.engine.connect() as connection:
+        case = connection.execute(sa.text(
+            "SELECT id, status, disposition FROM tainttrace.investigations"
+        )).one()  # fmt: skip
+    assert case == (queued["investigation_id"], "await_review", "PENDING")
+    with open_database_review(
+        setup.repository, database=setup.database, project=setup.project.database_key
+    ) as flow:
+        assert flow.get(str(case.id)).guard is not None
+        assert flow.submit(str(case.id), decision("dismiss")).disposition == "DISMISSED"
+    assert len(server.chats) == 1  # The model was asked once in both runs together.
 
 
 def test_a_missing_model_waits_without_an_attempt_and_then_continues(setup, monkeypatch):

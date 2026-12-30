@@ -12,7 +12,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import Command, interrupt
+from langgraph.types import Command, StateSnapshot, interrupt
 from langsmith import tracing_context
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -161,7 +161,21 @@ class ReviewWorkflow:
     def _add_first_steps(self, workflow: StateGraph) -> None:
         workflow.add_edge(START, "validate_verdict")
 
-    def _continue_before_review(self, config: dict, next_steps: tuple[str, ...]) -> None:
+    def _next_step(self, state: StateSnapshot) -> str | None:
+        """The step that has not finished, or None for a closed case.
+
+        A process can stop after the result of a step is saved and before its checkpoint is. LangGraph
+        then names no next step, although the case is open. The saved record names it instead.
+        """
+        record = state.values.get("record")
+        if state.next or record is None or record["disposition"] != "PENDING":
+            return state.next[0] if state.next else None
+        return self._open_step(state.values)
+
+    def _open_step(self, values: dict) -> str:
+        return "await_review" if values["record"]["guard"] else "validate_verdict"
+
+    def _continue_before_review(self, config: dict, step: str) -> None:
         """Finish a run that stopped before its pause, so that a decision can be applied."""
         self._graph.invoke(None, config, durability="sync")
 
@@ -256,8 +270,9 @@ class ReviewWorkflow:
             state = self._graph.get_state(config)
             if "record" not in state.values:
                 raise KeyError(investigation_id)
-            if state.next and not state.interrupts:
-                self._continue_before_review(config, state.next)
+            step = self._next_step(state)
+            if step and not state.interrupts:
+                self._continue_before_review(config, step)
             latest = self.get(investigation_id)
             for event in latest.human_history:
                 if event.submission.request_id == submission.request_id:
@@ -270,7 +285,11 @@ class ReviewWorkflow:
                 raise ReviewConflict(
                     "The review history limit was reached. Start a new investigation."
                 )
-            result = self._graph.invoke(
-                Command(resume=submission.model_dump(mode="json")), config, durability="sync"
+            # "exit" saves the decision and its checkpoint in one write, so a crash leaves both or none.
+            self._graph.invoke(
+                Command(resume=submission.model_dump(mode="json")), config, durability="exit"
             )
-        return ReviewRecord.model_validate(result["record"])
+            saved = self.get(investigation_id)
+        if all(event.submission != submission for event in saved.human_history):
+            raise ReviewConflict("The decision was not saved. Open the case again.")
+        return saved

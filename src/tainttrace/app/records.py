@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from tainttrace.app.tables import CHECKPOINTS, findings, investigations, review_events, scans
 from tainttrace.findings import Finding
+from tainttrace.method_review import open_step
 from tainttrace.review import ReviewConflict
 
 _IDS = UUID("5b0c7d0e-0d0a-4b0e-9a52-2f7c54b8e4b1")
@@ -56,16 +57,9 @@ def finding_row(scan: str, project: str, finding: dict) -> dict:
 
 def status(record: dict, collected: dict | None) -> str:
     """Name the next step, or how the case was closed, from the saved record alone."""
-    trace = record["investigation"]
     if record["disposition"] != "PENDING":
         return _CLOSED[record["disposition"]]
-    if record["guard"]:
-        return "await_review"
-    if trace["termination_reason"]:
-        return "validate_verdict"
-    if trace["model_history"]:
-        return "check_citations"
-    return "recommend" if collected else "collect_evidence"
+    return open_step(record, collected)
 
 
 def _older_facts(record: dict, origin: dict) -> dict:
