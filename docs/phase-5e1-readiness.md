@@ -1,6 +1,6 @@
 # Checkpoint 5E.1: readiness for a private Azure demonstration
 
-**Status on December 30, 2026 (UTC): not ready to deploy.** Denmark East is allowed for this subscription, and the policy update [M3](#policy-update-m3) is published with four green workflows. **New: Azure's automatic shutdown does not exist in Denmark East**, so the plan needs [another way to stop the bill](#automatic-deallocation) after three hours. A [defect in the recovery after a crash](#defect-an-unfinished-case-after-a-crash) is repaired, and the hosted workflows have not confirmed the repair yet. S1 to S3 are not accepted: the [acceptance record](#acceptance-record) waits for the maintainer. **Nothing was created in Azure, and nothing was spent.** Only the maintainer's [read-only checks](#azure-checks-by-the-maintainer) have been run there. This document follows the [Azure proposal](phase-5e-azure-proposal.md).
+**Status on December 30, 2026 (UTC): not ready to deploy.** The maintainer chose [Scheduled Actions](#automatic-deallocation) to stop the bill after three hours, and the [runbook](#3-create-the-machine-cloud-shell) now has the complete commands for it. The [repair of the recovery](#defect-an-unfinished-case-after-a-crash) is published, and the hosted Python, Frontend and Containers workflows passed with it. **The hosted Security workflow failed**, because [four more SQLite advisories](#four-more-sqlite-advisories) appeared on the same day. The policy update [M4](#policy-update-m4) for them is only a proposal. The [final text of S1 to S3](#decisions-s1-to-s3) waits for the maintainer. **Nothing was created in Azure, and nothing was spent.** Only the maintainer's [read-only checks](#azure-checks-by-the-maintainer) have been run there. This document follows the [Azure proposal](phase-5e-azure-proposal.md).
 
 ## Result
 
@@ -11,9 +11,9 @@
 | Machine | `Standard_B2als_v2`: 2 vCPU, 4 GiB, AMD x86-64 |
 | Fallback | `Standard_B2as_v2` with 8 GiB, also without a restriction in Denmark East |
 | Application code | No change for Azure. One [repair](#defect-an-unfinished-case-after-a-crash) for the recovery after a crash, which the maintainer approved on December 30, 2026 |
-| Automatic stop | **Open.** Azure's shutdown schedule is not offered in Denmark East. There are [other ways](#automatic-deallocation) |
+| Automatic stop | **[Scheduled Actions](#automatic-deallocation) deallocates the machine after three hours.** If Azure does not confirm this directly after the creation, the runbook deletes everything at once |
 | Estimated cost | **About USD 0.19, CAD 0.28**, for the whole session with setup and teardown. At most about CAD 0.43. The machine's price in this region is [an estimate](#cost) |
-| Ready to deploy? | **No.** [Six points](#blockers) are open |
+| Ready to deploy? | **No.** [Five points](#blockers) are open |
 
 ### Azure checks by the maintainer
 
@@ -31,29 +31,31 @@ All of them only read. They were made from December 28 to 30, 2026.
 | **Regions that this subscription may use** | **Denmark East is in the list** "Allowed resource deployment regions" |
 | Fallback `Standard_B2as_v2` in Denmark East | `blocked = []`, so it is not restricted |
 | Group name `tainttrace-demo` | Free. The group does not exist |
-| Services | Compute is registered. Network and DevTestLab are not |
-| **Automatic shutdown in Denmark East** | **Not available.** The service offers it in 39 regions, and Denmark East is not one of them |
+| Services | Compute is registered. Network, DevTestLab and ComputeSchedule are not |
+| Automatic shutdown in Denmark East | **Not available.** The service offers it in 39 regions, and Denmark East is not one of them |
+| **Scheduled Actions in Denmark East** | **Available.** The service offers `virtualMachinesSubmitDeallocate` in 57 regions, and Denmark East is one of them |
 
 Microsoft's [product table](https://azure.microsoft.com/en-us/explore/global-infrastructure/products-by-region/table) lists the `Basv2` machines, managed disks and public addresses as generally available in Denmark East. It lists DevTest Labs too, which provides the automatic shutdown. **The service's own answer to the maintainer is different, and it counts.** The region has [no paired region](https://learn.microsoft.com/en-us/azure/reliability/regions-list), and a session of three hours needs none.
 
 **Still open, and also read-only.** The commands are in [step 1](#1-read-only-checks-cloud-shell).
 
-1. Which of the [other ways](#automatic-deallocation) does Azure offer in Denmark East?
-2. What does the machine cost there? Microsoft's public list has no price.
+1. **The price of `Standard_B2als_v2` in Denmark East.** This is the only price that is missing. The portal shows it, and Microsoft's public list does not. It may be at most CAD 82 per month.
+2. The maintainer's role in the subscription, and the version of the Scheduled Actions interface.
 
 ## Blockers
 
 | Still open | How it is resolved |
 | --- | --- |
-| 1. **Nothing stops the machine automatically yet.** Azure's shutdown schedule does not exist in Denmark East | One read-only check, then the maintainer chooses one of the [other ways](#automatic-deallocation). Step 3 of the runbook is then completed. **Without it, nothing is created** |
-| 2. The hosted workflows have not confirmed the [repair of the recovery](#defect-an-unfinished-case-after-a-crash) yet | The maintainer reviews, commits and pushes it. All four must pass. Step 5 of the runbook then names the new commit |
-| 3. S1 to S3 need a new acceptance | The maintainer decides on the [revised record](#acceptance-record) |
-| 4. The price of the machine in Denmark East is only an estimate | The portal shows it, see [step 1](#1-read-only-checks-cloud-shell) |
-| 5. No approval to create resources | [Approval B](#checklist): a written approval with a date, an end time and a maximum of CAD 5 of credit |
-| 6. New advisories can appear on any day | The [recheck on the day](#recheck-on-the-day) must pass. For low and medium ones there is a [process for the same day](#session-day-approvals) |
+| 1. **[Four more SQLite advisories](#four-more-sqlite-advisories) stop the hosted Security workflow** | The maintainer approves [M4](#policy-update-m4) by number. Then the policy is changed, committed and pushed. All four workflows must pass on that commit, and step 5 of the runbook then names it |
+| 2. S1 to S3 need a new acceptance | The maintainer decides on the [final text](#decisions-s1-to-s3) |
+| 3. The price in Denmark East is only an estimate, and the role and the interface version are not checked | [Step 1](#1-read-only-checks-cloud-shell): one look in the portal and two read-only commands |
+| 4. No approval to create resources | [Approval B](#checklist): a written approval with a date, an end time and a maximum of CAD 5 of credit |
+| 5. New advisories can appear on any day | The [recheck on the day](#recheck-on-the-day) must pass. For low and medium ones there is a [process for the same day](#session-day-approvals) |
 
 **Resolved:**
 
+- **The way to stop the machine is chosen**, and its [commands are complete](#3-create-the-machine-cloud-shell). They were tested only [without Azure](#automatic-deallocation). The rehearsal on the day is the real test.
+- **The repair of the recovery passed** the hosted [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693001), [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720692973) and [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693021) workflows on `e477bcb`.
 - **[M3](#policy-update-m3) is published**, and all four workflows passed on December 30, 2026 on commit [`59d5046`](https://github.com/Aayush-Karthikeyan/tainttrace/commit/59d5046d5df5fae9cc73cea97b61f997b5fafc32).
 - Denmark East is allowed, the group name is free, and the fallback size has no restriction.
 - **The [two Perl advisories](phase-5d-review.md#two-perl-advisories-added-on-december-28-2026) are in the policy.** All four workflows passed with them on commit [`6e36335`](https://github.com/Aayush-Karthikeyan/tainttrace/commit/6e363352739d13ca17056e3a0cfc03996653de40), and again on `a28c92b` on December 29.
@@ -72,7 +74,7 @@ Microsoft's [product table](https://azure.microsoft.com/en-us/explore/global-inf
 
 ### Every open finding
 
-5C asks for a look at every entry before cloud work. On December 28, 2026 all 257 accepted advisories were read again in OSV: **none has a fix for Debian 13, and none was withdrawn.** All packages of the four images were then checked for entries outside that list. This found [two new ones](#two-new-perl-advisories), so 259 distinct advisories were open. They stand for 1,176 entries, because the policy lists each advisory for each affected package and image. On December 30, 2026 (UTC) OSV named [two more, for SQLite](#two-new-sqlite-advisories). Later that day the hosted check named [four more, for OpenSSL](#four-new-openssl-advisories). **That makes 265 open advisories and 1,228 entries.** The images are the ones reviewed in [5C](phase-5c-review.md#risk-register) and [5D](phase-5d-review.md#advisory-exceptions), with the same digests and pinned packages. "Not reached" is a reading of our configuration, not a proof.
+5C asks for a look at every entry before cloud work. On December 28, 2026 all 257 accepted advisories were read again in OSV: **none has a fix for Debian 13, and none was withdrawn.** All packages of the four images were then checked for entries outside that list. This found [two new ones](#two-new-perl-advisories), so 259 distinct advisories were open. They stand for 1,176 entries, because the policy lists each advisory for each affected package and image. On December 30, 2026 (UTC) OSV named [two more, for SQLite](#two-new-sqlite-advisories). Later that day the hosted check named [four more, for OpenSSL](#four-new-openssl-advisories). **That makes 265 open advisories and 1,228 entries.** At 09:00 UTC on the same day it named [four more, again for SQLite](#four-more-sqlite-advisories). They are not accepted yet. With them there would be 269 advisories and 1,244 entries. The images are the ones reviewed in [5C](phase-5c-review.md#risk-register) and [5D](phase-5d-review.md#advisory-exceptions), with the same digests and pinned packages. "Not reached" is a reading of our configuration, not a proof.
 
 | Group and number of advisories | Packages | What an attacker would need | In this deployment |
 | --- | --- | --- | --- |
@@ -83,7 +85,7 @@ Microsoft's [product table](https://azure.microsoft.com/en-us/explore/global-inf
 | Go code in `gosu`, 66 | go 65, sys 1 | `gosu` must run | PostgreSQL starts as its own user, so it never runs. A test checks this |
 | Python packages of the worker, 7 | mcp 5, wcmatch 2 | An MCP connection, or hostile file names | No MCP server or client starts. Only two fixtures are scanned |
 
-**Result:** Azure opens no new path to any of the 265. The next sections give the evidence.
+**Result:** Azure opens no new path to any of the 265, or to the four that are not accepted yet. The next sections give the evidence.
 
 ### Severity and exploitation
 
@@ -215,6 +217,24 @@ Published on December 29, 2026: `DEBIAN-CVE-2026-72896`, `-107495`, `-133887` an
 - **The machine itself** has Ubuntu's OpenSSL, see [below](#software-that-only-the-machine-uses).
 
 **Assessment:** a low risk, as part of [S1](#decisions-s1-to-s3).
+
+### Four more SQLite advisories
+
+OSV linked them to Debian on December 30, 2026 at 09:00 UTC, a quarter of an hour after the last green run. **The next hosted Security run, on `e477bcb`, [failed](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693062) in its image check.** The log needs a GitHub login. The same check with the same scanner on the development computer names exactly these four in each of the four images, and nothing else.
+
+| Advisory | Score in CVSS 4.0 and 3.1 | Fault | What an attack needs |
+| --- | --- | --- | --- |
+| [`DEBIAN-CVE-2026-162305`](https://security-tracker.debian.org/tracker/CVE-2026-162305) | 6.9 and 6.1, medium | R-Tree, an index for areas: reading past the end of a list | A crafted database, or SQL of the attacker's own |
+| [`DEBIAN-CVE-2026-162306`](https://security-tracker.debian.org/tracker/CVE-2026-162306) | 4.8 and 4.4, medium | FTS5, text search: use of freed memory | SQL of the attacker's own that also creates tables |
+| [`DEBIAN-CVE-2026-162307`](https://security-tracker.debian.org/tracker/CVE-2026-162307) | 6.9 and 6.1, medium | FTS3 and FTS4, text search: writing past the end of a buffer | A crafted database |
+| [`DEBIAN-CVE-2026-162312`](https://security-tracker.debian.org/tracker/CVE-2026-162312) | 4.8 and 4.4, medium | JSON functions: reading past the end of a buffer | SQL of the attacker's own that also lowers a memory limit |
+
+- **Affected:** every SQLite up to 3.55.0, the newest release. The repairs exist only as source code ([1](https://github.com/sqlite/sqlite/commit/ed87e3c0f2c4b880f4fdfdcef80a1e073b90d051), [2](https://github.com/sqlite/sqlite/commit/932afe8238c0ff7c665c6ec16d75119a6b361a18), [3](https://github.com/sqlite/sqlite/commit/2845f9e77b8bbea9927bc3aca028824df69145ac), [4](https://github.com/sqlite/sqlite/commit/7d7f091ddeed8278646a999fd3c3e97cd189031a)). No release and no Debian package has them, so nothing can be updated.
+- **Exploitation:** none of the four is in CISA's list.
+- **Here:** the faulty code is present, and nothing reaches it. The findings of the [earlier review](phase-5d-review.md#two-sqlite-advisories-added-on-december-30-2026) still hold: the library file is the same in all four images, and the repair of the recovery added no use of SQLite. `api` opens no SQLite database, `worker` opens one empty lock file of its own, and in the recorded run `web` and `postgres` did not load the library. Nobody can send them SQL or a database file.
+- **Not seen by the gate:** Node in `web` has its own copy, SQLite 3.54.1, with the same flaws. No file of the website uses it.
+
+**Assessment:** a low risk, like the other SQLite entries, as part of [S1](#decisions-s1-to-s3).
 
 ### Controls and their evidence
 
@@ -369,6 +389,19 @@ Nothing else changes: the policy keeps its review date of January 26, 2027, the 
 
 Nothing else changes: no end date, no other entry, and not the check itself. It passes the complete check on the local computer, and all 84 test cases with wrong, missing and expired entries gave the [expected result](phase-5d-review.md#four-openssl-advisories-added-on-december-30-2026).
 
+### Policy update M4
+
+**A proposal of December 30, 2026. The policy in this repository is unchanged**, and it changes only after the maintainer's written approval. This would be the complete change:
+
+| | Now | After M4 |
+| --- | --- | --- |
+| Accepted advisories for `libsqlite3-0` in `api`, `worker`, `web` and `postgres` | 52 in each image | 56 in each image, with `DEBIAN-CVE-2026-162305`, `-162306`, `-162307` and `-162312` |
+| Whole list | 265 advisories, 1,228 entries | 269 advisories, 1,244 entries |
+
+Nothing else would change: no end date, no other entry, and not the check itself. The proposed file was tested outside the repository with the gate's own code. The present policy blocks exactly these 16 entries, and the proposed one passes. All 41 test cases gave the expected result, most of them with a missing, wrong or expired entry that must block.
+
+**Words for the approval:** "I approve CVE-2026-162305, CVE-2026-162306, CVE-2026-162307 and CVE-2026-162312 for `libsqlite3-0` 3.46.1-7+deb13u2 in api, worker, web and postgres, for local use and CI, until January 26, 2027." The use in Azure is a separate decision, [S1](#decisions-s1-to-s3).
+
 ### Session-day approvals
 
 New advisories appear on about every second day, so one can appear on the day of the session. Without this process it would end the acceptance of S1 to S3, even if it is harmless. **The process does not weaken the check: each advisory still needs the maintainer's written approval, and the hosted Security workflow must be green.**
@@ -394,7 +427,7 @@ These advisories then belong to S1, part 1, for this one session. **If one condi
 
 ### Defect: an unfinished case after a crash
 
-**Found on December 30, 2026 (UTC) by the complete [Compose check](../scripts/check_compose.py) on the development computer, and [repaired](#the-repair) on the same day with the maintainer's approval.** The hosted workflows have not run with the repair yet. This record stays, also if a later run passes.
+**Found on December 30, 2026 (UTC) by the complete [Compose check](../scripts/check_compose.py) on the development computer, and [repaired](#the-repair) on the same day with the maintainer's approval.** The hosted [Containers workflow](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693021), which repeats this check, passed with the repair on `e477bcb`. This record stays, also if a later run passes.
 
 | Run on that day | Result |
 | --- | --- |
@@ -444,18 +477,18 @@ The [complete test suites](#what-was-checked-and-what-was-not) passed with it, e
 
 ### Decisions S1 to S3
 
-**This is the revised text for Denmark East. It is not accepted yet.** The provisional acceptance of December 29, 2026 has [ended](#acceptance-record). The decisions are recorded only here. M1, the two Perl advisories for local use and CI, is done.
+**This is the final text for the repaired application, Denmark East and Scheduled Actions. It is not accepted yet.** The provisional acceptance of December 29, 2026 has [ended](#acceptance-record). The decisions are recorded only here. M1, the two Perl advisories for local use and CI, is done.
 
 | | What is accepted | Evidence | Recommendation |
 | --- | --- | --- | --- |
-| **S1, part 1** | The 265 reviewed advisories, 1,228 entries after [M3](#policy-update-m3), stay open in the containers of this machine | No fix for Debian 13 exists. None is known to be exploited. Every critical and high one was [traced](#severity-and-exploitation), the six new ones are low or medium, for [SQLite](#two-new-sqlite-advisories) and [OpenSSL](#four-new-openssl-advisories), and Azure opens no new path. The hosted check must pass with exactly this list, or with additions from the [process for the same day](#session-day-approvals) | **Accept, after M3** |
-| **S1, part 2** | The gate does not see compiled libraries inside packages. In Semgrep's libraries, 125 known CVEs stay open, and the [bundled copies of OpenSSL](#four-new-openssl-advisories) have the new flaws too | [Examined by hand](#libraries-inside-the-semgrep-package). The vulnerable network and compression libraries are never called, no flaw is critical or known to be exploited, and the scan reads only our fixtures | **Accept**, as its own line |
-| **S2** | The not-affected review of `DEBIAN-CVE-2026-158802` also counts for this machine | The faulty function does not exist in `less` 668. The image digest is unchanged. The OSV record changed, but [the facts did not](#the-less-review) | **Accept, after M3** |
+| **S1, part 1** | The 269 reviewed advisories, 1,244 entries after [M4](#policy-update-m4), stay open in the containers of this machine | No fix for Debian 13 exists. None is in CISA's list of exploited flaws. Every critical and high one was [traced](#severity-and-exploitation). The ten new ones of December 30 are low or medium: six for SQLite ([two](#two-new-sqlite-advisories) and [four](#four-more-sqlite-advisories)) and four for [OpenSSL](#four-new-openssl-advisories). Azure opens no new path. The hosted check must pass with exactly this list, or with additions from the [process for the same day](#session-day-approvals) | **Accept, after M4** |
+| **S1, part 2** | The gate does not see compiled libraries inside packages. In Semgrep's libraries, 125 known CVEs stay open. The [bundled copies of OpenSSL](#four-new-openssl-advisories) and [Node's copy of SQLite](#four-more-sqlite-advisories) have the new flaws too | [Examined by hand](#libraries-inside-the-semgrep-package). The vulnerable network and compression libraries are never called, no flaw is critical or known to be exploited, and the scan reads only our fixtures | **Accept**, as its own line |
+| **S2** | The not-affected review of `DEBIAN-CVE-2026-158802` also counts for this machine | The faulty function does not exist in `less` 668. The image digest is unchanged. The OSV record changed, but [the facts did not](#the-less-review) | **Accept** |
 | **S3** | What no setting removes: the four known flaws in containerd and runc, the 54 known flaws in OpenSSH, the eight in the machine's [OpenSSL](#openssl-on-the-machine), an unknown flaw in SSH, Docker or the Linux kernel, and downloads with internet access during the build | **SSH:** key only, one address, and none of the 54 flaws [gives access without the key](#new-openssh-advisories). **Docker:** four known flaws wait for a new package, and [none fits this session](#software-that-only-the-machine-uses). **Kernel:** an attacker must first control a container, which has no rights. **Build:** images by digest, packages by checksum, Azure's internal addresses blocked | **Accept** |
 
-**Limits of all four lines:** one machine in Denmark East, one session of at most three hours, our fixtures and scripted answers only, SSH from one address, and an active guard. Nobody opens `psql` in the container. They end with the deletion of the machine, and at the latest on **January 11, 2027 at 00:00 UTC**. The dates for local use and CI stay as they are.
+**Limits of all four lines:** one machine in Denmark East with a confirmed automatic deallocation, one session of at most three hours, the repaired application, our fixtures and scripted answers only, SSH from one address, and an active guard. Nobody opens `psql` in the container. They end with the deletion of the machine, and at the latest on **January 11, 2027 at 00:00 UTC**. The dates for local use and CI stay as they are.
 
-**They end earlier** if a new critical or high advisory appears, a fix for Debian 13 is published, an entry joins CISA's list, an image digest, the Semgrep version, the CI policy or the OSV record of `less` changes, or the recheck names a library advisory that is not in this document. The only exception for the CI policy is an addition through the [process for the same day](#session-day-approvals).
+**They end earlier** if a new critical or high advisory appears, a fix for Debian 13 is published, an entry joins CISA's list, an image digest, the Semgrep version, the application code, the CI policy or the OSV record of `less` changes, or the recheck names a library advisory that is not in this document. The only exception for the CI policy is an addition through the [process for the same day](#session-day-approvals).
 
 **Why accept:** no path leads from the internet to the containers, no entry is known to be exploited, and the machine holds nothing private. **If one line is refused, do not deploy.** 5E can then end with this study.
 
@@ -465,13 +498,14 @@ The [complete test suites](#what-was-checked-and-what-was-not) passed with it, e
 | --- | --- |
 | State | **Waiting for the maintainer.** The provisional acceptance of December 29, 2026 ended by two of its own conditions: the OSV record of `less` changed, and a new high advisory appeared, for OpenSSH. Without a new acceptance, nothing may be deployed |
 | To accept | S1 part 1, S1 part 2, S2 and S3, as written above |
-| New since December 29 | The region Denmark East, two medium [SQLite advisories](#two-new-sqlite-advisories), four low [OpenSSL advisories](#four-new-openssl-advisories) in the containers and eight on the [machine](#openssl-on-the-machine), the [process for the same day](#session-day-approvals), the renewed [`less` review](#the-less-review) and 54 [OpenSSH flaws](#new-openssh-advisories), one of them high. The [four flaws](#software-that-only-the-machine-uses) in containerd and runc are the same |
-| Takes effect | When [M3](#policy-update-m3) is published and the hosted Security workflow passes with exactly the 265 advisories. A later change of the policy ends the acceptance, except an addition through the [process for the same day](#session-day-approvals) |
+| Application | The version with the [repair of the recovery](#the-repair). Step 5 of the runbook names the exact commit |
+| New since December 29 | The region Denmark East, [Scheduled Actions](#automatic-deallocation), the repair of the recovery, six medium SQLite advisories ([two](#two-new-sqlite-advisories) and [four](#four-more-sqlite-advisories)), four low [OpenSSL advisories](#four-new-openssl-advisories) in the containers and eight on the [machine](#openssl-on-the-machine), the [process for the same day](#session-day-approvals), the renewed [`less` review](#the-less-review) and 54 [OpenSSH flaws](#new-openssh-advisories), one of them high. The [four flaws](#software-that-only-the-machine-uses) in containerd and runc are the same |
+| Takes effect | When [M4](#policy-update-m4) is published and all four hosted workflows pass with exactly the 269 advisories. A later change of the policy ends the acceptance, except an addition through the [process for the same day](#session-day-approvals) |
 | Purpose | One private Azure demonstration of at most three hours |
 | End | The deletion of the machine, or one of the conditions above, and at the latest January 11, 2027 at 00:00 UTC |
 | Unchanged | The x64 machine and its size, all security controls, all early-end conditions except the one addition above, all limits except the region, and the review dates for local use and CI |
-| Money | CAD 0 of personal spending, and at most CAD 5 of student credit for the session. The budget only sends alerts and is not a cap. The spending limit must be `On` |
-| Evidence | Commit `a28c92b` and the [rechecks of December 30, 2026](#what-was-checked-and-what-was-not). Four passed, and the hosted one must be repeated after M3. All five must pass again on the day of the session |
+| Money | CAD 0 of personal spending, and at most CAD 5 of student credit is planned for the session. **CAD 5 is not a guaranteed limit:** the budget only sends alerts. If the automatic deallocation fails and nobody deletes the group, more credit is used. The spending limit must be `On`, and it prevents personal costs |
+| Evidence | Commit `e477bcb`, the [tests of the repair](#the-repair), and the [rechecks of December 30, 2026](#what-was-checked-and-what-was-not). Four of the five rechecks passed. The hosted one failed and must be repeated after M4. All five must pass again on the day of the session |
 | Not allowed by this | Creating resources, which needs [Approval B](#checklist). A second session, public access, other source code or a real AI model |
 
 ## Cost
@@ -486,7 +520,7 @@ List prices from the [Azure Retail Prices API](https://learn.microsoft.com/en-us
 | Public address | 0.005 per hour | 0.015 | 0.015 |
 | Disk, 32 GB Standard SSD (E4) | 2.40 per month | 0.010 | 0.010 |
 | Disk operations, about 200,000 | 0.002 per 10,000 | 0.040 | 0.040 |
-| Data transfer, metrics, network rules, automatic deallocation | [First 100 GB out](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) and basic metrics are free. No price expected for the others | 0 | 0 |
+| Data transfer, metrics, network rules, automatic deallocation | [First 100 GB out](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) and basic metrics are free. Microsoft publishes no price for the others | 0 | 0 |
 | **Total** | | **0.19, about CAD 0.28** | **0.30, about CAD 0.43** |
 
 | Time that the resources exist | `B2als_v2` compute only | `B2als_v2` total | `B2als_v2` total at the highest price | `B2as_v2` total |
@@ -498,14 +532,14 @@ List prices from the [Azure Retail Prices API](https://learn.microsoft.com/en-us
 
 **When things go wrong:**
 
-- A forgotten running machine would use CAD 5 of credit after about 2.7 days, or after 1.6 days at the highest price. The [automatic deallocation](#automatic-deallocation) must stop this after three hours, and it is still open.
+- A forgotten running machine would use CAD 5 of credit after about 2.7 days, or after 1.6 days at the highest price. The [automatic deallocation](#automatic-deallocation) stops this after three hours.
 - After a deallocation, the disk and address still cost about CAD 0.28 per day until they are deleted.
 - Even if Azure charged a whole month for the disk, the session would stay below CAD 4.
 - **A budget alert does not stop spending**, and cost data arrives hours later. The spending limit is what protects against personal charges: with `On`, Azure [disables the services](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/spending-limit) when the credit is used up. Do not upgrade the subscription.
 
 ## Automatic deallocation
 
-**A proposal of December 30, 2026. Nothing was registered or created, and no command of it was tried in Azure.** The plan needs something in Azure that stops the bill after three hours, even if the computer, the network or the maintainer fails. Azure's [automatic shutdown](https://learn.microsoft.com/en-us/azure/virtual-machines/auto-shutdown-vm) cannot do it, because its service is not offered in Denmark East. Microsoft does not document that a schedule from another region would work, so this plan does not rely on one.
+**The maintainer chose Scheduled Actions on December 30, 2026, subject to the price and the permission.** Nothing was registered or created for it, and none of its commands has run in Azure. The plan needs something in Azure that stops the bill after three hours, even if the computer, the network or the maintainer fails. Azure's [automatic shutdown](https://learn.microsoft.com/en-us/azure/virtual-machines/auto-shutdown-vm) cannot do it, because its service is not offered in Denmark East.
 
 **Shutting down Ubuntu does not stop the bill. Only a deallocation or the deletion does:**
 
@@ -518,26 +552,43 @@ List prices from the [Azure Retail Prices API](https://learn.microsoft.com/en-us
 
 A timer inside Ubuntu would therefore look like a stop and save nothing.
 
-| Way | How it works | Additional cost | Still open, or against it |
-| --- | --- | --- | --- |
-| **1. Scheduled Actions**, first choice | One order to Azure: "deallocate this machine at this time" ([announcement](https://techcommunity.microsoft.com/blog/azurecompute/announcing-general-availability-of-scheduled-actions-for-azure-virtual-machines/4470797), [reference](https://learn.microsoft.com/en-us/rest/api/computeschedule/scheduled-actions/virtual-machines-submit-deallocate)). Azure repeats it after temporary errors, shows its [state](https://learn.microsoft.com/en-us/rest/api/computeschedule/scheduled-actions/virtual-machines-get-operation-status) and can cancel it. It needs no new resource, no identity and no program | **None expected.** Microsoft's price list has no entry for it, but its pages also do not say "free" | Is it offered in Denmark East? One [read-only check](#1-read-only-checks-cloud-shell) answers this |
-| **2. A Logic App** (Consumption), second choice | A [timer with a start time](https://learn.microsoft.com/en-us/azure/connectors/connectors-native-recurrence) asks Azure to deallocate the machine. It uses [its own identity](https://learn.microsoft.com/en-us/azure/logic-apps/authenticate-with-managed-identity), with a role for this one machine only | Practically none. The first 4,000 [built-in steps](https://learn.microsoft.com/en-us/azure/logic-apps/logic-apps-pricing) are free, and each further one costs USD 0.000033 | One more resource and one role assignment, so more can go wrong. Prices for Denmark East exist |
-| **3. Another region** that the subscription allows and that has the automatic shutdown | As planned before | That region's prices | Size, quota, price and region are checked again, and S1 to S3 need a new text |
+**Scheduled Actions takes an order: "deallocate this machine at this time".** It needs no new resource, no program and no Azure rights on the machine. The runbook sends the orders with `az rest` to Microsoft's stable [interface](https://learn.microsoft.com/en-us/rest/api/computeschedule/scheduled-actions/virtual-machines-submit-deallocate), version `2025-05-01`. The separate [extension](https://learn.microsoft.com/en-us/cli/azure/computeschedule) for Azure CLI is only a preview.
 
-**Not suitable:**
+| Question | Finding on December 30, 2026 |
+| --- | --- |
+| Is it offered in Denmark East? | **Yes**, by Azure's answer to the maintainer |
+| What does it cost? | **No charge was found, but Microsoft does not write "free" either.** The [announcement](https://techcommunity.microsoft.com/blog/azurecompute/announcing-general-availability-of-scheduled-actions-for-azure-virtual-machines/4470797), the [notice](https://azure.microsoft.com/en-us/updates?id=530797) and the [reference](https://learn.microsoft.com/en-us/rest/api/computeschedule/) name no price, and Microsoft's price list has no entry for it. A charge would be taken from the credit. The maintainer looks at the cost on the next day |
+| Does it work with the student offer? | **No restriction was found.** The [offer](https://azure.microsoft.com/en-us/pricing/offers/ms-azr-0170p/) allows the credit for most Azure products, and its exceptions do not name this service. The first order on the day gives the final answer |
+| Which rights does it need? | [Rights](https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute) that the roles [Owner and Contributor](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/privileged) include. [Step 1](#1-read-only-checks-cloud-shell) shows the maintainer's role |
+| Which times are possible? | Only UTC, and at most [14 days ahead](https://github.com/Azure/azure-cli-extensions/blob/main/src/computeschedule/README.md) |
+| What happens after a temporary error? | Azure tries again. Our orders allow three more attempts within 75 minutes, the values of Microsoft's [own tests](https://github.com/Azure/azure-cli-extensions/tree/main/src/computeschedule/azext_computeschedule/tests/latest/recordings) |
 
-- **Azure Automation:** student subscriptions may use it [in six regions only](https://learn.microsoft.com/en-us/azure/automation/automation-subscription-limits-faq), not in Denmark East, and its free minutes are [not offered with a fixed credit](https://azure.microsoft.com/en-us/pricing/details/automation/).
-- **A timer in Cloud Shell or on the computer:** Cloud Shell [ends after 20 minutes without input](https://learn.microsoft.com/en-us/azure/cloud-shell/overview), and the computer is one of the things that can fail.
-- **A program on the machine that deallocates it:** it needs a working Ubuntu, and the machine would get rights in Azure. It has none today, and that is one of its protections.
-- **The budget:** it only sends alerts, hours later.
+**The success code 200 does not mean that Azure took the order.** If another order for the same machine is less than about an hour away, Azure refuses the new one, answers with 200 all the same, and shows the older order. [A user reported this](https://learn.microsoft.com/en-us/answers/questions/6043550/compute-schedule-returns-operationconflict-when-tw), and Microsoft's support advises to check each answer for its own error. The hour is an observation, not a documented rule. So the runbook accepts an order only if the answer names no error, the kind `Deallocate`, a waiting state, a number, and exactly the ordered time.
 
-**Rules for every way:**
+**What [step 3](#3-create-the-machine-cloud-shell) does in one piece:**
 
-1. **No confirmed automatic deallocation, no Approval B and no machine.**
-2. The maintainer deletes everything at 2:30. The deallocation at 3:00 is only a safety net, and the group must be deleted after it too.
-3. The spending limit stays `On`. Only it protects against personal costs: when the credit is used up, Azure [stops and deallocates the machines](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/spending-limit).
-4. **A rehearsal on the day, directly after the creation.** The chosen way deallocates the machine a few minutes later, and the portal must show "Stopped (deallocated)". Then the machine is started again, and the real time is set. If anything is in doubt, everything is deleted. The rehearsal takes about ten minutes of the three hours, and the times of the checklist are adapted to it.
-5. Registering the service is free, but it changes the subscription. It belongs to Approval B.
+1. It creates the machine, and directly afterwards it orders the deallocation for the end of the three hours.
+2. **Rehearsal:** a second order, three minutes ahead, must really deallocate the machine. Azure must report `Succeeded`, and the machine must show `VM deallocated`. A machine that is only stopped is still billed, so that does not count.
+3. It starts the machine again and checks that the first order is still there. Only then does it print `OK`.
+4. **If any of this fails, comes too late or looks different, it deletes the whole group at once, without a question.** It tries up to three times and checks the result. If the group still exists, it deallocates the machine and prints `NOT DELETED`. The maintainer then deletes the group in the portal.
+
+Later, `check_stop` shows the order at any time, also in a new session. The order is cancelled only after the deletion. While the group exists, the command refuses to cancel it.
+
+**What remains:**
+
+- The rehearsal shows that Azure carries out an order for this machine. It does not show that for an order three hours ahead.
+- For about a minute after the creation there is no confirmed order yet. If Cloud Shell closes in that minute, the maintainer opens it again and deletes the group.
+- **The maintainer still deletes everything at 2:30.** The deallocation is only a safety net. After it, the disk and address cost money until the group is deleted.
+
+**Rules:**
+
+1. No confirmed automatic deallocation, no machine.
+2. The spending limit stays `On`. Only it protects against personal costs: when the credit is used up, Azure [stops and deallocates the machines](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/spending-limit). The budget only sends alerts, hours later.
+3. Registering the service changes the subscription. It costs nothing, and it belongs to Approval B.
+
+**Tested on December 30, 2026, without Azure.** The commands of step 3 ran in a container without a network against a stand-in for Azure CLI. It checks every request against [Microsoft's definition](https://github.com/Azure/azure-rest-api-specs/tree/main/specification/computeschedule/resource-manager/Microsoft.ComputeSchedule/ComputeSchedule/stable/2025-05-01), answers in the form of Microsoft's recorded answers, and has a simulated clock. In all 60 scenarios the end was a confirmed order, no machine, or the loud `NOT DELETED`. Then 13 damaged versions were tried, each without one of the protections, and the scenarios noticed every one. **This does not prove how the real Azure behaves.**
+
+**If Scheduled Actions does not work on the day,** everything is deleted and the session ends. The second choice would be a [Logic App](https://learn.microsoft.com/en-us/azure/connectors/connectors-native-recurrence) with [its own identity](https://learn.microsoft.com/en-us/azure/logic-apps/authenticate-with-managed-identity) and a role for this one machine. It needs its own commands and a new review. Not suitable are Azure Automation, which student subscriptions may use [in six regions only](https://learn.microsoft.com/en-us/azure/automation/automation-subscription-limits-faq), a timer in Cloud Shell, which [ends after 20 minutes without input](https://learn.microsoft.com/en-us/azure/cloud-shell/overview), and a program on the machine, which would need rights in Azure.
 
 ## Will it fit?
 
@@ -547,7 +598,7 @@ A timer inside Ubuntu would therefore look like a stop and save nothing.
 | Website production build | 0.5 GB for the programs. It also passed with a limit of 1 GB | Measured |
 | npm and pip installation, image export | Less than 2 GB | Estimate. A 2 GB swap file covers it |
 | Disk | About 13 of 32 GB | Partly measured |
-| Time from creation to a running application | About one hour | Estimate |
+| Time from creation to a running application | About 70 minutes, with the rehearsal | Estimate |
 
 Free machines have 1 GB of memory and do not fit. The application code does not change: the tunnel ends at `127.0.0.1:3000` on both sides, so the Host and Origin checks work as they are.
 
@@ -560,17 +611,17 @@ The whole session on one page. "Line" means a line of this list, and "step" mean
 | 1 | Any day before | **Approval:** decide [S1, S2 and S3](#decisions-s1-to-s3) in writing | All lines are accepted |
 | 2 | Same day, at most 4 hours before | **Check:** the [recheck](#recheck-on-the-day) | All five results are as expected, if needed after a [session-day approval](#session-day-approvals) |
 | 3 | | Plan four hours at the computer. Stop the local application. Keep a VPN as it is, on or off | Nobody has to leave during lines 7 to 14 |
-| 4 | | **Approval A:** sign in and run [step 1](#1-read-only-checks-cloud-shell). It only reads | The spending limit is `On`, the region is allowed, the chosen [automatic deallocation](#automatic-deallocation) is offered there, the size is free, the price is not above the limit in step 1, and the group does not exist |
+| 4 | | **Approval A:** sign in and run [step 1](#1-read-only-checks-cloud-shell). It only reads | The spending limit is `On`, the region is allowed, Scheduled Actions is offered there, the role is Owner or Contributor, the size is free, the price is not above the limit in step 1, and the group does not exist |
 | 5 | | Make the SSH key, [step 2](#2-ssh-key-pc) | The key and your address are noted |
 | 6 | | **Approval B:** allow the creation in writing, with date, end time and CAD 5 at most | Lines 1 to 5 are done |
-| 7 | 0:00 | Create the rules and then the machine, [step 3](#3-create-the-machine-cloud-shell). Billing starts | **Check:** the [automatic deallocation](#automatic-deallocation) passed its rehearsal and is set for the right time, one rule allows one address, no identity |
-| 8 | 0:10 | Log in, install the guard and then Docker, [step 4](#4-guard-and-docker-pc-then-machine) | **Check:** the fingerprint is the same, the SSH settings are as reviewed, and Docker's key test prints `1` |
-| 9 | 0:25 | Build and test, then close the way out, [step 5](#5-build-and-check-machine) | **Check:** `containers are blocked`, and `0 problems` |
-| 10 | 1:00 | **Approval C:** start the application, [step 6](#6-start-machine) | **Check:** `internet closed`, SSH settings as reviewed, all services healthy, only port 22 open to all, `finished, 6 containers` and no `PROBLEM` |
-| 11 | 1:10 | Open the tunnel, [step 7](#7-use-it-pc) | **Check:** port 3000 is `False` from outside, and the page says "Scripted demonstration" |
+| 7 | 0:00 | Create the rules and then the machine, [step 3](#3-create-the-machine-cloud-shell). Billing starts. The machine is deallocated once as a rehearsal and started again | **Check:** the last line is `OK`, one rule allows one address, no identity |
+| 8 | 0:15 | Log in, install the guard and then Docker, [step 4](#4-guard-and-docker-pc-then-machine) | **Check:** the fingerprint is the same, the SSH settings are as reviewed, and Docker's key test prints `1` |
+| 9 | 0:30 | Build and test, then close the way out, [step 5](#5-build-and-check-machine) | **Check:** `containers are blocked`, and `0 problems` |
+| 10 | 1:05 | **Approval C:** start the application, [step 6](#6-start-machine) | **Check:** `check_stop` says `OK`, `internet closed`, SSH settings as reviewed, all services healthy, only port 22 open to all, `finished, 6 containers` and no `PROBLEM` |
+| 11 | 1:15 | Open the tunnel, [step 7](#7-use-it-pc) | **Check:** port 3000 is `False` from outside, and the page says "Scripted demonstration" |
 | 12 | Until 2:30 | Demonstrate and write down the results | |
 | 13 | **2:30** | **Approval D:** read the list, then delete everything, [step 8](#8-delete-everything-cloud-shell) | The list has only the [planned resources](#resources) |
-| 14 | 2:45 | **Check:** nothing is left | `false`, and at most `NetworkWatcherRG` remains |
+| 14 | 2:45 | **Check:** nothing is left | `false`, the order is `Cancelled`, and at most `NetworkWatcherRG` remains |
 | 15 | Next day and a week later | **Check:** the final cost. Delete the two key files | Below CAD 1 is expected |
 
 **If the application does not run at 1:45, delete everything** and look for the reason without a running bill. The automatic deallocation at 3:00 is only a safety net.
@@ -578,7 +629,7 @@ The whole session on one page. "Line" means a line of this list, and "step" mean
 **Words for the approvals:**
 
 - For line 1: "I accept S1, S2 and S3 as written, for one session."
-- For line 6: "I approve creating the listed resources on (date), from (time) until (time) at the latest, with (way) as the automatic deallocation, for at most CAD 5 of student credit."
+- For line 6: "I approve registering Network and ComputeSchedule and creating the listed resources on (date), from (time) until (time) at the latest, with Scheduled Actions as the automatic deallocation, for at most CAD 5 of student credit. If the deallocation is not confirmed, everything is deleted at once without asking me again."
 
 ## Runbook
 
@@ -590,7 +641,7 @@ Three places are used. **Cloud Shell** means Bash at [shell.azure.com](https://s
 | --- | --- |
 | Machine, disk, network card | `tainttrace-vm`, `tainttrace-disk`, `tainttrace-vmVMNic` |
 | Network, rules, public address | `tainttrace-vnet`, `tainttrace-nsg`, `tainttrace-ip` |
-| Automatic deallocation | Open. The [first choice](#automatic-deallocation) creates no resource |
+| Automatic deallocation | No resource. The orders are kept by Scheduled Actions, and the group carries the number of the first one as a tag |
 
 Azure may also create the group `NetworkWatcherRG` by itself. [It has no charge](https://learn.microsoft.com/en-us/azure/network-watcher/network-watcher-create) and may stay.
 
@@ -684,18 +735,31 @@ az policy assignment list --disable-scope-strict-match \
 
 Expected: the list contains `denmarkeast`. If it prints only `[]`, look in the portal under **Policy**, **Assignments**, **Allowed resource deployment regions**. **If Denmark East is missing, stop.**
 
-**Automatic deallocation.** These two commands ask whether the first and the second [choice](#automatic-deallocation) exist in Denmark East. They register nothing.
+**Automatic deallocation.** On December 30, 2026 Azure answered that it offers the service in Denmark East. This shows it again, with the version of the interface that the runbook uses:
 
 ```bash
-az provider show --namespace Microsoft.ComputeSchedule \
-  --query "{state:registrationState, timer:resourceTypes[?contains(resourceType, 'SubmitDeallocate')].{type:resourceType, regions:length(locations), denmarkEast:contains(locations, 'Denmark East')}}" --output json
-az provider show --namespace Microsoft.Logic \
-  --query "{state:registrationState, workflows:resourceTypes[?resourceType=='workflows'].{regions:length(locations), denmarkEast:contains(locations, 'Denmark East')}}" --output json
+az provider show --namespace Microsoft.ComputeSchedule --output table \
+  --query "resourceTypes[?starts_with(resourceType, 'locations/virtualMachines')].{order:resourceType, denmarkEast:contains(locations, 'Denmark East'), version:contains(apiVersions, '2025-05-01')}"
 ```
 
-`denmarkEast: true` means that this way is possible. `NotRegistered` is no problem here. `false`, an empty list or an error means that it is not possible, or that the answer must be looked at first. **If both ways are not possible, stop.**
+The lines for `SubmitDeallocate`, `GetOperationStatus` and `CancelOperations` must say `True` twice. **Otherwise stop.** The service does not have to be registered yet.
 
-**Price.** In the portal, open the page for a new virtual machine, choose Denmark East and look at the list of sizes. Then close the page without creating anything. **Continue only if `B2als_v2` costs at most CAD 82 per month**, which is USD 0.0787 per hour. A higher price needs a new cost estimate.
+**Role.** This shows the roles in the subscription, without a name, an address or an ID:
+
+```bash
+az role assignment list --include-inherited --fill-principal-name false --query "[].{role:roleDefinitionName, kind:principalType}" --output table
+```
+
+Expected: a line with `Owner` or `Contributor`, and `User`. If there are several people or no line at all, [look in the portal](https://learn.microsoft.com/en-us/azure/role-based-access-control/check-access): the subscription, **Access control (IAM)**, **View my access**. **Without one of the two roles, stop.**
+
+**Price.** Only the portal can show it. Nothing is created:
+
+1. Open **Virtual machines** and **Create**, and choose the normal Azure virtual machine.
+2. Choose the student subscription and the region **Denmark East**.
+3. At **Size**, open **See all sizes**, search for `B2als_v2` and write down the cost per month with its currency. For the fallback, do the same with `B2as_v2`.
+4. Close the page. **Do not go to "Review + create".**
+
+**Continue only if `B2als_v2` costs at most CAD 82 per month**, which is USD 0.0787 per hour. `B2as_v2` may cost at most twice as much. A higher price needs a new estimate. **If the portal shows no price, stop too.**
 
 ### 2. SSH key (PC)
 
@@ -709,39 +773,126 @@ A VPN must stay in the same state, on or off, for the whole session. Otherwise t
 
 ### 3. Create the machine (Cloud Shell)
 
-**Do not run this step yet. It is not complete.** The commands for the automatic shutdown were removed, because they cannot work in Denmark East. The commands for the [new way](#automatic-deallocation) follow after the maintainer's choice. Until then there is no Approval B.
+**Approval B.** Stay at the window during this step. It takes about 20 minutes, and Cloud Shell closes after 20 minutes without input. **If it closes before the last line, or if you stop a command yourself, open a new session, paste block 1 and enter `delete_all`.** All times are UTC.
 
-**Approval B.** Registering a service costs nothing, but it can take some minutes. Do it first.
+**Block 1: the commands for the automatic deallocation.** It only defines them and changes nothing. **Paste it again in every new session.**
 
 ```bash
-az provider register --namespace Microsoft.Network --wait
+RG=tainttrace-demo; LOC=denmarkeast; VM=tainttrace-vm; declare -a SEEN
+AZURE="https://management.azure.com/subscriptions/{subscriptionId}/providers/Microsoft.ComputeSchedule/locations/$LOC/virtualMachines"
+# Sends one request to Scheduled Actions, and reads error, kind, state, time and number of the order from the answer.
+ask() {
+  read -r ERROR KIND STATE TIME ORDER < <(az rest --method post --url "$AZURE$1?api-version=2025-05-01" \
+    --body "{$2, \"correlationid\": \"$(</proc/sys/kernel/random/uuid)\"}" --output tsv \
+    --query "results[].[errorCode || operation.resourceOperationError.errorCode || 'none', operation.opType, operation.state, operation.deadline, operation.operationId]")
+}
+machine() { az vm show --show-details --resource-group "$RG" --name "$VM" --query powerState --output tsv; }
+# Orders the deallocation for the time $1. It succeeds only if the answer confirms exactly this order.
+order_stop() {
+  local id body
+  id=$(az vm show --resource-group "$RG" --name "$VM" --query id --output tsv)
+  printf -v body '"schedule": {"deadline": "%s", "deadlineType": "InitiateAt", "timezone": "UTC"}, "resources": {"ids": ["%s"]},
+    "executionParameters": {"retryPolicy": {"retryCount": 3, "retryWindowInMinutes": 75}}' "$1" "$id"
+  ask SubmitDeallocate "$body"
+  [[ "$ORDER" == *-*-*-*-* ]] && SEEN+=("$ORDER")
+  echo "order for $1: ${STATE:-no answer}, error: ${ERROR:-unknown}"
+  [[ "$ERROR" == none && "$KIND" == Deallocate && "$STATE" =~ ^(PendingScheduling|Scheduled)$ &&
+    "$ORDER" == *-*-*-*-* && $(date -d "$TIME" +%s) == $(date -d "$1" +%s) ]]
+}
+# The rehearsal: an order for three minutes from now must really deallocate the machine within ten minutes.
+test_stop() {
+  local when end id now
+  when=$(date -u -d '+3 minutes' +%Y-%m-%dT%H:%M:%SZ); end=$(($(date +%s) + 600))
+  order_stop "$when" || return 1
+  id=$ORDER
+  while (($(date +%s) < end)); do
+    sleep 30
+    ask GetOperationStatus "\"operationIds\": [\"$id\"]"; now=$(machine)
+    echo "$(date -u +%T) UTC: rehearsal ${STATE:-no answer}, ${now:-no answer}"
+    [[ "$STATE/$now" == "Succeeded/VM deallocated" ]] && return 0
+    [[ "$STATE" =~ ^(Failed|Cancelled|Blocked)$ ]] && return 1
+  done
+  return 1
+}
+# Is the order in place? Its number and time are read from the group, so this also works in a new session.
+check_stop() {
+  local now
+  read -r STOP OFF < <(az group show --name "$RG" --query '[[tags.stoporder, tags."delete-after"]]' --output tsv)
+  ask GetOperationStatus "\"operationIds\": [\"$STOP\"]"; now=$(machine)
+  echo "$(date -u +%T) UTC: order for ${OFF:-unknown}: ${STATE:-no answer}, error: ${ERROR:-unknown}, ${now:-no answer}"
+  if [[ "$ERROR" == none && "$KIND" == Deallocate && $(date -d "$TIME" +%s) == $(date -d "$OFF" +%s) ]]; then
+    case "$STATE/$now" in
+      PendingScheduling/* | Scheduled/* | PendingExecution/* | Executing/* | "Succeeded/VM deallocated") echo OK; return 0 ;;
+    esac
+  fi
+  echo "PROBLEM: the automatic deallocation is not in place."; return 1
+}
+# Cancels the order $1, but only after the deletion. Otherwise nothing would stop the machine.
+cancel_stop() {
+  [[ $(az group exists --name "$RG") == false ]] || { echo "not cancelled, because the group still exists"; return 1; }
+  ask CancelOperations "\"operationIds\": [\"$1\"]"
+  echo "order $1: ${STATE:-no answer}"
+}
+# Deletes the whole group at once, without a question, and checks that it is gone.
+delete_all() {
+  local try id
+  echo "Deleting the whole group $RG now."
+  for try in 1 2 3; do
+    az group delete --name "$RG" --yes
+    if [[ $(az group exists --name "$RG") == false ]]; then
+      echo "The group is deleted."; for id in "${SEEN[@]}"; do cancel_stop "$id"; done; return 0
+    fi
+    az vm deallocate --resource-group "$RG" --name "$VM"
+  done
+  echo "NOT DELETED. Delete the group $RG in the portal now."; return 1
+}
 ```
 
-Fill in the first two lines.
+| Command | What it does |
+| --- | --- |
+| `order_stop TIME` | Orders the deallocation, and fails if the answer does not confirm exactly this order |
+| `test_stop` | The rehearsal |
+| `check_stop` | Shows the order and the machine, and ends with `OK` or `PROBLEM` |
+| `cancel_stop NUMBER` | Cancels an order, but only after the group is deleted |
+| `delete_all` | Deletes the group at once, without a question, and checks it. **This is also the emergency command** |
+
+**Block 2: the services.** Registering costs nothing, but it can take some minutes.
+
+```bash
+for p in Network ComputeSchedule; do az provider register --namespace "Microsoft.$p" --wait; done
+for p in Compute Network ComputeSchedule; do az provider show --namespace "Microsoft.$p" --query "[[namespace, registrationState]]" --output tsv; done
+```
+
+All three lines must end with `Registered`. Otherwise stop. There is no machine yet.
+
+**Block 3: your values.** Fill in the first two lines. For the fallback size, write `Standard_B2as_v2` in the third. The three hours start here.
 
 ```bash
 MY_IP=""       # from step 2
 PUBLIC_KEY=""  # from step 2, the whole line
-RG=tainttrace-demo
-LOC=denmarkeast
-VM=tainttrace-vm
 SIZE=Standard_B2als_v2
-OFF=$(date -u -d '+3 hours' +%Y-%m-%dT%H:%MZ)
+OFF=$(date -u -d '+3 hours' +%Y-%m-%dT%H:%M:%SZ)
 TAGS="project=tainttrace owner-role=maintainer delete-after=$OFF"
 [[ "$MY_IP" =~ ^[0-9]+(\.[0-9]+){3}$ && "$PUBLIC_KEY" == ssh-ed25519* ]] && echo "values are set, latest end $OFF" || echo "STOP: fill in the values"
 ```
 
+**Block 4: the group and the rules.** They cost nothing.
+
 ```bash
-az group create --name "$RG" --location "$LOC" --tags $TAGS --output none
-az network nsg create --resource-group "$RG" --name tainttrace-nsg --tags $TAGS --output none
+[[ $(az group exists --name "$RG") == false ]] &&
+az group create --name "$RG" --location "$LOC" --tags $TAGS --output none &&
+az network nsg create --resource-group "$RG" --name tainttrace-nsg --tags $TAGS --output none &&
 az network nsg rule create --resource-group "$RG" --nsg-name tainttrace-nsg --name ssh-from-maintainer \
   --priority 1000 --direction Inbound --access Allow --protocol Tcp \
-  --source-address-prefixes "$MY_IP/32" --destination-port-ranges 22 --output table
+  --source-address-prefixes "$MY_IP/32" --destination-port-ranges 22 --output table || echo "STOP: the group or its rules were not created"
 ```
 
-**Billing starts with the next block.**
+It must show one rule, for your address and port 22.
+
+**Block 5: the machine with its automatic deallocation. Billing starts.**
 
 ```bash
+type order_stop test_stop check_stop delete_all >/dev/null &&
 az vm create --resource-group "$RG" --name "$VM" --size "$SIZE" \
   --image Canonical:ubuntu-24_04-lts:server:latest \
   --security-type TrustedLaunch --enable-secure-boot true --enable-vtpm true \
@@ -749,20 +900,24 @@ az vm create --resource-group "$RG" --name "$VM" --size "$SIZE" \
   --vnet-name tainttrace-vnet --subnet default --nsg tainttrace-nsg \
   --public-ip-address tainttrace-ip --public-ip-sku Standard \
   --os-disk-name tainttrace-disk --os-disk-size-gb 32 --storage-sku StandardSSD_LRS \
-  --os-disk-delete-option Delete --nic-delete-option Delete --tags $TAGS --output table
+  --os-disk-delete-option Delete --nic-delete-option Delete --tags $TAGS --output table &&
+order_stop "$OFF" && STOP=$ORDER && az group update --name "$RG" --tags $TAGS "stoporder=$STOP" --output none &&
+test_stop && az vm start --resource-group "$RG" --name "$VM" && check_stop || delete_all
 ```
 
+**Continue only if the last line is `OK`.** If something fails, the block deletes everything by itself, and `The group is deleted` appears. If it says `NOT DELETED`, delete the group `tainttrace-demo` in the portal at once. After a deletion you may start again with block 3, but only if three more hours still fit into the approved time. If Azure had no `B2als_v2` free, use the fallback size there.
+
+**Block 6: the checks.**
+
 ```bash
-az resource list --resource-group "$RG" --query "[].{name:name, type:type}" --output table
+az resource list --resource-group "$RG" --query "[].{name:name, kind:type}" --output table
 az network nsg rule list --resource-group "$RG" --nsg-name tainttrace-nsg --output table
 az vm show --resource-group "$RG" --name "$VM" --query identity
 az vm run-command invoke --resource-group "$RG" --name "$VM" --command-id RunShellScript \
   --scripts "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub" --query "value[0].message" --output tsv
 ```
 
-Expected: only the listed resources exist, one rule allows SSH from your address, and no identity is shown. **Without a confirmed automatic deallocation, delete everything.** Keep the fingerprint for step 4.
-
-If Azure has no `B2als_v2` free, set `SIZE=Standard_B2as_v2` and repeat the block that creates the machine.
+Expected: only the listed resources exist, one rule allows SSH from your address, and no identity is shown. Keep the fingerprint for step 4. If something is different, enter `delete_all`.
 
 ### 4. Guard and Docker (PC, then machine)
 
@@ -902,23 +1057,26 @@ git checkout --detach COMMIT_WITH_THE_REPAIR && git rev-parse HEAD &&
 tainttrace-guard && python3 -B scripts/compose.py build && python3 -B scripts/check_compose.py
 ```
 
-**Replace `COMMIT_WITH_THE_REPAIR`** with the full number of the commit that has the [recovery repair](#defect-an-unfinished-case-after-a-crash), after all four hosted workflows have passed on it. As it stands here, the command fails, and nothing is built. The commit that was named here before, `6e36335`, has the defect.
+**Replace `COMMIT_WITH_THE_REPAIR`** with the full number of the commit that has the [recovery repair](#defect-an-unfinished-case-after-a-crash) and [M4](#policy-update-m4), after all four hosted workflows have passed on it. No commit fulfils this yet: `e477bcb` has the repair, but its [Security workflow failed](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693062). As it stands here, the command fails, and nothing is built. The commit that was named here before, `6e36335`, has the defect.
 
 If the control reports that this machine cannot reach an address, do not change the script. Stop and delete everything.
 
 The Compose check uses a separate test project. It tests isolation, a scripted investigation, recovery and a restart, and then deletes that project. It must end with **`0 problems`** at the first complete try. A second try may help to find the cause, but it does not make the check pass.
 
-Then close the way out (Cloud Shell; in a new session, enter `RG=tainttrace-demo` first):
+Then close the way out and look at the automatic deallocation (Cloud Shell; in a new session, paste block 1 of step 3 first):
 
 ```bash
 az network nsg rule create --resource-group "$RG" --nsg-name tainttrace-nsg --name no-internet \
   --priority 1000 --direction Outbound --access Deny --protocol '*' \
   --destination-address-prefixes Internet --destination-port-ranges '*' --output table
+check_stop
 ```
+
+The last line must be `OK`. If it says `PROBLEM`, enter `delete_all`.
 
 ### 6. Start (machine)
 
-**Approval C.** Start only after `0 problems` in step 5.
+**Approval C.** Start only after `0 problems` in step 5 and `OK` from `check_stop`.
 
 ```bash
 cd ~/tainttrace
@@ -961,31 +1119,32 @@ ssh -i "$HOME\.ssh\tainttrace-demo" -N -o ExitOnForwardFailure=yes -L 127.0.0.1:
 
 ### 8. Delete everything (Cloud Shell)
 
-**Approval D.** Read the list before you answer `y`.
+**Approval D.** In a new session, paste block 1 of step 3 first. Read the list before you answer `y`.
 
 ```bash
-RG=tainttrace-demo
-az resource list --resource-group "$RG" --query "[].{name:name, type:type}" --output table
+check_stop
+az resource list --resource-group "$RG" --query "[].{name:name, kind:type}" --output table
 az group delete --name "$RG"
 ```
 
-The deletion takes some minutes. Then check:
+`check_stop` also reads the number of the order for the next block. Delete everything even if it says `PROBLEM`. The deletion takes some minutes. Then check:
 
 ```bash
-az group exists --name tainttrace-demo   # must print false
-az resource list --query "[].{name:name, group:resourceGroup, type:type}" --output table
+az group exists --name "$RG"   # must print false
+cancel_stop "$STOP"            # must say Cancelled
+az resource list --query "[].{name:name, group:resourceGroup, kind:type}" --output table
 az vm list --output table; az disk list --output table; az snapshot list --output table; az network public-ip list --output table
 ```
 
-Only `NetworkWatcherRG` may remain. Look at **Cost analysis** the next day and a week later, and write down the final cost. On the PC, delete the two `tainttrace-demo` key files.
+Only `NetworkWatcherRG` may remain. If the order does not say `Cancelled`, it costs nothing, because its machine is gone. But then do not create a new machine with the same name before the time of the order has passed. Look at **Cost analysis** the next day and a week later, and write down the final cost. On the PC, delete the two `tainttrace-demo` key files.
 
-**If something goes wrong, go straight to step 8.** If deletion fails, `az vm deallocate --resource-group tainttrace-demo --name tainttrace-vm` stops the cost of the machine, but not of the disk and address. Shutting down inside Ubuntu [does not even do that](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing). After the automatic deallocation, the portal shows "Stopped (deallocated)". Even then, delete the group.
+**If something goes wrong, enter `delete_all`**, in a new session after block 1 of step 3. If it says `NOT DELETED`, delete the group `tainttrace-demo` in the portal. Shutting down inside Ubuntu [does not stop the cost](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing). After the automatic deallocation, the portal shows "Stopped (deallocated)". Even then, delete the group.
 
 ## Shortest way to finish 5E
 
-1. Now, in any order: publish the [repair](#defect-an-unfinished-case-after-a-crash), after which all four workflows must pass, and run the open read-only [Azure checks](#1-read-only-checks-cloud-shell).
-2. The maintainer chooses the [automatic deallocation](#automatic-deallocation). Steps 3 and 5 of the runbook are then completed.
-3. The maintainer decides S1 to S3. The decisions are written into this document and committed.
+1. The maintainer decides on [M4](#policy-update-m4). After the approval, the policy is changed, committed and pushed, and all four workflows must pass. Step 5 of the runbook then names this commit.
+2. The open read-only [Azure checks](#1-read-only-checks-cloud-shell): the price, the role and the version. They can be done at any time.
+3. The maintainer decides [S1 to S3](#decisions-s1-to-s3). The decisions are written into this document and committed.
 4. **5E.2:** one session of three hours with the [checklist](#checklist), before January 11, 2027.
 5. **5E.3:** a short result with the times, checks, deletion and final cost. Look at the cost the next day and a week later. Then update the roadmap and the Phase 5 plan, and close 5E.
 
@@ -1037,9 +1196,18 @@ Also checked: Microsoft's pages for the region, the SSH settings in a temporary 
 | Compose: isolation, investigation, recovery, restart, and a start with an empty database | 105 checks, 0 problems |
 | Browser: the native application in Edge, and the containers | Both passed |
 
-The hosted workflows have not run with the repair yet.
+**After the push of the repair, on December 30, 2026 (UTC):**
 
-**Not checked:** a run of the Azure commands that create or change something, every way of the [automatic deallocation](#automatic-deallocation), the open points in the [Azure checks](#azure-checks-by-the-maintainer), the guard against Azure's real addresses, Azure's own Linux kernel and the build time on this machine. The test system used the kernel of Docker Desktop.
+| Check | Result |
+| --- | --- |
+| Hosted workflows on `e477bcb` | [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693001), [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720692973) and [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693021) passed. **[Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52720693062) failed** in the image check. Its checks of the dependencies and secrets passed |
+| The same image check on the development computer | Repeated at 18:04 UTC: still exactly these four in each image, and nothing else new |
+| The proposed policy [M4](#policy-update-m4) | 41 of 41 test cases as expected, outside the repository |
+| Commands for the [automatic deallocation](#automatic-deallocation) | 60 of 60 scenarios as expected and 13 of 13 damaged versions noticed, without Azure |
+| All Azure commands and options in this document | They exist in Microsoft's reference |
+| Tables of Azure CLI | They leave out columns with the name `type`. The lists of resources in steps 3 and 8 therefore showed only names. The column is now called `kind` |
+
+**Not checked:** a run of the Azure commands that create or change something, how the real Scheduled Actions behaves, the open points in the [Azure checks](#azure-checks-by-the-maintainer), the guard against Azure's real addresses, Azure's own Linux kernel and the build time on this machine. The test system used the kernel of Docker Desktop.
 
 ## Appendix: critical and high findings
 
