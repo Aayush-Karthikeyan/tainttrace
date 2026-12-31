@@ -564,6 +564,35 @@ OSV linked them to Debian's `sqlite3` on December 30, 2026 at 09:00 UTC. The hos
 
 Every end date, the scanner, the gate and all other exceptions are unchanged. The hosted [Security run](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52813717132) confirmed this update on December 30, 2026, on commit `6616847`.
 
+### Two more SQLite advisories added on December 30, 2026
+
+Both were published on December 30, 2026, after the last green run. The hosted [Security run](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52856601567) on `241c1df` then failed in its image check, with exactly these findings. No code change caused it. **The maintainer approved exactly these two advisories, 8 entries, for local development and CI only, until January 26, 2027.** They cover no cloud use.
+
+| Advisory | Score in CVSS 4.0 and 3.1 | Fault | Repair in the source code |
+| --- | --- | --- | --- |
+| [CVE-2026-162442](https://www.cve.org/CVERecord?id=CVE-2026-162442) | 6.8 and 5.5, medium | Deeply nested generated columns use up the stack, and the program crashes | [318e80e](https://github.com/sqlite/sqlite/commit/318e80e8f8a1c16476597e17ad268405f91e638c) |
+| [CVE-2026-162672](https://www.cve.org/CVERecord?id=CVE-2026-162672) | 4.8, medium, and 3.3, low | A trigger can overwrite the internal tables of text search and R-Tree, although the "defensive" setting forbids it | [d2708a6](https://github.com/sqlite/sqlite/commit/d2708a67f8a10270ad563b2f21933a4caf580bcb) |
+
+- **Fix:** none can be installed. Debian lists `sqlite3` 3.46.1-7+deb13u2 as vulnerable to [the first](https://security-tracker.debian.org/tracker/CVE-2026-162442) and [the second](https://security-tracker.debian.org/tracker/CVE-2026-162672), and no Debian release has a repaired version. For the first one, the official record names only SQLite 3.55.0. Debian's answer counts here.
+- **Exploitation:** example code is public for both. Neither is in CISA's list of exploited flaws of December 30, 2026.
+- **Present, but not reached.** An attack needs SQL of the attacker's own or a crafted database file. No visitor can send either, and in the containers the application uses SQLite only for one empty lock file. It never uses the "defensive" setting. The review of the [first two SQLite advisories](#two-sqlite-advisories-added-on-december-30-2026) still holds. "Not reached" is a reading of the code and one observed run, not a proof.
+- **Not seen by the gate:** Node 24.24.0 in `web` contains its own SQLite 3.54.1. No file of the website uses it.
+
+| | Distinct advisory IDs | Entries | `api` | `worker` | `web` | `postgres` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Before | 269 | 1,244 | 242 | 249 | 233 | 520 |
+| Added | 2 | 8 | 2 | 2 | 2 | 2 |
+| **After this update** | **271** | **1,252** | **244** | **251** | **235** | **522** |
+
+| Local check on December 30, 2026 | Result |
+| --- | --- |
+| The old policy with OSV-Scanner 2.8.1 on the four images | Blocks with exactly these 8 findings |
+| The new policy with the unchanged gate | Passes: 1,252 open and reviewed, 0 need review, `less` reviewed as not affected |
+| Python and runtime gates | Pass |
+| 31 test cases with a missing, wrong, misplaced or expired entry | Each gives the expected result. In the first run, 13 failed because the test script still expected the totals of the update before |
+
+Every end date, the scanner, the gate and all other exceptions are unchanged. The hosted workflows have not confirmed this update yet.
+
 ## Local verification before the first hosted runs
 
 On December 27, 2026, 111 focused Python tests and 17 frontend unit tests passed. Ruff lint and formatting, Windows pip consistency, the frontend generated OpenAPI check, TypeScript without emission and ESLint for the changed Playwright files passed. The four workflow files parsed, including 21 Bash and five PowerShell command blocks. The reviewed exception pairs matched the four 5C scanner reports, and all four Linux lockfiles passed the offline consistency check. Isolated failing assertions returned exit code 1 in pytest and Vitest. Fixtures also exercised the missing PostgreSQL tag, missing digest, wrong image and advisory-service and scanner failures.
