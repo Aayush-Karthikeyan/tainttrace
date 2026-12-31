@@ -1,6 +1,6 @@
 # Phase 6 plan: infrastructure engineering
 
-**Status.** The maintainer approved implementation of 6A. Acceptance and the later checkpoints require separate review. The [roadmap](roadmap.md#phase-6-infrastructure-engineering) tracks progress. [Phase 5 is closed](phase-5f-review.md#phase-5-closure).
+**Status.** The maintainer accepted 6A on commit `2b40d2356cc5b903031d2e5dbaabb8f68e2bf628`. The 6B proposal below awaits approval. The [roadmap](roadmap.md#phase-6-infrastructure-engineering) tracks progress. [Phase 5 is closed](phase-5f-review.md#phase-5-closure).
 
 Phase 6 practises the tools that run software in real teams, on an application whose behavior is known and tested. **6A to 6C also improve TaintTrace itself. 6D and 6E are labeled exercises:** one user on one computer needs neither Kubernetes nor Terraform. 6F joins the parts and proves that they work together.
 
@@ -9,13 +9,13 @@ Phase 6 practises the tools that run software in real teams, on an application w
 | Checkpoint | The question it answers | Main tools | Needs first | Estimated effort |
 | --- | --- | --- | --- | --- |
 | [6A. Settings and logs](#6a-settings-and-structured-logs) | What can be set, and what happened when? | Python's standard library | Approval of this plan | 45 to 75 minutes |
-| [6B. Dashboards](#6b-local-metrics-and-dashboards) | Is it working, is work piling up, what fails? | Prometheus, Grafana | 6A | 75 to 120 minutes |
+| [6B. Dashboards](#6b-local-metrics-and-dashboards) | Is it working, is work piling up, what fails? | Prometheus, Grafana | 6A and proposal approval | 3 to 4½ hours |
 | [6C. Deployment](#6c-deployment-rollback-backup-and-restore) | Can a version be replaced, taken back, and its data restored? | Docker Compose, `pg_dump`, GitHub Actions | 6A and a privacy check | 75 to 120 minutes |
 | [6D. Kubernetes](#6d-local-kubernetes) | How does the same application run in a cluster? | kind, kubectl, Kustomize | 6A and 6C | 2 to 3 hours |
 | [6E. Terraform](#6e-terraform) | Can the platform be rebuilt from files alone? | Terraform or OpenTofu | 6D | 1 to 2 hours |
 | [6F. Integration](#6f-integration-and-final-verification) | Does everything work together, from an empty folder? | All of them | 6A to 6E | 60 to 90 minutes |
 
-**Effort: about 7 to 12 hours in total.** It counts the assisted implementation with all local tests and documents. Earlier checkpoints are the measure: 5B took about 40 minutes, 5C about 60, and the two rounds of 5F about 40 and 65. 6B, 6D and 6E bring tools that this project has never used, so their estimates are less certain. The maintainer's review, the exercises, the downloads and about 10 minutes of hosted checks for each push come on top.
+**Effort: about 9 to 15 hours in total.** It counts assisted implementation with local tests and documentation. 6B, 6D and 6E bring tools this project has never used, so their estimates are less certain. Allow additional time for maintainer reviews, exercises, downloads and hosted checks.
 
 **A good place to stop is after 6C.** Everything with a direct benefit for TaintTrace is done by then. 6D and 6E can be shortened or left out without any loss for the product.
 
@@ -68,50 +68,86 @@ Phase 6 practises the tools that run software in real teams, on an application w
 
 **Estimated effort.** 45 to 75 minutes. For the maintainer: one review, one push and the exercise.
 
+### 6A acceptance record
+
+The maintainer formally accepted 6A on commit [`2b40d2356cc5b903031d2e5dbaabb8f68e2bf628`](https://github.com/Aayush-Karthikeyan/tainttrace/commit/2b40d2356cc5b903031d2e5dbaabb8f68e2bf628). GitHub Actions confirmed all four workflows on that commit.
+
+| Hosted check | Result |
+| --- | --- |
+| [Python Windows](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52891339165) | Passed the regression suite, Ruff, mypy, OpenAPI check and native Edge accessibility test. |
+| [Python Ubuntu](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52891339165) | Passed the pinned test-image regression suite, temporary PostgreSQL checks and OpenAPI check. |
+| [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52891339141) | Passed. |
+| [Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52891339129) | Passed under the existing advisory policy. |
+| [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52891339136) | Passed the isolated Compose exercise, including outage and recovery, Chromium and fixture cleanup. |
+
+The Linux runner supplies the live Compose evidence that was unavailable locally. The outage exercise used the disposable scripted demonstration. The API observes database recovery on an authenticated health request, while the worker observes it through its existing polling and registration loop. PostgreSQL and Next.js retain their own log formats. The Phase 5 advisory deadlines and the open synchronized-folder privacy check still apply. [Configuration and service logs](configuration.md#read-service-logs), [Phase 5 limitations](phase-5f-review.md#known-limits)
+
 ### 6A verification record
 
-- All four hosted workflows succeeded on the accepted Phase 5 commit `54ba44a`. The local starting commit `0bf1e94` contains documentation changes since that baseline. 6A still needs its own hosted run and the maintainer exercise.
+- All four hosted workflows succeeded on the accepted Phase 5 commit `54ba44a`. The local starting commit `0bf1e94` contains documentation changes since that baseline. The 6A hosted results are recorded above.
 - The final full Windows suite passed 944 tests and skipped 3, with zero failures. The skips cover two symbolic-link cases and a Linux-only connection-table check. The focused 6A run passed 31 checks, including a real database outage and recovery for both API and worker, graceful worker shutdown, failed-job diagnostics, log redaction, configuration drift and the Compose log viewer. The generated OpenAPI matched the committed artifact. Ruff, mypy, `pip check`, and the rendered Compose configuration passed. The frontend's generated API check, TypeScript, ESLint, 22 unit tests and production build passed.
 - The first local baseline attempt hit the Windows sandbox's temporary directory permissions. With permission to run in the isolated directory, the long-path baseline reported 911 passed, 3 skipped, 6 failed and 19 setup errors. The failed checks all involved Semgrep. Native Edge's first attempt also reached a failed Semgrep job. On a shorter path the installed scanner passed, and the Edge workflow passed its single test with the accessibility checks. A short snapshot on `D:` exposed hard links in checked-in fixture copies, and the evidence reader rejected them. For the final Python run, a short private directory on `C:` was used with copied fixtures checked for a single link.
 - The initial 6A checks also caught an environment-name matcher that omitted a digit, two typing issues, and older tests still asserting the previous log text. The first full run on `C:` passed 943 tests and failed one. A reason-code test had counted log event names as browser-facing reasons. The test now distinguishes the event argument from reason-code literals, and all nine tests in that module passed after the fix. The Linux Docker engine was unavailable, which leaves live Compose log validation and the container browser unverified locally.
 
 ## 6B: local metrics and dashboards
 
-**Purpose.** Answer four questions from numbers instead of log lines: does it work, how much does it do, how long does it take, and what fails. Today nobody can see how long a job ran, or that work is piling up.
+**Proposal.** Add one dashboard and five alerts for the local scripted Compose demonstration. Keep the 6A logs as the source for individual cases and native Windows reviews. Add `compose.observability.yaml`, a small Python metrics module, provisioning and rule files, and focused tests. Record any new settings in `docs/configuration.md` and extend its consistency test. Prometheus evaluates the rules and Grafana displays their state. Notification delivery and host monitoring are outside this checkpoint.
 
-**Skills.** Metrics, dashboards and alert rules as code, and finding a fault from its signals.
+### Versions and budget
 
-**Tools**
+Download figures are compressed `linux/amd64` registry sizes and the published universal wheel size. No image or wheel has been pulled for this proposal.
 
-| Tool | Version today | License | Download |
-| --- | --- | --- | --- |
-| [Prometheus](https://prometheus.io/docs/introduction/release-cycle/), collects and stores the numbers | 3.13, long-term support until July 31, 2027 | Apache 2.0 | About 106 MB |
-| [Grafana](https://github.com/grafana/grafana), draws the dashboard | 13.0 to 13.4, all corrected in December 2026 | AGPL 3.0, used unchanged as a separate program | 344 to 517 MB, by version |
-| [`prometheus-client`](https://pypi.org/project/prometheus-client/), publishes the numbers from Python | 0.27.0 | Apache 2.0 and BSD | Small, needs no other package |
+| Tool | Recommended artifact | Download |
+| --- | --- | --- |
+| Prometheus **3.13.7** (Apache-2.0) | `prom/prometheus-linux-amd64:v3.13.7-distroless`, manifest `sha256:4d8daef6a5637305980a935df94f4b329dbcdbc022a64b35a7c584fa2a2c83de`. The 3.13 LTS line is supported through July 31, 2027. [Release](https://github.com/prometheus/prometheus/releases/tag/v3.13.7), [image](https://hub.docker.com/layers/prom/prometheus-linux-amd64/v3.13.7-distroless/images/sha256-4d8daef6a5637305980a935df94f4b329dbcdbc022a64b35a7c584fa2a2c83de), [LTS schedule](https://prometheus.io/docs/introduction/release-cycle/) | 101.30 MB |
+| Grafana OSS **13.4.1** (AGPL-3.0) | `grafana/grafana:13.4.1-distroless-slim`, manifest `sha256:7cc76953fd56a686f504fe3457bad766db2d2178285a087cb6c24c2b96502a0f`. Use it as a separate, unmodified service with the built-in Prometheus data source. [Edition and image variants](https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/), [image](https://hub.docker.com/layers/grafana/grafana/13.4.1-distroless-slim/images/sha256-7cc76953fd56a686f504fe3457bad766db2d2178285a087cb6c24c2b96502a0f) | 276.71 MB |
+| Python `prometheus-client` **0.27.0** (Apache-2.0 and BSD-2-Clause) | Pin the universal wheel and its published SHA-256 `1698cdc725dec6256cc9e7080217907ac8dd6cc7fa580eefd11af72c9db10b78`. [PyPI release files](https://pypi.org/project/prometheus-client/0.27.0/#files) | 68.5 kB |
 
-**Deliverables**
+**Approval envelope.** CAD $0, about **378.1 MB** for those three artifacts. Reuse the existing pinned application build inputs and relay image. Recheck the manifest digests and sizes at implementation. A different artifact or additional downloads require approval.
 
-- A second Compose file adds both programs on request. It has its own closed network. Only Grafana gets a port, `127.0.0.1:3001`, through a second copy of the existing [door](../containers/door.py).
-- The API and the worker offer their numbers on a separate internal port, and only while the dashboards are switched on. The API itself does not change.
-- **Numbers:** requests, errors and response time by route, jobs by state and waiting reason, age of the oldest waiting job, duration and attempts by kind of job, presence of the worker and the database.
-- One dashboard and about five alert rules as files in the repository. The rules have [tests of their own](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/).
-- Grafana gets a random password as a secret file. Its usage reports, update checks and plugin downloads are switched off.
+**Resource estimates.** Allow **2 GiB of free disk** for image layers and two local named volumes. Estimate **300–650 MiB RAM** and **0.05–0.25 vCPU** in typical steady use. Start with limits of 384 MiB and 0.5 vCPU for Prometheus, 512 MiB and 0.5 vCPU for Grafana, and 128 MiB and 0.2 vCPU for the relay. Measure all three services on the fixture workload. Retain Prometheus data for **7 days or 256 MB**, whichever limit is reached first, and allow extra volume space for the write-ahead log and compaction. [Prometheus 3.13 storage](https://prometheus.io/docs/prometheus/3.13/storage/)
 
-**Dependencies.** 6A. Approval of the package, both downloads and the scan results.
+### Metrics and dashboard
 
-**Acceptance tests**
+| Signal | Collection and allowed application labels |
+| --- | --- |
+| API requests and latency | `tainttrace_http_requests_total` and `tainttrace_http_request_duration_seconds`, labeled by allowlisted route identifier and status class (`2xx` through `5xx`). Use a fixed `unmatched` bucket for unknown routes. |
+| Job run duration | `tainttrace_job_run_duration_seconds`, labeled by `kind` and dispatch outcome (`done`, `failed`, `queued`, `waiting`, `stale`, `unrecorded`). Reuse the 6A monotonic duration. Investigation duration is worker run time per dispatch. Queue time and earlier runs are excluded. |
+| Outcomes, attempts and retries | `tainttrace_job_outcomes_total{kind,outcome}` counts committed `done`/`failed` transitions, including lease reconciliation. `tainttrace_job_attempts_total{kind}` counts committed attempt starts. `tainttrace_job_retries_total{kind,cause}` counts committed requeues after errors and reclaims after expired leases. Waking an ordinarily deferred job is part of its wait cycle. These process counters reset on restart and can miss the last observation if a process dies immediately after commit. |
+| Queue depth and waiting | `tainttrace_queue_jobs{kind,state}` counts active jobs (`queued`, `running`, `waiting`). `tainttrace_waiting_jobs{kind,reason}` uses `model_unavailable`, `model_capacity`, `investigation_busy` or `other`. Show the age of the oldest job currently waiting and, separately, the time since the oldest unclaimed job became due. |
+| Availability | Prometheus `up` for each metrics listener. The API's optional sampler exposes `tainttrace_database_ready`, `tainttrace_worker_present` and the last successful queue sample time. Worker presence uses the existing registration check. |
 
-1. Without the second file, containers, networks, ports and all Compose checks are the same as before.
-2. Each alert fires after a real fault and ends after the recovery: worker stopped, database stopped, job stuck, requests failing.
-3. Every alert rule has a test. A deliberately wrong rule fails it.
-4. No number carries the name of a project, a path, an identifier or source text. The names of all numbers and labels are compared with a fixed list.
-5. Neither program can reach the internet or this computer. Port 3001 answers only on `127.0.0.1`.
+`kind` is `scan`, `import` or `investigation`. Use fixed histogram buckets and predeclare finite label values. A schema test checks metric names, labels and allowed values, with a ceiling of 1,000 application series across the two targets. Exclude project and user names, IDs, worker owners, paths, query strings, SQL, source, model replies, error details and exemplars. Use fixed service aliases for Prometheus target labels. The API uses its existing database access for one read-only sampling cycle every 15 seconds, with at most one cycle in flight and a one-second SQL statement timeout. Aggregate only active jobs and use the existing state index. Scrapes serve cached measurements and omit queue gauges after a failed refresh or a sample age over 45 seconds. Request paths and the worker poll loop gain zero database queries.
 
-**Exercise.** Let a small command stop one service without naming it. Find out from the dashboard alone which one it was, and since when.
+Provision one read-only dashboard and one built-in Prometheus data source from checked-in files with stable UIDs. The dashboard shows availability and alert state, request rate and 5xx errors, p50/p95 durations and sample counts, active queue depth and wait reasons, and job outcomes and retries. Scrape the two static `/metrics` endpoints every 15 seconds with a 3-second timeout and limits of 600 samples and 1 MB per target. Evaluate rules every 15 seconds. [Prometheus configuration](https://prometheus.io/docs/prometheus/latest/configuration/configuration/), [Grafana provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/)
 
-**Risks and limits.** Neither image has been scanned yet, so the number of findings is unknown. Both also exist without a shell and package manager, and that variant is tried first. If the findings of Grafana are not acceptable, the pages built into Prometheus must do. The new package enters the lockfiles of Windows, the API and the worker. The worker opens its first port, reachable only for Prometheus. The dashboard shows the container demonstration only. Real reviews on Windows are measured through their log lines.
+### Compose isolation and lifecycle
 
-**Estimated effort.** 75 to 120 minutes. For the maintainer: approval of the downloads, a decision about the findings, one or two pushes and the exercise.
+The override enables a dedicated metrics listener in the API and worker. It attaches Prometheus and both listeners to an isolated scrape network. Each listener binds to its scrape interface and authenticates its own generated scrape token from a secret file. With the override active, bind API HTTP only to its existing `app`, `data` and `model` interfaces and loopback. This preserves the current Compose reachability matrix and health probe and keeps port 8000 off the scrape interface. Prometheus serves its query interface only on a separate network shared with Grafana. A second instance of the existing fixed-destination relay publishes only Grafana on `127.0.0.1:3001`, using a separate frontend and edge with the existing isolation pattern. Prove reachability from both names and direct addresses. [Existing relay](../containers/door.py), [Docker isolated and loopback networking](https://docs.docker.com/engine/network/port-publishing/)
+
+Applying or removing the override requires one explicit reconfiguration of the demo. With the override active, start and stop only `prometheus`, `grafana` and the Grafana relay, without Compose dependencies. API, worker, website and PostgreSQL keep running and retain their volumes. The base Compose file and native launch get no metrics listener, socket, query or published port. Check for network and port conflicts when enabling the override.
+
+Run the observability containers as non-root, drop all capabilities, use read-only root filesystems, forbid privilege gain and cap process counts and logs. Mount provisioning read-only, and keep writes in the named data volumes and bounded temporary filesystems. The observability services receive neither application volumes nor database or startup credentials. Generate a random local Grafana admin password in a private, ignored file and read it with Grafana's built-in file provider. Disable anonymous access, sign-up, reports, update checks, preinstalled plugin downloads and external alert contact points. Keep the Prometheus admin and lifecycle APIs disabled. [Grafana file provider](https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/#file-provider)
+
+### Rules and fault tests
+
+| Alert | Condition | Fault and recovery in disposable fixtures |
+| --- | --- | --- |
+| `ApiScrapeDown` | API target down for 1 minute | Stop the fixture API, restart it, verify the alert clears. |
+| `WorkerUnavailable` | Worker target down, or database checks succeed while worker registration is absent, for 1 minute | Stop and restart the fixture worker. Verify queue work continues after recovery. |
+| `DatabaseUnavailable` | API scrape works and its database check fails or its most recent successful sample is older than 45 seconds, for 1 minute | Stop and restart the synthetic PostgreSQL instance. Verify API liveness still answers, readiness fails, and stale queue data is absent. |
+| `QueueStalled` | With working API, database and worker, a due job remains unclaimed for more than 2 minutes and the condition persists for 1 minute | Keep the fixture worker registered while a test double pauses claims. Restore claims and verify the job runs and the alert clears. A future scheduled wait stays below this alert. |
+| `ApiServerErrors` | At least 3 additional 5xx responses over 5 minutes while the API is reachable and the database check passes | Inject a failure of a known route in the fixture API test harness, then restore the route. Verify successful requests and alert resolution after the window elapses. |
+
+### Approval and acceptance
+
+1. On approval, add the exact wheel pin to Windows, API, worker and Linux test locks using the existing lock workflow. Recheck release advisories, attribution, license notices and published digests. Scan the two images and rebuilt runtimes with the existing Security policy, plus review the pinned images' bundled Go modules and runtime components against upstream advisories that package scans can miss. Record versions, results and any coverage gaps. Review Grafana's built-in Prometheus data source and direct file-secret setup on the pinned image. Each new finding needs a fix or the maintainer's specific decision before acceptance. Existing approvals retain their current scope and deadlines.
+2. Compare base Compose service, network and port definitions and prove the normal Windows and base Compose launches have no metrics side effects. With the overlay enabled, only `127.0.0.1:3001` is newly published. Prove scrape authentication, private network isolation, denial of access from the LAN and from containers to host services or the internet, and that starting or stopping observability leaves the application container start times, jobs and volumes intact.
+3. Prove both targets scrape successfully and the provisioned dashboard renders fixture activity. Check exact observed counts for success, terminal failure, retry, expired lease recovery, and a normal wait. Verify timing buckets, the series budget, and that seeded private markers never appear in exposition, labels, alert annotations, dashboards or service logs.
+4. Every rule passes `promtool test rules` for pending, firing and resolved states. A deliberately altered threshold fails a rule test. The five live fault cases fire within the specified `for` duration plus two evaluation intervals after their predicates become true, and clear within two intervals after the predicates become false. Record the dashboard-only outage exercise from the isolated project. [Prometheus rule tests](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)
+5. Compare with the accepted 6A baseline for protected verdict and evaluation files, the generated OpenAPI, migrations, browser reason codes, 6A log samples and existing safeguards. On the same warmed runner, compare 200 fixture reads and 10 scripted investigation runs with the overlay off and on. The API p95 may increase by at most the larger of 5 ms or 10%, and median worker run duration by at most the larger of 250 ms or 10%. Measure against the resource limits above. Complete relevant Windows and Linux Python, frontend, Compose, browser and Security checks on one commit.
+
+**Estimated effort.** 3 to 4½ hours of implementation and local verification. This includes the instrumentation, isolated networking, provisioning, alert and fault tests, and measurement. Allow additional time for the maintainer's advisory review and hosted checks. Approval of this proposal is the next gate.
 
 ## 6C: deployment, rollback, backup and restore
 
@@ -300,9 +336,9 @@ The Security workflow turns red when an approval ends or a new advisory appears,
 
 | | Decision | Recommendation | Needed before |
 | --- | --- | --- | --- |
-| 1 | Content and order of this plan. Approval starts 6A only | 6A implementation approved. Review each later checkpoint separately | 6A |
+| 1 | Content and order of this plan | 6A accepted. Review each later checkpoint separately | 6A |
 | 2 | Remove `.env.example` | Removed after checking references and supported execution modes | 6A |
-| 3 | `prometheus-client`, Prometheus and Grafana, about 450 to 625 MB | Yes to the downloads. The findings of the scan are a second decision | 6B |
+| 3 | `prometheus-client`, Prometheus and Grafana, about 378.1 MB total | Await approval of the exact 6B artifacts and implementation. Review findings separately | 6B |
 | 4 | A folder for backups that is not synchronized | The maintainer names it | 6C |
 | 5 | kind and its node image, about 400 MB, with one privileged container and unrepaired findings during the exercise | Yes to the download. The findings of the scan are a second decision | 6D |
 | 6 | Terraform or OpenTofu | Terraform, because the checkpoint names it and the name is better known. It is an exception to "open source wherever possible", so only the maintainer can decide this. The files avoid everything that only one of the two understands, so a later change stays easy | 6E |
