@@ -448,7 +448,7 @@ class RepositoryEvidence:
         return re.escape(identifier)
 
     def _search(self, pattern: re.Pattern[str]) -> SourceSearch:
-        matches = []
+        matches: list[SourceSpan] = []
         for path, data in self._java_source_bytes():
             text = self._decode(data)
             file_hash = hashlib.sha256(data).hexdigest()

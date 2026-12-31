@@ -50,7 +50,8 @@ def _api() -> str | None:
 def _database(question: str = "SELECT true", refusal: str = "") -> str | None:
     try:
         with DATABASE.connect(APP) as connection:
-            return None if connection.execute(question).fetchone()[0] else refusal
+            row = connection.execute(question).fetchone()
+            return None if row and row[0] else refusal
     except (DatabaseProblem, psycopg.Error):
         return "The database is not available."
 

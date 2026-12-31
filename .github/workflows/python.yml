@@ -48,6 +48,9 @@ jobs:
           .\.venv\Scripts\python.exe -m ruff check src tests scripts containers frontend/tests/e2e
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           .\.venv\Scripts\python.exe -m ruff format --check src tests scripts containers frontend/tests/e2e
+      - name: Check types
+        shell: pwsh
+        run: .\.venv\Scripts\python.exe -m mypy --no-incremental
       - name: Provision PostgreSQL 17.12 and assert the test tools
         shell: pwsh
         run: |

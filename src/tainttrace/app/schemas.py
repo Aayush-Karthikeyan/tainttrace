@@ -17,6 +17,11 @@ InvestigationState = Literal[
     "blocked",  # The saved case and its rows disagree, so no decision is accepted.
 ]  # fmt: skip
 
+EvidenceKind = Literal["reported method", "helper"]
+CitationState = Literal["matches_source", "matches_after_redaction", "does_not_match"]
+DatabaseState = Literal["ok", "unavailable", "out_of_date"]
+WorkerState = Literal["connected", "not_connected", "unknown"]
+
 
 class Out(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -105,7 +110,7 @@ class LineOut(Out):
 class EvidenceOut(Out):
     evidence_id: str
     path: str
-    kind: Literal["reported method", "helper"]
+    kind: EvidenceKind
     lines: list[LineOut]
 
 
@@ -116,7 +121,7 @@ class CitationOut(Out):
     original_text: str | None
     start_column: int | None
     end_column: int | None
-    state: Literal["matches_source", "matches_after_redaction", "does_not_match"]
+    state: CitationState
 
 
 class RecommendationOut(Out):
@@ -191,11 +196,11 @@ class LineCount(Out):
 
 
 class HealthOut(Out):
-    database: Literal["ok", "unavailable", "out_of_date"]
+    database: DatabaseState
     model: str  # "ready", or a short reason such as model_missing.
     model_name: str
     model_digest: str | None
     scripted: bool  # The container demonstration answers with a fixed rule.
-    worker: Literal["connected", "not_connected", "unknown"]
+    worker: WorkerState
     free_memory_gb: float | None
     jobs: list[LineCount]

@@ -38,7 +38,7 @@ WAIT_CODES = {
 }  # fmt: skip
 DATABASE_ERRORS = (DatabaseProblem, sa.exc.SQLAlchemyError, psycopg.Error)
 MODEL_STEPS = ("collect_evidence", "recommend")  # A later step has its reply and needs no model.
-FAILURE_CODES = {
+FAILURE_CODES: dict[type[Exception] | tuple[type[Exception], ...], str] = {
     DATABASE_ERRORS: "database_unavailable",
     ScanError: "scan_failed",
     EvidenceError: "source_unreadable",
@@ -251,9 +251,11 @@ class Worker:
         scan_row,
     ) -> str | None:
         """Look for reasons not to start. Returns an outcome to report, or None to go on."""
-        step = MODEL_STEPS[0]
-        if workflow.has_case(job.investigation_id):
-            step = workflow.next_step(job.investigation_id)
+        key = job.investigation_id
+        assert key is not None  # The queue names one for every investigation.
+        step: str | None = MODEL_STEPS[0]
+        if workflow.has_case(key):
+            step = workflow.next_step(key)
         elif snapshot_digest(repository) != scan_row["snapshot_sha256"]:
             raise SourceChanged("The project changed after this scan.")
         if step in MODEL_STEPS and (reason := workflow.model_problem()) is not None:
@@ -270,6 +272,7 @@ class Worker:
         scan: str,
     ) -> None:
         key = job.investigation_id
+        assert key is not None  # `_first_checks` has used it already.
         if not workflow.has_case(key):
             try:
                 workflow.start(finding, scan_binding=binding, scan_id=scan, investigation_id=key)
@@ -278,7 +281,7 @@ class Worker:
                 pass
         workflow.resume(key)
 
-    def _load(self, finding_id: str):
+    def _load(self, finding_id: str | None):
         with self._engine.connect() as connection:
             finding = (
                 connection.execute(sa.select(findings).where(findings.c.id == finding_id))

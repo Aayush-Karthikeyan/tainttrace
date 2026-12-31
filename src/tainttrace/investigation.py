@@ -65,11 +65,14 @@ class ToolEvent(BaseModel):
     output_bytes: int = 0
 
 
+Rejection = Literal["library_call", "irrelevant_unavailable_call", "source_already_captured"]
+
+
 class RejectedRequest(BaseModel):
     """A harmless lookup that was refused without running a tool."""
 
     request: ToolRequest
-    reason: Literal["library_call", "irrelevant_unavailable_call", "source_already_captured"]
+    reason: Rejection
 
 
 class ModelEvent(BaseModel):

@@ -71,6 +71,7 @@ LIBRARY_PACKAGES = ("java.", "javax.")
 _MAX_CALLS = 16
 _MAX_EXAMINED_CALLS = 256
 Status = Literal["resolved", "ambiguous", "unresolved", "unsupported", "recursive", "limit"]
+Mismatch = Literal["ambiguous", "unresolved", "unsupported"]
 
 
 class CallSite(BaseModel):
@@ -271,8 +272,8 @@ class Lookup:
                 types[unit.text(name)].append(
                     self.declared_type(declared, caller.owner, erase=erase)
                 )
-        for name in self.field_names(caller):
-            types[name].append(None)
+        for field in self.field_names(caller):
+            types[field].append(None)
         if caller.body is not None:
             for node in nodes(caller.body, skip=_LOCAL_SCOPES):
                 if node.type in _UNSUPPORTED_LOCALS:
@@ -311,7 +312,7 @@ class Lookup:
     @staticmethod
     def field_names(caller: JavaMethod) -> set[str]:
         """Fields visible in a method, including those of an enclosing class."""
-        names = set()
+        names: set[str] = set()
         owner: JavaClass | None = caller.owner
         while owner is not None:
             for field in children(owner.node.child_by_field_name("body")):
@@ -388,7 +389,8 @@ class Lookup:
         site: CallSite,
         call: Node,
         caller: JavaMethod,
-    ) -> tuple[JavaMethod, tuple[str, ...]] | tuple[Status, str]:
+    ) -> tuple[JavaMethod, tuple[str, ...]] | tuple[Mismatch, str]:
+        """The method and its parameter types, or a status and the reason for it."""
         variables = self.variables(caller, call)
         object_node = call.child_by_field_name("object")
         created = self.created_member(object_node, caller)
@@ -481,6 +483,7 @@ class Lookup:
         caller_name = f"{caller.owner.name}.{caller.name}"
         target, detail = self.match(site, call, caller)
         if isinstance(target, str):
+            assert isinstance(detail, str)
             return JavaResolution(
                 status=target,
                 reason=detail,
@@ -488,6 +491,7 @@ class Lookup:
                 caller=caller_name,
                 library=target == "unresolved" and self.is_library_call(call, caller),
             )
+        assert not isinstance(detail, str)
         active = visited | {caller.key}
         if target.key in active:
             return JavaResolution(
@@ -661,6 +665,7 @@ def find_candidates(
     unread: set[int] = set()
     gap = None
     examined = 0
+    kind: CandidateKind
     for node in nodes(unit.tree):
         if node.type != "method_invocation":
             continue
@@ -677,14 +682,18 @@ def find_candidates(
         if caller is None:
             kind, reason = "unsupported", "Caller scope is outside the supported subset."
         else:
-            target, reason = lookup.match(site, node, caller)
+            target, detail = lookup.match(site, node, caller)
             if not isinstance(target, str):
                 kind, reason = "project", "One supported declaration matches the call."
-            elif target == "unresolved":
-                library = lookup.is_library_call(node, caller)
-                kind = "library" if library else "unavailable"
             else:
-                kind = target
+                assert isinstance(detail, str)
+                reason = detail
+                if target != "unresolved":
+                    kind = target
+                elif lookup.is_library_call(node, caller):
+                    kind = "library"
+                else:
+                    kind = "unavailable"
         on_alert = alert is not None and alert[0][0] <= site.line <= alert[1][0]
         relevant = (
             on_alert or near is None or not in_alert_method or alert_method is None or near(node)

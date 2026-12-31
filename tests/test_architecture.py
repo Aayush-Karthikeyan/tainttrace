@@ -1,6 +1,8 @@
 """The border between the application and the closed evaluation with its first agent loop."""
 
 import ast
+import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -77,3 +79,12 @@ def test_modules_share_only_public_names():
         if private.startswith("_")
     }
     assert found == PRIVATE
+
+
+def test_types_are_checked_everywhere_except_in_the_closed_evaluation():
+    settings = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["mypy"]
+    (pattern,) = settings["exclude"]
+    left_out = {name for name, path in MODULES.items() if re.search(pattern, path.as_posix())}
+    # The first agent loop is checked, so that no error disappears by moving code into it.
+    assert left_out == EVALUATION - {"legacy_agent"}
+    assert "overrides" not in settings

@@ -37,7 +37,7 @@ database = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=9,<10", "ruff>=0.15,<1"]
+dev = ["pytest>=9,<10", "ruff>=0.15,<1", "mypy==2.5.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -53,3 +53,12 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]
+
+# The closed evaluation is not checked. It is what the images leave out, except the first agent loop.
+[tool.mypy]
+files = ["src/tainttrace"]
+platform = "win32"
+exclude = ['/(baseline|baseline_run|benchmark|benchmark_run|evaluation|experiment|phase3|phase3_score)\.py$']
+check_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true

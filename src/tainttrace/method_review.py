@@ -11,6 +11,7 @@ from threading import Lock
 from typing import Literal, Protocol
 from uuid import uuid4
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import START, StateGraph
 from langsmith import tracing_context
 
@@ -75,6 +76,9 @@ class CaseExists(ReviewConflict):
 class Recommender(Protocol):
     def recommend(self, context: MethodContext) -> tuple[VerdictProposal | None, ModelEvent]: ...
 
+    def capacity(self) -> str | None:
+        """Why the model cannot run now, or None."""
+
 
 class _MethodState(ReviewState):
     collected: dict | None
@@ -121,8 +125,9 @@ class MethodReviewWorkflow(ReviewWorkflow):
         self._run_lock = run_lock or _local_run_lock
         super().__init__(repository, **options)
 
-    def record_scan(self, report: ScanReport, binding: ScanBinding) -> None:
-        """A store that keeps a list of alerts saves it here."""
+    def record_scan(self, report: ScanReport, binding: ScanBinding) -> str | None:
+        """A store that keeps a list of alerts saves it here and names the saved scan."""
+        return None
 
     def has_case(self, investigation_id: str) -> bool:
         """Whether a saved step exists, so that the case must be resumed and not started."""
@@ -191,7 +196,7 @@ class MethodReviewWorkflow(ReviewWorkflow):
         trace.model_history = (*trace.model_history, event)
         trace.elapsed_seconds += event.seconds or 0
         trace.proposed_verdict = proposal
-        return self._stop(record, event.outcome) if proposal is None else serialized(record)
+        return self._stop(record, event.outcome) if proposal is None else dict(serialized(record))
 
     def _check(self, state: _MethodState) -> dict:
         record = ReviewRecord.model_validate(state["record"])
@@ -208,7 +213,7 @@ class MethodReviewWorkflow(ReviewWorkflow):
         trace.termination_reason = outcome(
             MethodEvidence.model_validate(state["collected"]), proposal, checks
         )
-        return serialized(record)
+        return dict(serialized(record))
 
     @staticmethod
     def _stop(record: ReviewRecord, reason: str) -> dict:
@@ -219,13 +224,17 @@ class MethodReviewWorkflow(ReviewWorkflow):
     def _open_step(self, values: dict) -> str:
         return open_step(values["record"], values.get("collected"))
 
-    def _continue_before_review(self, config: dict, step: str) -> None:
+    def _continue_before_review(self, config: RunnableConfig, step: str) -> None:
         if step != "await_review":
             raise ReviewConflict("This investigation is not finished. Resume it before deciding.")
         super()._continue_before_review(config, step)
 
     def _advance(
-        self, value: dict | None, config: dict, pause_after: Pause | None, progress: Progress | None
+        self,
+        value: dict | None,
+        config: RunnableConfig,
+        pause_after: Pause | None,
+        progress: Progress | None,
     ) -> ReviewRecord:
         key = config["configurable"]["thread_id"]
         with tracing_context(enabled=False):
@@ -322,7 +331,7 @@ class MethodReviewWorkflow(ReviewWorkflow):
     def records(self) -> list[ReviewRecord]:
         """Every saved case, newest first."""
         keys = dict.fromkeys(
-            item.config["configurable"]["thread_id"] for item in self._graph.checkpointer.list(None)
+            item.config["configurable"]["thread_id"] for item in self._saver.list(None)
         )
         found = []
         for key in keys:

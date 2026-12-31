@@ -61,7 +61,7 @@ class Finding(BaseModel):
             raise ValueError("finding end precedes its start")
         return self
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]  # As the Pydantic manual advises.
     @property
     def id(self) -> str:
         identity = (

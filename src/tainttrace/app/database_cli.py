@@ -4,6 +4,7 @@ import argparse
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import psycopg
 import sqlalchemy as sa
@@ -72,7 +73,7 @@ def _shell(cluster: Cluster, writable: bool, statement: str | None) -> int:
     info = cluster.database.conninfo(APP, schema="tainttrace", read_only=not writable)
     ignore_inherited_settings()
     environment = {**os.environ, "PGCLIENTENCODING": "UTF8"}
-    words = [programs() / "psql", "-X", "-P", "pager=off", info]
+    words: list[str | Path] = [programs() / "psql", "-X", "-P", "pager=off", info]
     if statement is not None:
         words += ["-c", statement]
     return subprocess.run(words, env=environment).returncode

@@ -9,6 +9,7 @@ import binascii
 import json
 from collections.abc import Callable, Sequence
 from datetime import datetime
+from typing import cast
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -18,17 +19,21 @@ from tainttrace.app.errors import ApiError
 from tainttrace.app.jobs import ACTIVE
 from tainttrace.app.schemas import (
     CitationOut,
+    CitationState,
     DecisionOut,
+    EvidenceKind,
     EvidenceOut,
     FindingPage,
     FindingSummary,
     GuardOut,
     InvestigationOut,
+    InvestigationState,
     JobOut,
     JobPage,
     LineOut,
     ModelOut,
     RecommendationOut,
+    Step,
 )
 from tainttrace.app.scripted_model import NAME as SCRIPTED
 from tainttrace.app.tables import findings, investigations, jobs, scans
@@ -121,7 +126,7 @@ def job_out(row, config: AppConfig) -> JobOut:
     )
 
 
-def _progress(case, job) -> tuple[UUID | None, str | None]:
+def _progress(case, job) -> tuple[UUID | None, InvestigationState | None]:
     """The newest investigation of an alert. A failed job is shown as failed and not as unfinished."""
     if job is not None and job["state"] == "failed":
         same = case is not None and case["id"] == job["investigation_id"]
@@ -255,7 +260,7 @@ def _lines(record: ReviewRecord) -> list[EvidenceOut]:
                     quoted=(item.evidence_id, number) in cited,
                 )
             )
-        kind = "helper" if item.helper_level else "reported method"
+        kind: EvidenceKind = "helper" if item.helper_level else "reported method"
         out.append(
             EvidenceOut(evidence_id=item.evidence_id, path=reference.path, kind=kind, lines=lines)
         )
@@ -270,7 +275,7 @@ def _recommendation(record: ReviewRecord) -> RecommendationOut | None:
     citations = []
     for check in trace.citation_checks:
         citation = check.citation
-        state = (
+        state: CitationState = (
             "does_not_match"
             if check.problem
             else "matches_after_redaction"
@@ -306,9 +311,12 @@ def without_case(
     history: list[DecisionOut] | None = None,
 ) -> InvestigationOut:
     """An investigation that has no saved step yet, or one whose saved steps cannot be trusted."""
-    state = job["state"] if job is not None and blocked is None else "blocked"
-    if state == "done":
-        state, blocked = "blocked", "The job is done, but no saved case exists."
+    state: InvestigationState = "blocked"
+    if job is not None and blocked is None:
+        if job["state"] == "done":
+            blocked = "The job is done, but no saved case exists."
+        else:
+            state = job["state"]
     return InvestigationOut(
         id=investigation_id, project=project.key, state=state, next_step=None, disposition=None,
         revision=0, wait_reason=job["wait_reason"] if state == "waiting" else None,
@@ -323,13 +331,14 @@ def build_investigation(
     project: Project,
     record: ReviewRecord,
     next_step: str | None,
-    finding: FindingSummary,
+    finding: FindingSummary | None,
     job,
     *,
     current: bool,
 ) -> InvestigationOut:
     """Show a saved case. When the source has changed, only the facts and the decisions remain."""
     trace = record.investigation
+    state: InvestigationState
     if record.disposition != "PENDING":
         state = "closed"
     elif next_step == "await_review":
@@ -338,7 +347,16 @@ def build_investigation(
         state = job["state"]  # The case is not finished, and this says why.
     else:
         state = "in_progress"
-    model = next((event for event in reversed(trace.model_history) if event.digest), None)
+    used = next((event for event in reversed(trace.model_history) if event.digest), None)
+    model = None
+    if used:
+        assert used.model is not None and used.digest is not None  # Saved together.
+        model = ModelOut(
+            name=used.model,
+            digest=used.digest,
+            seconds=used.seconds,
+            scripted=used.model == SCRIPTED,
+        )
     history = [
         DecisionOut(
             revision=index,
@@ -355,7 +373,7 @@ def build_investigation(
         id=investigation_id,
         project=project.key,
         state=state,
-        next_step=next_step,
+        next_step=cast(Step | None, next_step),  # The response model refuses any other step.
         disposition=record.disposition,
         revision=len(record.human_history),
         wait_reason=job["wait_reason"] if state == "waiting" else None,
@@ -369,13 +387,6 @@ def build_investigation(
         guard=GuardOut(verdict=record.guard.verdict, reason=record.guard.reason)
         if current and record.guard
         else None,
-        model=ModelOut(
-            name=model.model,
-            digest=model.digest,
-            seconds=model.seconds,
-            scripted=model.model == SCRIPTED,
-        )
-        if model
-        else None,
+        model=model,
         history=history,
     )

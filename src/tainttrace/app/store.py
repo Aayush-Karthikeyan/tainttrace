@@ -7,12 +7,13 @@ from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from importlib.metadata import version
 from time import monotonic, sleep
+from typing import cast
 
 import psycopg
 import sqlalchemy as sa
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
-from psycopg.rows import dict_row
+from psycopg.rows import DictRow, dict_row
 
 from tainttrace import review_store
 from tainttrace.app.cluster import APP, HOME, Database, DatabaseProblem
@@ -50,6 +51,7 @@ class _Checkpoints(PostgresSaver):
     copier: RecordCopier | None = None
 
     def put(self, config, checkpoint, metadata, new_versions):
+        assert self.copier is not None  # The workflow sets it before the first step.
         saved = super().put(config, checkpoint, metadata, new_versions)
         # A failed copy does not stop the review. The rows are behind until the next copy.
         with suppress(sa.exc.SQLAlchemyError, DatabaseProblem):
@@ -59,7 +61,8 @@ class _Checkpoints(PostgresSaver):
     def try_lock(self, name: str) -> bool:
         with self._cursor() as cursor:
             cursor.execute("SELECT pg_try_advisory_lock(%s) AS held", (_lock_key(name),))
-            return cursor.fetchone()["held"]
+            row = cursor.fetchone()
+            return row is not None and row["held"]
 
     def unlock(self, name: str) -> None:
         # A lost connection has already released its locks.
@@ -90,7 +93,9 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
         self._copier = checkpoints.copier = RecordCopier(engine, checkpoints)
         # Database locks belong to a connection, so threads that share it need their own.
         self._threads = {"run": threading.Lock(), "case": threading.Lock()}
-        super().__init__(repository, model=model, checkpointer=checkpoints, run_lock=self._running)
+        # Without a repository, saved cases can be read, and no step that needs the source runs.
+        source = cast(RepositoryEvidence, repository)
+        super().__init__(source, model=model, checkpointer=checkpoints, run_lock=self._running)
 
     @contextmanager
     def _running(self) -> Iterator[None]:
@@ -185,15 +190,13 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
         binding, scan = record.scan_binding, self._scan_for
         derived = None
         if scan is None:  # The command line names no scan. Its scan is found by its contents.
+            snapshot = record.snapshot_sha256
+            assert snapshot is not None  # `start` saves one with every case.
+            source = "local" if binding else "imported"
             finding = record.investigation.finding
-            derived = {
-                "snapshot_sha256": record.snapshot_sha256,
-                "source": "local" if binding else "imported",
-                "finding_hashes": list(binding.finding_hashes)
-                if binding
-                else [_finding_hash(finding)],
-            }
-            scan = scan_id(self.project, *derived.values())
+            hashes = list(binding.finding_hashes) if binding else [_finding_hash(finding)]
+            derived = {"snapshot_sha256": snapshot, "source": source, "finding_hashes": hashes}
+            scan = scan_id(self.project, snapshot, source, hashes)
         with self._engine.connect() as connection:
             query = sa.select(scans).where(scans.c.id == scan)
             row = connection.execute(query).mappings().one_or_none()
@@ -308,7 +311,8 @@ def open_checkpoints(database: Database) -> Iterator[_Checkpoints]:
         APP, autocommit=True, prepare_threshold=0, row_factory=dict_row
     ) as connection:
         connection.execute(f"SET search_path = {CHECKPOINTS}")
-        yield _Checkpoints(connection, serde=JsonPlusSerializer(allowed_msgpack_modules=[]))
+        rows = cast(psycopg.Connection[DictRow], connection)
+        yield _Checkpoints(rows, serde=JsonPlusSerializer(allowed_msgpack_modules=[]))
 
 
 @contextmanager
@@ -330,9 +334,12 @@ def open_database_review(
         with engine.connect() as connection:
             check_versions(connection)
         with open_checkpoints(database) as checkpoints:
+            if not project:
+                assert repository is not None  # The caller names one of the two.
+                project = project_key(repository._root)
             workflow = DatabaseReviewWorkflow(
                 repository,
-                project=project or project_key(repository._root),
+                project=project,
                 engine=engine,
                 checkpoints=checkpoints,
                 model=model,

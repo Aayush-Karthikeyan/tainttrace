@@ -101,6 +101,7 @@ class _Scope:
         assert method.body is not None
         self.unit = method.owner.unit
         self.method = method
+        self.body = method.body
         self.known = set(lookup.variables(method, method.node))
         calls = [item for item in nodes(method.body) if item.type == "method_invocation"]
         within = [item for item in calls if start <= item.start_byte and item.end_byte <= end]
@@ -295,10 +296,10 @@ def collect_methods(repository: RepositoryEvidence, finding: Finding) -> MethodE
     fields = sorted(scope.linked & lookup.field_names(method))
     gaps.extend(f"The value of field {name} is set outside the reported method." for name in fields)
     gaps.extend(
-        _other_gaps(lookup, method, [n for n in nodes(method.body) if scope.affects_query(n)])
+        _other_gaps(lookup, method, [n for n in nodes(scope.body) if scope.affects_query(n)])
     )
     lookups = 0
-    for node in nodes(method.body):
+    for node in nodes(scope.body):
         if node.type != "method_invocation" or not scope.affects_query(node):
             continue
         caller = lookup.caller(unit, node)
@@ -312,11 +313,12 @@ def collect_methods(repository: RepositoryEvidence, finding: Finding) -> MethodE
         result = lookup.walk(unit, node, _HELPER_DEPTH, frozenset())
         gaps.extend(_helper_gaps(result))
         for call, level in walk_calls(result, 1):
-            span = call.target.implementation if call.target else None
-            if span is not None and all(span.reference != old.reference for old, _ in spans):
+            target = call.target
+            span = target.implementation if target else None
+            if target and span and all(span.reference != old.reference for old, _ in spans):
                 size = len(span.text.encode())
                 if used + size > SOURCE_BYTES:
-                    gaps.append(f"The body of {call.target.method} exceeds the source budget.")
+                    gaps.append(f"The body of {target.method} exceeds the source budget.")
                     span = None
                 else:
                     used += size

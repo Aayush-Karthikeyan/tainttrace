@@ -18,6 +18,7 @@ from tainttrace.app.errors import ApiError, install, log
 from tainttrace.app.presence import worker_connected
 from tainttrace.app.schema import check_versions, engine_for
 from tainttrace.app.schemas import (
+    DatabaseState,
     DecisionOut,
     ErrorOut,
     FindingPage,
@@ -31,6 +32,7 @@ from tainttrace.app.schemas import (
     ReviewIn,
     Session,
     SessionIn,
+    WorkerState,
 )
 from tainttrace.app.security import (
     HEADER_PARAMETER,
@@ -125,7 +127,8 @@ class ModelStatus:
 
     def __init__(self, check: Callable[[], str | None], every: float = 10.0) -> None:
         self._check, self._every = check, every
-        self._value, self._at, self._busy = "checking", None, False
+        self._value, self._busy = "checking", False
+        self._at: float | None = None
         self._lock = threading.Lock()
 
     def value(self) -> str:
@@ -304,15 +307,16 @@ def create_app(
                 .mappings()
                 .first()
             )
-        project = config.by_database_key().get((case or job or {}).get("project_key"))
-        if project is None:
+        known = case or job
+        project = config.by_database_key().get(known["project_key"]) if known else None
+        if known is None or project is None:
             raise ApiError(404, "investigation_not_found", "No investigation has that identifier.")
         record = blocked = None
         with workflow_for(project) as workflow:
             if workflow.has_case(key) and (blocked := workflow.problem(key)) is None:
                 record, step = workflow.get(key), workflow.next_step(key)
         with engine().connect() as connection:
-            query = sa.select(findings).where(findings.c.id == (case or job)["finding_id"])
+            query = sa.select(findings).where(findings.c.id == known["finding_id"])
             finding = connection.execute(query).mappings().first()
             summary = views.summaries(connection, config, [finding])[0] if finding else None
             history = []
@@ -382,8 +386,8 @@ def create_app(
              responses=errors(), dependencies=[Depends(require_session)])  # fmt: skip
     def health() -> HealthOut:
         """Database, model and queue state. It never changes anything."""
-        database_state = "ok"
-        worker = "unknown"
+        database_state: DatabaseState = "ok"
+        worker: WorkerState = "unknown"
         try:
             with engine().connect() as connection:
                 check_versions(connection)

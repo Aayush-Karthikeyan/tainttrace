@@ -24,8 +24,8 @@ FOLDER = ROOT / "containers"
 WINDOWS = ROOT / "requirements-win.lock"
 LINE = re.compile(r"^([A-Za-z0-9._-]+)==(\S+) --hash=sha256:([0-9a-f]{64})$")
 FORBIDDEN = {
-    "api": {"semgrep", "mcp", "wcmatch", "pytest", "ruff", "pywin32", "colorama", "pip"},
-    "worker": {"pytest", "ruff", "pywin32", "pip"},
+    "api": {"semgrep", "mcp", "wcmatch", "pytest", "ruff", "mypy", "pywin32", "colorama", "pip"},
+    "worker": {"pytest", "ruff", "mypy", "pywin32", "pip"},
 }
 
 

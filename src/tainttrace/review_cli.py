@@ -100,7 +100,8 @@ def _history(record: ReviewRecord, section: Callable[[str], None], lines: list[s
 
 def render(record: ReviewRecord, next_step: str | None, *, current: bool) -> str:
     """Describe a case with the evidence first and the recommendation after it."""
-    trace, lines = record.investigation, []
+    lines: list[str] = []
+    trace = record.investigation
     finding = trace.finding
     event = trace.model_history[-1] if trace.model_history else None
 

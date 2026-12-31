@@ -130,7 +130,9 @@ def work(config_path: Path) -> int:
     _check_database(database)
     model = None
     if in_container():
-        from tainttrace.app.scripted_model import ScriptedModel as model
+        from tainttrace.app.scripted_model import ScriptedModel
+
+        model = ScriptedModel
     worker = Worker(config, database, model=model)
     stop = threading.Event()
     if os.environ.get("TAINTTRACE_MANAGED") == "1":

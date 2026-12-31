@@ -37,6 +37,7 @@ from tainttrace.investigation import (
     InvestigationState,
     ModelEvent,
     RejectedRequest,
+    Rejection,
     RemainingBudget,
     ToolEvent,
     WorkerCapacity,
@@ -143,13 +144,14 @@ AGENT_PROMPT = (
 def action_schema(context: InvestigationContext) -> dict:
     """Offer only the actions the graph could carry out for this request."""
     schema = ACTION.json_schema()
-    options = context.helper_candidates if isinstance(context, CandidateContext) else ()
-    withheld = isinstance(context, CandidateContext) and context.verdict_withheld
+    listed = context if isinstance(context, CandidateContext) else None
+    options = listed.helper_candidates if listed else ()
+    withheld = listed is not None and listed.verdict_withheld
     names = {} if withheld else {"propose_verdict": "VerdictProposal"}
     if withheld:
         # Offer exactly the evidence named in the message, so the retry cannot be spent elsewhere.
         options = tuple(item for item in options if item.shares_data_with_alert)
-        if context.unread_call_lines:
+        if listed and listed.unread_call_lines:
             names["read_source"] = "ReadSource"
         if options:
             names["select_helper"] = "SelectHelper"
@@ -509,7 +511,7 @@ class _Run:
             updates.update(self.failure(state, reason))
         return updates
 
-    def reject(self, state: InvestigationState, reason: str) -> dict:
+    def reject(self, state: InvestigationState, reason: Rejection) -> dict:
         """Return one harmless mistake to the model. A second one ends in review."""
         assert state.pending_request is not None
         rejection = RejectedRequest(request=state.pending_request, reason=reason)
@@ -603,9 +605,9 @@ class _Run:
             spans = []
             helpers = []
             for call, level in walk_calls(result, anchor.helper_level + 1):
-                span = call.target.implementation if call.target else None
-                if span:
-                    spans.append((span, level))
+                body = call.target.implementation if call.target else None
+                if body:
+                    spans.append((body, level))
                 helpers.append(
                     HelperCall(
                         level=level,
@@ -613,7 +615,7 @@ class _Run:
                         reason=call.reason,
                         call=call.call,
                         alternatives=call.alternatives,
-                        implementation=span.reference if span else None,
+                        implementation=body.reference if body else None,
                         library=call.library,
                     )
                 )

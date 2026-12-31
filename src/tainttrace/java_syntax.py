@@ -233,9 +233,9 @@ def index_sources(
     evidence: RepositoryEvidence,
 ) -> tuple[dict[str, Unit], dict[str, list[JavaClass]], dict[tuple[str, int], JavaMethod]]:
     parser = Parser(JAVA)
-    units = {}
+    units: dict[str, Unit] = {}
     classes: dict[str, list[JavaClass]] = {}
-    methods = {}
+    methods: dict[tuple[str, int], JavaMethod] = {}
     for path, raw in evidence._java_source_bytes():
         unit = read_unit(parser, path, raw)
         units[path] = unit

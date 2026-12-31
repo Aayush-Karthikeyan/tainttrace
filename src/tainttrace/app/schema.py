@@ -3,14 +3,16 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import cast
 
+import psycopg
 import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from langgraph.checkpoint.postgres import PostgresSaver
-from psycopg.rows import dict_row
+from psycopg.rows import DictRow, dict_row
 
 from tainttrace.app.cluster import APP, OWNER, Database, DatabaseProblem
 from tainttrace.app.tables import CHECKPOINTS, SCHEMA
@@ -62,7 +64,7 @@ def upgrade(database: Database, revision: str = "head") -> None:
     # LangGraph creates its indexes outside a transaction and keeps its own version table.
     with database.connect(OWNER, autocommit=True, row_factory=dict_row) as connection:
         connection.execute(f"SET search_path = {CHECKPOINTS}")
-        PostgresSaver(connection).setup()
+        PostgresSaver(cast(psycopg.Connection[DictRow], connection)).setup()
         for table in _CHECKPOINT_TABLES:
             connection.execute(f"GRANT SELECT, INSERT, UPDATE ON {table} TO {APP}")
         connection.execute(f"GRANT SELECT ON checkpoint_migrations TO {APP}")

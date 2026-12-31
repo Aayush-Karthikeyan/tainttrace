@@ -54,8 +54,8 @@ FOLDERS = re.compile(r"(^|/)(datasets|artifacts|backups|benchmark|tests)(/|$)")
 PACKAGES = re.compile(r"/(site-packages|node_modules)/|^/(usr|var)/")  # Third-party file names.
 SECRET = re.compile(r"password|passwd|secret|token|api[_-]?key|private[_-]?key", re.I)
 ABSENT = {
-    "tainttrace-api:local": "semgrep mcp wcmatch pip pytest ruff",
-    "tainttrace-worker:local": "pip pytest ruff",
+    "tainttrace-api:local": "semgrep mcp wcmatch pip pytest ruff mypy",
+    "tainttrace-worker:local": "pip pytest ruff mypy",
 }
 
 

@@ -8,10 +8,11 @@ from time import monotonic
 from typing import Annotated, Literal, TypedDict
 from uuid import UUID
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
-from langgraph.graph import END, START, StateGraph
+from langgraph.graph import START, StateGraph
 from langgraph.types import Command, StateSnapshot, interrupt
 from langsmith import tracing_context
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -41,6 +42,7 @@ ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1
 RequestId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
 ReviewAction = Literal["retain", "dismiss", "defer"]
 FinalDisposition = Literal["PENDING", "RETAINED", "DISMISSED"]
+ReviewOutcome = Literal["retained", "dismissed", "deferred", "source_unverified"]
 
 
 class ReviewConflict(ValueError):
@@ -61,7 +63,7 @@ class ReviewEvent(BaseModel):
     model_config = ConfigDict(frozen=True)
     submission: ReviewSubmission
     recorded_at: datetime
-    outcome: Literal["retained", "dismissed", "deferred", "source_unverified"]
+    outcome: ReviewOutcome
 
 
 class ReviewRequest(BaseModel):
@@ -119,7 +121,7 @@ def serialized(record: ReviewRecord) -> ReviewState:
     return {"record": record.model_dump(mode="json")}
 
 
-def thread_config(investigation_id: str) -> dict:
+def thread_config(investigation_id: str) -> RunnableConfig:
     return {"configurable": {"thread_id": str(UUID(investigation_id))}}
 
 
@@ -130,7 +132,7 @@ def check_source[T](operation: Callable[[], T]) -> T:
 class ReviewWorkflow:
     """Give this application-side interface only to the authorized local operator."""
 
-    _state_type: type = ReviewState
+    _state_type: type[ReviewState] = ReviewState
     _guard_closes = True  # Whether a guard result can close a case without a person.
 
     def __init__(
@@ -142,18 +144,18 @@ class ReviewWorkflow:
     ) -> None:
         self._repository = repository
         self._submission_lock = submission_lock or (lambda: _REVIEW_LOCK)
-        workflow = StateGraph(self._state_type)
+        workflow: StateGraph = StateGraph(self._state_type)
         workflow.add_node("validate_verdict", self._guard)
         workflow.add_node("await_review", self._await_review)
         self._add_first_steps(workflow)
         workflow.add_conditional_edges("validate_verdict", self._route)
         workflow.add_conditional_edges("await_review", self._route)
-        saver = (
+        self._saver = (
             checkpointer
             if checkpointer is not None
             else InMemorySaver(serde=JsonPlusSerializer(allowed_msgpack_modules=[]))
         )
-        self._graph = workflow.compile(checkpointer=saver)
+        self._graph = workflow.compile(checkpointer=self._saver)
 
     def _add_first_steps(self, workflow: StateGraph) -> None:
         workflow.add_edge(START, "validate_verdict")
@@ -172,13 +174,13 @@ class ReviewWorkflow:
     def _open_step(self, values: dict) -> str:
         return "await_review" if values["record"]["guard"] else "validate_verdict"
 
-    def _continue_before_review(self, config: dict, step: str) -> None:
+    def _continue_before_review(self, config: RunnableConfig, step: str) -> None:
         """Finish a run that stopped before its pause, so that a decision can be applied."""
         self._graph.invoke(None, config, durability="sync")
 
     @staticmethod
     def _route(state: ReviewState) -> Literal["await_review", "__end__"]:
-        return "await_review" if state["record"]["disposition"] == "PENDING" else END
+        return "await_review" if state["record"]["disposition"] == "PENDING" else "__end__"
 
     def _guard(self, state: ReviewState) -> ReviewState:
         record = ReviewRecord.model_validate(state["record"])
@@ -207,7 +209,7 @@ class ReviewWorkflow:
         )
         if submission.revision != len(record.human_history):
             raise ReviewConflict("Review revision differs from the current checkpoint.")
-        outcome = "deferred"
+        outcome: ReviewOutcome = "deferred"
         if submission.action != "defer":
             try:
                 check_source(
