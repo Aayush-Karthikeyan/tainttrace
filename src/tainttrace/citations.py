@@ -5,13 +5,13 @@ again from the original file at its recorded hash. Saved text is therefore never
 accepted quotation leads to an exact place in the original file.
 """
 
+import hashlib
 import io
 from collections.abc import Sequence
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from tainttrace.benchmark import _CASE_ID, CASE_NAME, _blank_java_text, anonymize_source, digest
 from tainttrace.evidence import (
     EvidenceIntegrityError,
     RepositoryEvidence,
@@ -19,6 +19,7 @@ from tainttrace.evidence import (
     SourceSpan,
 )
 from tainttrace.investigation_model import InvestigationCitation
+from tainttrace.redaction import CASE_ID, CASE_NAME, anonymize_source, blank_java_text
 
 
 class EvidenceRecord(BaseModel):
@@ -59,10 +60,10 @@ def lines(text: str) -> tuple[str, ...]:
 def model_view(repository: RepositoryEvidence, reference: SourceReference) -> _View:
     """Compute the original and redacted lines of a reference from the file at its recorded hash."""
     raw = repository._read_file(reference.path)
-    if digest(raw) != reference.file_sha256:
+    if hashlib.sha256(raw).hexdigest() != reference.file_sha256:
         raise EvidenceIntegrityError("Source differs from the recorded hash.")
     source = io.StringIO(repository._decode(raw), newline=None).read()
-    texts = (source, _blank_java_text(source, only_comments=True), anonymize_source(source))
+    texts = (source, blank_java_text(source, only_comments=True), anonymize_source(source))
     original, code, model = (lines(text) for text in texts)
     if not len(original) == len(code) == len(model) or reference.end_line > len(model):
         raise EvidenceIntegrityError("Model view does not align with the source reference.")
@@ -74,7 +75,7 @@ def _original_columns(code: str, visible: str, quote: str) -> tuple[int, int]:
     """Find a quotation in the visible line and return its place in the original line."""
     places: list[tuple[int, int]] = []
     position = 0
-    for name in _CASE_ID.finditer(code):
+    for name in CASE_ID.finditer(code):
         places.extend((at, at + 1) for at in range(position, name.start()))
         places.extend([name.span()] * len(CASE_NAME))
         position = name.end()

@@ -10,10 +10,10 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from time import monotonic, sleep
 
-from tainttrace.baseline import LocalResponseError
 from tainttrace.investigation import ModelEvent
 from tainttrace.investigation_model import VerdictProposal
 from tainttrace.method_evidence import MODEL_ERRORS, MethodContext, failure_code
+from tainttrace.ollama import LocalResponseError
 
 NAME = "scripted-demonstration"
 NO_DIGEST = "not-a-model"  # Shown where the digest of a real model would be.

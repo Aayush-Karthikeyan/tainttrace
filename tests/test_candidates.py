@@ -9,16 +9,17 @@ from test_investigation import Scripted, finding, request, run
 from test_investigation import verdict as proposal
 
 from tainttrace.evidence import EvidenceIntegrityError, EvidenceLimits, RepositoryEvidence
-from tainttrace.investigation import InvestigationLimits, InvestigationState
-from tainttrace.investigation_model import (
+from tainttrace.investigation import InvestigationState
+from tainttrace.java_resolution import find_candidates
+from tainttrace.legacy_agent import (
     ACTION,
     CandidateContext,
     HelperOption,
     InvestigationContext,
+    InvestigationLimits,
+    LegacyReviewWorkflow,
     action_schema,
 )
-from tainttrace.java_resolution import find_candidates
-from tainttrace.review import ReviewWorkflow
 from tainttrace.verdict import scan_for_review
 
 ROOT = Path(__file__).with_name("fixtures") / "evidence_requests"
@@ -337,7 +338,7 @@ def scanned():
 )
 def test_guard_scope_is_unchanged(scanned, line, actions, reason, disposition):
     findings, binding = scanned
-    record = ReviewWorkflow(RepositoryEvidence(ROOT)).start(
+    record = LegacyReviewWorkflow(RepositoryEvidence(ROOT)).start(
         findings[line], snapshot_id="orders", scan_binding=binding, model=Scripted(*actions)
     )
     assert (record.guard.reason, record.disposition) == (reason, disposition)
@@ -345,7 +346,7 @@ def test_guard_scope_is_unchanged(scanned, line, actions, reason, disposition):
 
 def test_reviewer_sees_unresolved_and_unread_calls(scanned):
     findings, binding = scanned
-    service = ReviewWorkflow(RepositoryEvidence(ROOT))
+    service = LegacyReviewWorkflow(RepositoryEvidence(ROOT))
 
     def questions(line):
         return (
@@ -436,7 +437,7 @@ def test_returned_dismissal_gains_no_authority(scanned):
         [{"evidence_id": "E1", "line": 30, "quote": 'ORDER BY id " + part'}],
     )
     alerts, binding = scanned
-    record = ReviewWorkflow(RepositoryEvidence(ROOT)).start(
+    record = LegacyReviewWorkflow(RepositoryEvidence(ROOT)).start(
         alerts[30], snapshot_id="x", scan_binding=binding, model=Scripted(dismissal)
     )
     assert record.investigation.returned_proposals

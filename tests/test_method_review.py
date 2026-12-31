@@ -10,7 +10,7 @@ from test_method_evidence import LINE, RULE, make
 
 from tainttrace import baseline, local_model, phase3, review_cli, verdict
 from tainttrace.local_model import LocalModel
-from tainttrace.method_evidence import collect_methods, model_context, review_methods
+from tainttrace.method_evidence import collect_methods, model_context
 from tainttrace.method_review import MethodReviewWorkflow
 from tainttrace.project_check import check_project
 from tainttrace.review import ReviewConflict, ReviewRecord, ReviewSubmission, ReviewWorkflow
@@ -103,7 +103,7 @@ def test_the_evaluated_request_is_sent_unchanged(tmp_path):
     repository, alert = make(tmp_path, BODY)
     evaluated, server = Ollama(), Ollama()
     setting = phase3.apply_setting(evaluated, phase3.SETTINGS["G-methods"])
-    review_methods(alert, repository, snapshot_id="s", request=setting)
+    phase3.review_methods(alert, repository, snapshot_id="s", request=setting)
     context = model_context(alert, collect_methods(repository, alert))
     LocalModel(server, lambda: ROOM).recommend(context)
     assert server.chats == evaluated.chats

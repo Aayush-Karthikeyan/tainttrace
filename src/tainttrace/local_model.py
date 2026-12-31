@@ -5,10 +5,10 @@ import hashlib
 import sys
 from time import monotonic, sleep
 
-from tainttrace.baseline import OPTIONS, LocalRequest, local_request
 from tainttrace.investigation import ModelEvent
 from tainttrace.investigation_model import VerdictProposal
 from tainttrace.method_evidence import _SYSTEM, MODEL_ERRORS, MethodContext, ask, failure_code
+from tainttrace.ollama import OPTIONS, LocalRequest, local_request
 from tainttrace.runtime import in_container
 
 # The evaluated model and settings. The measured results do not describe any other model.

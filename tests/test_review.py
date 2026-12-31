@@ -16,8 +16,8 @@ from tainttrace import investigation, verdict
 from tainttrace import review as review_module
 from tainttrace.evidence import EvidenceIntegrityError, RepositoryEvidence
 from tainttrace.findings import Finding, SourcePosition
-from tainttrace.review import ReviewConflict, ReviewRecord, ReviewSubmission, ReviewWorkflow
-from tainttrace.review_store import open_review_workflow
+from tainttrace.legacy_agent import LegacyReviewWorkflow, open_review_workflow
+from tainttrace.review import ReviewConflict, ReviewRecord, ReviewSubmission
 from tainttrace.semgrep import ScanReport
 
 
@@ -66,7 +66,7 @@ def decision(action, *, revision=0, request_id="review-1"):
 
 def test_exact_bound_literal_query_is_automatically_dismissed(tmp_path, monkeypatch):
     _, alert, binding, model = setup_query(tmp_path, monkeypatch)
-    service = ReviewWorkflow(RepositoryEvidence(tmp_path))
+    service = LegacyReviewWorkflow(RepositoryEvidence(tmp_path))
     record = service.start(alert, snapshot_id="scan", scan_binding=binding, model=model)
     assert record.guard.reason == "scanner_matched_literal_only_query"
     assert record.guard.verdict == "FALSE_POSITIVE"
@@ -86,7 +86,7 @@ def test_exact_bound_literal_query_is_automatically_dismissed(tmp_path, monkeypa
 )
 def test_dynamic_query_stays_pending(tmp_path, monkeypatch, tail, reason):
     _, alert, binding, model = setup_query(tmp_path, monkeypatch, tail=tail)
-    service = ReviewWorkflow(RepositoryEvidence(tmp_path))
+    service = LegacyReviewWorkflow(RepositoryEvidence(tmp_path))
     pending = service.start(alert, snapshot_id="scan", scan_binding=binding, model=model)
     assert pending.guard.reason == reason
     assert pending.request().finding == alert
@@ -106,7 +106,7 @@ def test_exact_quote_from_same_line_but_outside_query_is_irrelevant(tmp_path, mo
             "FALSE_POSITIVE", [{"evidence_id": "E1", "line": 3, "quote": 'String note = "safe"'}]
         )
     )
-    result = ReviewWorkflow(RepositoryEvidence(tmp_path)).start(
+    result = LegacyReviewWorkflow(RepositoryEvidence(tmp_path)).start(
         alert, snapshot_id="scan", scan_binding=binding, model=model
     )
     assert result.guard.reason == "unsupported_query_or_irrelevant_citation"
@@ -114,7 +114,7 @@ def test_exact_quote_from_same_line_but_outside_query_is_irrelevant(tmp_path, mo
 
 def test_unbound_finding_and_unsupported_positive_need_review(tmp_path, monkeypatch):
     _, alert, binding, model = setup_query(tmp_path, monkeypatch)
-    service = ReviewWorkflow(RepositoryEvidence(tmp_path))
+    service = LegacyReviewWorkflow(RepositoryEvidence(tmp_path))
     assert (
         service.start(alert, snapshot_id="scan", model=model).guard.reason
         == "finding_not_bound_to_scan"
@@ -134,7 +134,7 @@ def test_an_incomplete_investigation_is_never_dismissed(tmp_path, monkeypatch, f
     """Everything else about this alert allows a dismissal, so only this check keeps it open."""
     _, alert, binding, model = setup_query(tmp_path, monkeypatch)
     repository = RepositoryEvidence(tmp_path)
-    record = ReviewWorkflow(repository).start(
+    record = LegacyReviewWorkflow(repository).start(
         alert, snapshot_id="scan", scan_binding=binding, model=model
     )
     assert record.guard.verdict == "FALSE_POSITIVE"
@@ -148,7 +148,7 @@ def test_an_alert_of_another_rule_is_never_dismissed(tmp_path, monkeypatch, chan
     """The scan reported the alert and the query is fixed text, but the proof covers one rule."""
     _, alert, binding, model = setup_query(tmp_path, monkeypatch)
     repository = RepositoryEvidence(tmp_path)
-    record = ReviewWorkflow(repository).start(
+    record = LegacyReviewWorkflow(repository).start(
         alert, snapshot_id="scan", scan_binding=binding, model=model
     )
     assert record.guard.verdict == "FALSE_POSITIVE"
@@ -170,7 +170,7 @@ def test_a_source_check_that_takes_too_long_asks_a_person(tmp_path, monkeypatch)
     monkeypatch.setattr(review_module, "validate_verdict", late)
     monkeypatch.setattr(review_module, "_SOURCE_TIMEOUT", 0.2)
     try:
-        record = ReviewWorkflow(RepositoryEvidence(tmp_path)).start(
+        record = LegacyReviewWorkflow(RepositoryEvidence(tmp_path)).start(
             alert, snapshot_id="scan", scan_binding=binding, model=model
         )
     finally:
@@ -181,7 +181,7 @@ def test_a_source_check_that_takes_too_long_asks_a_person(tmp_path, monkeypatch)
 
 def test_review_interrupt_deferral_and_idempotent_resume(tmp_path, monkeypatch):
     _, alert, _, model = setup_query(tmp_path, monkeypatch, tail="input")
-    service = ReviewWorkflow(RepositoryEvidence(tmp_path))
+    service = LegacyReviewWorkflow(RepositoryEvidence(tmp_path))
     record = service.start(alert, snapshot_id="scan", model=model)
     key = record.investigation.investigation_id
     config = {"configurable": {"thread_id": key}}
@@ -208,7 +208,7 @@ def test_review_interrupt_deferral_and_idempotent_resume(tmp_path, monkeypatch):
 
 def test_human_dismissal_keeps_automated_verdict_separate(tmp_path, monkeypatch):
     _, alert, _, model = setup_query(tmp_path, monkeypatch)
-    service = ReviewWorkflow(RepositoryEvidence(tmp_path))
+    service = LegacyReviewWorkflow(RepositoryEvidence(tmp_path))
     pending = service.start(alert, snapshot_id="input", model=model)
     final = service.submit(pending.investigation.investigation_id, decision("dismiss"))
     assert final.disposition == "DISMISSED"
@@ -223,7 +223,7 @@ def test_source_changes_block_human_finalization(tmp_path, monkeypatch, changed)
     other = tmp_path / "Other.java"
     if changed == "other":
         other.write_text("class Other {}")
-    service = ReviewWorkflow(RepositoryEvidence(tmp_path))
+    service = LegacyReviewWorkflow(RepositoryEvidence(tmp_path))
     before = service.start(alert, snapshot_id="input", model=model)
     (source if changed == "cited" else other).write_text("class Modified {}")
     after = service.submit(before.investigation.investigation_id, decision("dismiss"))
@@ -250,7 +250,7 @@ def test_live_bundled_scanner_binds_exact_literal_match(tmp_path, monkeypatch):
         _, _, _, model = setup_query(tmp_path, scoped)
     report, binding = verdict.scan_for_review(tmp_path)
     assert len(report.findings) == 1
-    record = ReviewWorkflow(RepositoryEvidence(tmp_path)).start(
+    record = LegacyReviewWorkflow(RepositoryEvidence(tmp_path)).start(
         report.findings[0], snapshot_id="live-scanner", scan_binding=binding, model=model
     )
     assert record.guard.verdict == "FALSE_POSITIVE"
@@ -279,9 +279,8 @@ import os
 import sys
 from pathlib import Path
 from tainttrace.evidence import RepositoryEvidence
-from tainttrace.investigation_model import OllamaInvestigationModel
+from tainttrace.legacy_agent import OllamaInvestigationModel, open_review_workflow
 from tainttrace.review import ReviewSubmission
-from tainttrace.review_store import open_review_workflow
 
 def fail_if_called(*args, **kwargs):
     raise AssertionError("Resume called the inference model again")
@@ -324,7 +323,7 @@ def test_ambiguous_helper_and_misleading_names_stay_in_review(tmp_path):
         "SqlHelpers.sanitizeForSql(account)", "SqlHelpers.sanitizeForSql(account.trim())"
     )
     source.write_text(text)
-    service = ReviewWorkflow(RepositoryEvidence(root))
+    service = LegacyReviewWorkflow(RepositoryEvidence(root))
     record = service.start(finding(), snapshot_id="review", model=Scripted(request(line=10)))
     assert record.guard.reason == "unresolved_helper"
     # The argument is a call with an unknown type, so no exact signature is established.
@@ -391,7 +390,7 @@ def servlet_query(tmp_path, monkeypatch, argument, replies):
         ),
     )
     _, binding = verdict.scan_for_review(tmp_path)
-    return ReviewWorkflow(RepositoryEvidence(tmp_path)).start(
+    return LegacyReviewWorkflow(RepositoryEvidence(tmp_path)).start(
         alert, snapshot_id="scan", scan_binding=binding, model=Scripted(*replies)
     )
 

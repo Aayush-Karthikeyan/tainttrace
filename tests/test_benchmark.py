@@ -6,13 +6,13 @@ from tainttrace import benchmark
 from tainttrace.benchmark import (
     PilotCase,
     PilotManifest,
-    anonymize_source,
     check_sources,
     describe_case,
     digest,
     parse_labels,
     select_pilot,
 )
+from tainttrace.redaction import anonymize_source
 
 
 def test_reads_owasp_labels():

@@ -5,10 +5,13 @@
 !containers/requirements-*-linux.lock
 !src/tainttrace/**/*.py
 !src/tainttrace/rules/java-sql.yaml
-# The evaluation runners are not part of the application.
+# The evaluation and the first agent loop are not part of the application.
+src/tainttrace/baseline.py
 src/tainttrace/baseline_run.py
+src/tainttrace/benchmark.py
 src/tainttrace/benchmark_run.py
 src/tainttrace/evaluation.py
 src/tainttrace/experiment.py
+src/tainttrace/legacy_agent.py
 src/tainttrace/phase3.py
 src/tainttrace/phase3_score.py

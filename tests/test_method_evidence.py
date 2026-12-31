@@ -7,7 +7,8 @@ from tainttrace.evidence import EvidenceLocationError, RepositoryEvidence
 from tainttrace.findings import Finding
 from tainttrace.investigation import InvestigationState
 from tainttrace.java_resolution import resolve_call
-from tainttrace.method_evidence import collect_methods, model_context, review_methods
+from tainttrace.method_evidence import collect_methods, model_context
+from tainttrace.phase3 import review_methods
 from tainttrace.semgrep import ScanReport
 from tainttrace.verdict import scan_for_review, snapshot_digest, validate_verdict
 

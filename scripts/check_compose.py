@@ -284,7 +284,7 @@ for host,origin in (("evil.example",None),("api:8000","http://api:8000"),("api:8
 def _model_and_sources() -> None:
     code = """import os
 from tainttrace.local_model import LocalModel, free_memory
-from tainttrace.baseline import local_request
+from tainttrace.ollama import local_request
 print(LocalModel().capacity(), LocalModel(lambda *a, **k: {"models": []}, lambda: 2**40).capacity())
 try: local_request("/api/tags")
 except Exception as error: print(error)

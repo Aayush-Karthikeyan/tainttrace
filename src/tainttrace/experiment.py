@@ -15,20 +15,22 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from tainttrace import baseline, investigation_model
-from tainttrace.benchmark import anonymize_source, digest
+from tainttrace import baseline
+from tainttrace.benchmark import digest
 from tainttrace.evidence import RepositoryEvidence, SourceSpan
 from tainttrace.findings import Finding
-from tainttrace.investigation import InvestigationLimits, _walk_calls
-from tainttrace.investigation_model import (
-    InvestigationContext,
-    ModelEvidence,
-    OllamaInvestigationModel,
-    VerdictProposal,
-)
+from tainttrace.investigation import _walk_calls
+from tainttrace.investigation_model import ModelEvidence, VerdictProposal
 from tainttrace.java_resolution import resolve_call
-from tainttrace.review import ReviewWorkflow
-from tainttrace.review_store import open_review_workflow
+from tainttrace.legacy_agent import (
+    AGENT_PROMPT,
+    InvestigationContext,
+    InvestigationLimits,
+    LegacyReviewWorkflow,
+    OllamaInvestigationModel,
+    open_review_workflow,
+)
+from tainttrace.redaction import anonymize_source
 from tainttrace.semgrep import ScanError
 from tainttrace.verdict import _RULE, ScanBinding, _literal_query, scan_for_review, snapshot_digest
 
@@ -93,6 +95,14 @@ SUITES = {
     ),
 }
 ORIGINAL = SUITES["original"]
+# Every file that decides what the first loop does. A move must keep this list complete.
+AGENT_FILES = (
+    "investigation.py",
+    "investigation_model.py",
+    "java_resolution.py",
+    "legacy_agent.py",
+    "verdict.py",
+)
 # C keeps the prompt published in Checkpoint 2E so its results stay comparable.
 FIXED_SYSTEM = (
     "Triage an existing Java SQL injection scanner alert for defensive source review. "
@@ -121,9 +131,9 @@ def read_json(path: Path):
 
 def agent_digest() -> str:
     """Identify the agent design, including rules that no prompt or limit describes."""
-    names = ("investigation.py", "investigation_model.py", "java_resolution.py", "verdict.py")
-    root = Path(investigation_model.__file__).parent
-    return digest("".join((root / name).read_text(encoding="utf-8") for name in names).encode())
+    root = Path(__file__).parent
+    code = "".join((root / name).read_text(encoding="utf-8") for name in AGENT_FILES)
+    return digest(code.encode())
 
 
 def suite_of(directory: Path) -> Suite:
@@ -240,7 +250,7 @@ def run_arm(
     arm: str,
     finding: Finding,
     repository: RepositoryEvidence,
-    workflow: ReviewWorkflow,
+    workflow: LegacyReviewWorkflow,
     binding: ScanBinding,
     request: MeasuredRequest,
 ) -> dict:
@@ -366,7 +376,7 @@ def collect(
         "snapshot": binding.snapshot_sha256,
         "limits": InvestigationLimits().model_dump(),
         "overall_seconds": suite.wall_limit,
-        "agent_prompt_sha256": digest(investigation_model._SYSTEM.encode()),
+        "agent_prompt_sha256": digest(AGENT_PROMPT.encode()),
         "agent_source_sha256": agent_digest(),
     }
     if resume:

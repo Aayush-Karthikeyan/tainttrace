@@ -8,8 +8,8 @@ from langsmith.run_helpers import get_tracing_context
 
 from tainttrace.evidence import RepositoryEvidence
 from tainttrace.findings import Finding, SourcePosition
-from tainttrace.investigation import InvestigationLimits, InvestigationState, investigate
-from tainttrace.investigation_model import OllamaInvestigationModel
+from tainttrace.investigation import InvestigationState
+from tainttrace.legacy_agent import InvestigationLimits, OllamaInvestigationModel, investigate
 
 ROOT = Path(__file__).with_name("fixtures") / "java_resolution"
 CALLER = "app/Requests.java"
@@ -341,7 +341,7 @@ def test_tool_timeout_discards_a_late_read(monkeypatch):
 
 
 def test_local_model_adapter_uses_the_existing_loopback_client(monkeypatch):
-    from tainttrace import investigation_model
+    from tainttrace import legacy_agent
 
     def complete(endpoint, payload, *, timeout):
         assert endpoint == "/api/chat" and timeout == 4
@@ -354,7 +354,7 @@ def test_local_model_adapter_uses_the_existing_loopback_client(monkeypatch):
         def respond(self, context, *, timeout):
             return OllamaInvestigationModel().respond(context, timeout=3.1)
 
-    monkeypatch.setattr(investigation_model, "local_request", complete)
+    monkeypatch.setattr(legacy_agent, "local_request", complete)
     limits = InvestigationLimits(evidence_follow_ups=0)
     result = run(CapturingModel(), limits=limits)
     assert result.termination_reason == "model_requested_review"

@@ -20,17 +20,14 @@ from tainttrace.evidence import EvidenceError, RepositoryEvidence, Sha256
 from tainttrace.findings import Finding
 from tainttrace.investigation import (
     EvidenceRecord,
-    InvestigationLimits,
     InvestigationState,
     _wait_bounded,
-    investigate,
 )
-from tainttrace.investigation_model import InvestigationModel, VerdictProposal
+from tainttrace.investigation_model import VerdictProposal
 from tainttrace.verdict import (
     Disposition,
     GuardResult,
     ScanBinding,
-    snapshot_digest,
     validate_verdict,
     verify_source,
 )
@@ -227,32 +224,6 @@ class ReviewWorkflow:
             ReviewEvent(submission=submission, recorded_at=datetime.now(UTC), outcome=outcome),
         )
         return _serialized(record)
-
-    def start(
-        self,
-        finding: Finding,
-        *,
-        snapshot_id: str,
-        scan_binding: ScanBinding | None = None,
-        model: InvestigationModel | None = None,
-        limits: InvestigationLimits | None = None,
-    ) -> ReviewRecord:
-        try:
-            before = _check_source(lambda: snapshot_digest(self._repository))
-        except _SOURCE_ERRORS:
-            before = None
-        investigation = investigate(
-            finding, self._repository, snapshot_id=snapshot_id, model=model, limits=limits
-        )
-        record = ReviewRecord(
-            investigation=investigation,
-            snapshot_sha256=before,
-            scan_binding=scan_binding,
-        )
-        config = _thread_config(investigation.investigation_id)
-        with tracing_context(enabled=False):
-            result = self._graph.invoke(_serialized(record), config, durability="sync")
-        return ReviewRecord.model_validate(result["record"])
 
     def get(self, investigation_id: str) -> ReviewRecord:
         """Return the latest checkpoint for this thread by investigation identifier."""

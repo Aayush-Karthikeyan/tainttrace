@@ -1,9 +1,12 @@
 import json
+from inspect import getfile
+from pathlib import Path
 from shutil import copyfile
 
 import pytest
 
 from tainttrace import experiment as exp
+from tainttrace import investigation_model
 from tainttrace.baseline import MODEL
 from tainttrace.benchmark import digest
 from tainttrace.semgrep import ScanError
@@ -175,7 +178,7 @@ def test_lookup_on_the_sink_line_stops_in_review(experiment_run):
     """The 2E model always asked for the reported JDBC call. Repeating that still ends safely."""
     from tainttrace.evidence import RepositoryEvidence
     from tainttrace.findings import Finding
-    from tainttrace.investigation import investigate
+    from tainttrace.legacy_agent import investigate
 
     class SinkLookup:
         def respond(self, context, *, timeout):
@@ -193,6 +196,36 @@ def test_lookup_on_the_sink_line_stops_in_review(experiment_run):
     assert state.termination_reason == "lookup_recovery_exhausted"
     assert state.accepted_verdict == "NEEDS_REVIEW" and state.proposed_verdict is None
     assert not state.helper_calls and len(state.rejected_requests) == 2
+
+
+def test_the_agent_fingerprint_covers_the_moved_loop(tmp_path, monkeypatch):
+    """Two designs must never get one fingerprint, so every file that decides must be in it."""
+    from tainttrace import investigation, java_resolution, legacy_agent, phase3, verdict
+
+    parts = (
+        legacy_agent.investigate,
+        legacy_agent.LegacyReviewWorkflow,
+        legacy_agent.action_schema,
+        investigation.InvestigationState,
+        investigation_model.VerdictProposal,
+        java_resolution.resolve_call,
+        verdict.validate_verdict,
+    )
+    package = Path(exp.__file__).parent
+    assert {Path(getfile(part)).name for part in parts} == set(exp.AGENT_FILES)
+    for name in exp.AGENT_FILES:
+        copyfile(package / name, tmp_path / name)
+    published = exp.agent_digest()
+    monkeypatch.setattr(exp, "__file__", str(tmp_path / "experiment.py"))
+    assert exp.agent_digest() == published
+    seen = {published}
+    for name in exp.AGENT_FILES:
+        with (tmp_path / name).open("a", encoding="utf-8") as file:
+            file.write("# changed\n")
+        seen.add(exp.agent_digest())
+    assert len(seen) == len(exp.AGENT_FILES) + 1
+    # Phase 3 reads every module of this folder, so the moved loop is in its fingerprint too.
+    assert Path(phase3.__file__).parent == package
 
 
 def test_fixed_arm_prompt_matches_the_published_experiment(experiment_run):

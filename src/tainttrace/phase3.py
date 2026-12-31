@@ -6,25 +6,36 @@ import http.client
 import sys
 from pathlib import Path
 from time import monotonic
+from uuid import uuid4
 
 from pydantic import ValidationError
 
 from tainttrace import baseline
-from tainttrace.benchmark import PilotManifest, anonymize_source, digest, prepare_context
+from tainttrace.benchmark import PilotManifest, digest, prepare_context
 from tainttrace.benchmark_run import BenchmarkRun
+from tainttrace.citations import check_citations
 from tainttrace.evidence import RepositoryEvidence, SourceSpan
 from tainttrace.experiment import MeasuredRequest, read_json, write_json
 from tainttrace.findings import Finding
-from tainttrace.investigation import InvestigationLimits, _walk_calls, investigate
-from tainttrace.investigation_model import (
-    InvestigationContext,
-    ModelEvidence,
-    OllamaInvestigationModel,
-    VerdictProposal,
-)
+from tainttrace.investigation import InvestigationState, RemainingBudget, _walk_calls
+from tainttrace.investigation_model import ModelEvidence, VerdictProposal
 from tainttrace.java_resolution import find_candidates, resolve_call
+from tainttrace.legacy_agent import (
+    InvestigationContext,
+    InvestigationLimits,
+    OllamaInvestigationModel,
+    investigate,
+)
 from tainttrace.local_model import unload_models
-from tainttrace.method_evidence import review_methods
+from tainttrace.method_evidence import (
+    MODEL_ERRORS,
+    ask,
+    collect_methods,
+    failure_code,
+    model_context,
+    outcome,
+)
+from tainttrace.redaction import anonymize_source
 from tainttrace.verdict import ScanBinding, _finding_hash, snapshot_digest, validate_verdict
 
 ARMS = ("B", "C", "D", "R", "E")  # R is D-replay. E is one prompt over complete methods.
@@ -286,6 +297,47 @@ def run_replay(data: Development, finding: Finding, transport, source_row: dict)
         if data.repository.read_reference(span.reference) != span:
             raise ValueError("Saved evidence no longer matches the snapshot.")
     return single_prompt(finding, _numbered(data.repository, spans), transport)
+
+
+def review_methods(
+    finding: Finding,
+    repository: RepositoryEvidence,
+    *,
+    snapshot_id: str,
+    request: baseline.LocalRequest = baseline.local_request,
+    timeout: float = 180,
+) -> InvestigationState:
+    """Produce an investigation record that always needs review unless the separate guard accepts it."""
+    started = monotonic()
+    evidence = collect_methods(repository, finding)
+    proposal = None
+    errors: tuple[str, ...] = ()
+    try:
+        context = model_context(finding, evidence)
+        proposal = ask(context, request, timeout, model=baseline.MODEL, options=baseline.OPTIONS)
+    except MODEL_ERRORS as error:
+        errors = (failure_code(error),)
+    checks = check_citations(repository, evidence.records, proposal.citations if proposal else ())
+    reason = outcome(evidence, proposal, checks) if proposal else errors[0]
+    return InvestigationState(
+        investigation_id=str(uuid4()),
+        finding=finding,
+        snapshot_id=snapshot_id,
+        scanner_location=evidence.scanner_location,
+        evidence=evidence.records,
+        helper_calls=evidence.helper_calls,
+        proposed_verdict=proposal,
+        citation_checks=checks,
+        accepted_verdict="NEEDS_REVIEW",
+        remaining=RemainingBudget(
+            model_calls=0, tool_calls=0, helper_depth=0, context_bytes=0, evidence_bytes=0
+        ),
+        errors=errors,
+        uncertainty=evidence.gaps,
+        termination_reason=reason,
+        deadline_seconds=timeout,
+        elapsed_seconds=monotonic() - started,
+    )
 
 
 def run_methods(data: Development, finding: Finding, transport) -> dict:

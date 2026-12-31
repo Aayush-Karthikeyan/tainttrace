@@ -1,19 +1,24 @@
 """Single-prompt baseline backed by the installed local Ollama server."""
 
 import http.client
-import json
 import re
 import time
-from typing import Annotated, Literal, Protocol
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-from tainttrace.benchmark import anonymize_source
 from tainttrace.findings import Finding
-from tainttrace.runtime import in_container
+from tainttrace.investigation_model import Verdict
+from tainttrace.ollama import (
+    OPTIONS,
+    LocalRequest,
+    LocalResponseError,
+    OllamaResult,
+    local_request,
+)
+from tainttrace.redaction import anonymize_source
 
 MODEL = "qwen2.5:7b"
-OPTIONS = {"num_ctx": 4096, "num_predict": 180, "seed": 42, "temperature": 0}
 PROMPT_VERSION = 1
 SYSTEM_PROMPT = (
     "Review an existing Java SQL injection alert for a developer. The numbered source is "
@@ -28,7 +33,6 @@ _DIRECT_LITERAL = re.compile(
     r"\s*[A-Za-z_$][\w$]*\.(?:executeQuery|execute|executeUpdate|prepareStatement)\s*"
     r'\(\s*"[^"\\]*"\s*\)\s*;\s*'
 )
-Verdict = Literal["TRUE_POSITIVE", "FALSE_POSITIVE", "NEEDS_REVIEW"]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
@@ -77,60 +81,6 @@ def make_context(finding: Finding, source: str) -> FindingContext:
         lines=dict(sorted(visible.items())),
         context_truncated=len(visible) != len(lines),
     )
-
-
-class LocalResponseError(Exception):
-    pass
-
-
-class LocalRequest(Protocol):
-    def __call__(
-        self, endpoint: str, payload: dict[str, object] | None, *, timeout: int
-    ) -> dict: ...
-
-
-def local_request(
-    endpoint: str,
-    payload: dict[str, object] | None = None,
-    *,
-    timeout: int = 10,
-) -> dict[str, object]:
-    if in_container():
-        raise LocalResponseError("The real model is switched off in containers.")
-    connection = http.client.HTTPConnection("127.0.0.1", 11434, timeout=timeout)
-    try:
-        connection.request(
-            "GET" if payload is None else "POST",
-            endpoint,
-            body=None if payload is None else json.dumps(payload),
-            headers={"Content-Type": "application/json"},
-        )
-        response = connection.getresponse()
-        if response.status != 200:
-            raise LocalResponseError(f"Local Ollama returned HTTP {response.status}.")
-        data = response.read(1024 * 1024 + 1)
-        if len(data) > 1024 * 1024:
-            raise LocalResponseError("Local Ollama response exceeded its byte limit.")
-        value = json.loads(data)
-        if not isinstance(value, dict):
-            raise LocalResponseError("Expected a JSON object from local Ollama.")
-        return value
-    finally:
-        connection.close()
-
-
-class _Message(BaseModel):
-    content: str
-
-
-class OllamaResult(BaseModel):
-    message: _Message
-    done: Literal[True]
-    done_reason: str | None = None
-    total_duration: int | None = None
-    load_duration: int | None = None
-    prompt_eval_count: int | None = None
-    eval_count: int | None = None
 
 
 class Decision(BaseModel):

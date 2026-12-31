@@ -3,21 +3,11 @@
 import http.client
 import math
 import re
-from time import monotonic
-from uuid import uuid4
 
 from pydantic import BaseModel
 from tree_sitter import Node
 
-from tainttrace.baseline import (
-    MODEL,
-    OPTIONS,
-    LocalRequest,
-    LocalResponseError,
-    OllamaResult,
-    local_request,
-)
-from tainttrace.citations import CitationCheck, check_citations
+from tainttrace.citations import CitationCheck
 from tainttrace.evidence import (
     EvidenceError,
     EvidenceIntegrityError,
@@ -28,14 +18,13 @@ from tainttrace.findings import Finding
 from tainttrace.investigation import (
     EvidenceRecord,
     HelperCall,
-    InvestigationState,
-    RemainingBudget,
     _walk_calls,
     capture_spans,
 )
 from tainttrace.investigation_model import ModelEvidence, VerdictProposal
 from tainttrace.java_resolution import _LIBRARY_PACKAGES, JavaResolution, _Lookup
 from tainttrace.java_syntax import JavaMethod, Unit, children, nodes
+from tainttrace.ollama import LocalRequest, LocalResponseError, OllamaResult
 
 SOURCE_BYTES = 8192
 _HELPER_DEPTH = 2
@@ -443,8 +432,8 @@ def ask(
     request: LocalRequest,
     timeout: float,
     *,
-    model: str = MODEL,
-    options: dict = OPTIONS,
+    model: str,
+    options: dict,
     think: str | None = None,
 ) -> VerdictProposal:
     payload = {
@@ -485,43 +474,3 @@ def outcome(
     if proposal.verdict == "FALSE_POSITIVE":
         return "dismissal_requires_deterministic_guard"
     return "proposal_requires_review"
-
-
-def review_methods(
-    finding: Finding,
-    repository: RepositoryEvidence,
-    *,
-    snapshot_id: str,
-    request: LocalRequest = local_request,
-    timeout: float = 180,
-) -> InvestigationState:
-    """Produce an investigation record that always needs review unless the separate guard accepts it."""
-    started = monotonic()
-    evidence = collect_methods(repository, finding)
-    proposal = None
-    errors: tuple[str, ...] = ()
-    try:
-        proposal = ask(model_context(finding, evidence), request, timeout)
-    except MODEL_ERRORS as error:
-        errors = (failure_code(error),)
-    checks = check_citations(repository, evidence.records, proposal.citations if proposal else ())
-    reason = outcome(evidence, proposal, checks) if proposal else errors[0]
-    return InvestigationState(
-        investigation_id=str(uuid4()),
-        finding=finding,
-        snapshot_id=snapshot_id,
-        scanner_location=evidence.scanner_location,
-        evidence=evidence.records,
-        helper_calls=evidence.helper_calls,
-        proposed_verdict=proposal,
-        citation_checks=checks,
-        accepted_verdict="NEEDS_REVIEW",
-        remaining=RemainingBudget(
-            model_calls=0, tool_calls=0, helper_depth=0, context_bytes=0, evidence_bytes=0
-        ),
-        errors=errors,
-        uncertainty=evidence.gaps,
-        termination_reason=reason,
-        deadline_seconds=timeout,
-        elapsed_seconds=monotonic() - started,
-    )

@@ -8,8 +8,9 @@ from test_method_evidence import RULE, make, model, review
 from tainttrace import verdict
 from tainttrace.citations import check_citations
 from tainttrace.evidence import EvidenceIntegrityError, RepositoryEvidence
-from tainttrace.investigation import capture_spans, investigate
+from tainttrace.investigation import capture_spans
 from tainttrace.investigation_model import InvestigationCitation
+from tainttrace.legacy_agent import investigate
 from tainttrace.semgrep import ScanReport
 from tainttrace.verdict import scan_for_review, snapshot_digest, validate_verdict
 

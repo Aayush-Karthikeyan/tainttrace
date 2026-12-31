@@ -15,6 +15,8 @@ from urllib.request import urlopen
 
 from pydantic import BaseModel, Field, model_validator
 
+from tainttrace.redaction import CASE_ID, blank_java_text
+
 BENCHMARK_REVISION = "86d670ff5ef683a73ba81926c7ba69412e77d364"
 BENCHMARK_URL = "https://raw.githubusercontent.com/OWASP-Benchmark/BenchmarkJava"
 LABEL_PATH = "expectedresults-1.2.csv"
@@ -45,9 +47,6 @@ MAX_CASES = 40
 VALIDATION_SEED = "phase-3.1"
 _CASE_DIRECTORY = "src/main/java/org/owasp/benchmark/testcode"
 CaseId = Annotated[str, Field(pattern=r"^BenchmarkTest[0-9]{5}$")]
-CASE_NAME = "SourceCase"  # Shown to the model in place of a benchmark case ID.
-_CASE_ID = re.compile(r"\bBenchmarkTest[0-9]{5}\b")
-_JAVA_TEXT = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|"(?:(?:\\.)|[^"\\])*"|\'(?:\\.|[^\'\\])*\'')
 _MEMBER_CALL = re.compile(r"\.\s*([A-Za-z_$][\w$]*)\s*\(")
 _INPUT_CALLS = frozenset(
     "getInputStream getParameter getParameterMap getParameterValues getReader getCookies "
@@ -105,7 +104,7 @@ def parse_labels(data: bytes) -> dict[str, bool]:
         if len(row) != 4:
             raise ValueError("Expected a four-column OWASP benchmark label row.")
         case_id, category, truth, cwe = (field.strip() for field in row)
-        if not _CASE_ID.fullmatch(case_id) or truth not in {"true", "false"} or not cwe.isdecimal():
+        if not CASE_ID.fullmatch(case_id) or truth not in {"true", "false"} or not cwe.isdecimal():
             raise ValueError(f"Invalid OWASP benchmark label row for {case_id!r}.")
         if case_id in seen:
             raise ValueError(f"Duplicate benchmark case {case_id}.")
@@ -119,24 +118,9 @@ def parse_labels(data: bytes) -> dict[str, bool]:
     return labels
 
 
-def _blank_java_text(source: str, *, only_comments: bool = False) -> str:
-    def replace(match: re.Match[str]) -> str:
-        token = match[0]
-        if only_comments and not token.startswith("/"):
-            return token
-        return "".join("\n" if char == "\n" else " " for char in token)
-
-    return _JAVA_TEXT.sub(replace, source)
-
-
-def anonymize_source(source: str) -> str:
-    """Remove comments and benchmark identifiers while retaining original line numbers."""
-    return _CASE_ID.sub(CASE_NAME, _blank_java_text(source, only_comments=True))
-
-
 def describe_case(case_id: str, content: bytes) -> PilotCase:
     """Group by input and SQL APIs, and index SQL call sites without using labels."""
-    source = _blank_java_text(content.decode("utf-8-sig"))
+    source = blank_java_text(content.decode("utf-8-sig"))
     methods = list(_MEMBER_CALL.finditer(source))
     inputs = sorted({match[1] for match in methods if match[1] in _INPUT_CALLS})
     sinks = sorted({match[1] for match in methods if match[1] in _SQL_CALLS})

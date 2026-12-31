@@ -7,7 +7,6 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 from tree_sitter import Node
 
-from tainttrace.benchmark import anonymize_source
 from tainttrace.evidence import (
     EvidenceError,
     EvidenceIntegrityError,
@@ -26,6 +25,7 @@ from tainttrace.java_syntax import (
     method_calls,
     nodes,
 )
+from tainttrace.redaction import anonymize_source
 
 _NAME = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*")
 _PRIMITIVES = {"boolean", "byte", "short", "char", "int", "long", "float", "double"}

@@ -10,9 +10,8 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
 from tainttrace.evidence import RepositoryEvidence
 from tainttrace.method_review import MethodReviewWorkflow, Recommender
-from tainttrace.review import ReviewConflict, ReviewWorkflow
+from tainttrace.review import ReviewConflict
 
-REVIEWS = Path(".local/reviews")
 METHOD_REVIEWS = Path(".local/method-reviews")
 # One file for every process that may run the model, in either store. Tests point it elsewhere
 # with TAINTTRACE_HEAVY_LOCK, so that the processes they start use the same test file.
@@ -40,7 +39,7 @@ def _file_lock(path: Path, *, wait: float, busy: str) -> Callable[[], AbstractCo
 
 
 @contextmanager
-def _saver(directory: Path) -> Iterator:
+def sqlite_saver(directory: Path) -> Iterator:
     from langgraph.checkpoint.sqlite import SqliteSaver
 
     directory.mkdir(parents=True, exist_ok=True)
@@ -50,21 +49,10 @@ def _saver(directory: Path) -> Iterator:
         yield SqliteSaver(connection, serde=JsonPlusSerializer(allowed_msgpack_modules=[]))
 
 
-def _submission_lock(directory: Path) -> Callable[[], AbstractContextManager[None]]:
+def submission_lock(directory: Path) -> Callable[[], AbstractContextManager[None]]:
     return _file_lock(
         directory / "submission-lock.sqlite", wait=15, busy="Another decision is being saved."
     )
-
-
-@contextmanager
-def open_review_workflow(
-    repository: RepositoryEvidence, *, directory: Path = REVIEWS
-) -> Iterator[ReviewWorkflow]:
-    """Keep checkpoint files in an operator-controlled private local directory."""
-    with _saver(directory) as saver:
-        yield ReviewWorkflow(
-            repository, checkpointer=saver, submission_lock=_submission_lock(directory)
-        )
 
 
 @contextmanager
@@ -75,11 +63,11 @@ def open_method_review(
     model: Recommender | None = None,
 ) -> Iterator[MethodReviewWorkflow]:
     """Open the complete-method workflow. One investigation can run at a time per directory."""
-    with _saver(directory) as saver:
+    with sqlite_saver(directory) as saver:
         yield MethodReviewWorkflow(
             repository,
             model=model,
             checkpointer=saver,
-            submission_lock=_submission_lock(directory),
+            submission_lock=submission_lock(directory),
             run_lock=_file_lock(HEAVY_LOCK, wait=0, busy="Another investigation is running."),
         )
