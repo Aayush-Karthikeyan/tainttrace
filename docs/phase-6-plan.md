@@ -1,6 +1,6 @@
 # Phase 6 plan: infrastructure engineering
 
-**Status.** The maintainer accepted 6A on commit `2b40d2356cc5b903031d2e5dbaabb8f68e2bf628`. The 6B proposal below awaits approval. The [roadmap](roadmap.md#phase-6-infrastructure-engineering) tracks progress. [Phase 5 is closed](phase-5f-review.md#phase-5-closure).
+**Status.** The maintainer accepted 6A on commit `2b40d2356cc5b903031d2e5dbaabb8f68e2bf628` and approved 6B and its pinned downloads, subject to a security review. **The source of 6B is ready and tested without Prometheus and Grafana. Both of their images [stay blocked](phase-6b-security-review.md) until the maintainer decides**, so 6B is [not finished](#6b-status). The [roadmap](roadmap.md#phase-6-infrastructure-engineering) tracks progress. [Phase 5 is closed](phase-5f-review.md#phase-5-closure).
 
 Phase 6 practises the tools that run software in real teams, on an application whose behavior is known and tested. **6A to 6C also improve TaintTrace itself. 6D and 6E are labeled exercises:** one user on one computer needs neither Kubernetes nor Terraform. 6F joins the parts and proves that they work together.
 
@@ -26,8 +26,8 @@ Phase 6 practises the tools that run software in real teams, on an application w
 - **Fixed versions.** Images are pinned by digest and programs by checksum. Each download is approved first, with its size, and is scanned before it is used. New findings need the maintainer's decision. The [Security workflow](../SECURITY.md#advisory-maintenance) keeps blocking everything that is not approved.
 - **Own names.** Tests use their own Compose project and their own cluster. A cleanup removes only what carries these names. The two private databases are not opened, and no test runs next to the real model.
 - **Honest results.** The first failure of a check is recorded, also when a later run passes. A check is never repeated automatically to make it pass.
-- **Few documents.** The whole phase adds four: this plan, a settings page, a runbook and one review.
-- Each checkpoint ends with a report, green hosted workflows and an exercise for the maintainer. The next one waits for approval. The maintainer runs all Git commands.
+- **Few documents.** The whole phase adds five: this plan, a settings page, the security review of the monitoring images, a runbook and one review.
+- Each checkpoint ends with a report, green hosted workflows, an exercise for the maintainer and an update of the maintainer's private project guide, which stays outside Git. The next one waits for approval. The maintainer runs all Git commands.
 
 **The unchanged list.** These facts are proved at the end of every checkpoint:
 
@@ -95,15 +95,15 @@ The Linux runner supplies the live Compose evidence that was unavailable locally
 
 ### Versions and budget
 
-Download figures are compressed `linux/amd64` registry sizes and the published universal wheel size. No image or wheel has been pulled for this proposal.
+Download figures are compressed `linux/amd64` registry sizes and the published universal wheel size. The authorized downloads were completed and matched the published image digests and wheel hash. The approved proposal gave 101.30 and 276.71 MB. Those numbers were mebibytes, so the correct ones are 5% higher.
 
 | Tool | Recommended artifact | Download |
 | --- | --- | --- |
-| Prometheus **3.13.7** (Apache-2.0) | `prom/prometheus-linux-amd64:v3.13.7-distroless`, manifest `sha256:4d8daef6a5637305980a935df94f4b329dbcdbc022a64b35a7c584fa2a2c83de`. The 3.13 LTS line is supported through July 31, 2027. [Release](https://github.com/prometheus/prometheus/releases/tag/v3.13.7), [image](https://hub.docker.com/layers/prom/prometheus-linux-amd64/v3.13.7-distroless/images/sha256-4d8daef6a5637305980a935df94f4b329dbcdbc022a64b35a7c584fa2a2c83de), [LTS schedule](https://prometheus.io/docs/introduction/release-cycle/) | 101.30 MB |
-| Grafana OSS **13.4.1** (AGPL-3.0) | `grafana/grafana:13.4.1-distroless-slim`, manifest `sha256:7cc76953fd56a686f504fe3457bad766db2d2178285a087cb6c24c2b96502a0f`. Use it as a separate, unmodified service with the built-in Prometheus data source. [Edition and image variants](https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/), [image](https://hub.docker.com/layers/grafana/grafana/13.4.1-distroless-slim/images/sha256-7cc76953fd56a686f504fe3457bad766db2d2178285a087cb6c24c2b96502a0f) | 276.71 MB |
+| Prometheus **3.13.7** (Apache-2.0) | `prom/prometheus-linux-amd64:v3.13.7-distroless`, manifest `sha256:4d8daef6a5637305980a935df94f4b329dbcdbc022a64b35a7c584fa2a2c83de`. The 3.13 LTS line is supported through July 31, 2027. [Release](https://github.com/prometheus/prometheus/releases/tag/v3.13.7), [image](https://hub.docker.com/layers/prom/prometheus-linux-amd64/v3.13.7-distroless/images/sha256-4d8daef6a5637305980a935df94f4b329dbcdbc022a64b35a7c584fa2a2c83de), [LTS schedule](https://prometheus.io/docs/introduction/release-cycle/) | 106.2 MB |
+| Grafana OSS **13.4.1** (AGPL-3.0) | `grafana/grafana:13.4.1-distroless-slim`, manifest `sha256:7cc76953fd56a686f504fe3457bad766db2d2178285a087cb6c24c2b96502a0f`. Use it as a separate, unmodified service. The proposal expected a built-in Prometheus data source, but [the slim image has none](phase-6b-security-review.md#the-grafana-image-does-not-fit). [Edition and image variants](https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/), [image](https://hub.docker.com/layers/grafana/grafana/13.4.1-distroless-slim/images/sha256-7cc76953fd56a686f504fe3457bad766db2d2178285a087cb6c24c2b96502a0f) | 290.2 MB |
 | Python `prometheus-client` **0.27.0** (Apache-2.0 and BSD-2-Clause) | Pin the universal wheel and its published SHA-256 `1698cdc725dec6256cc9e7080217907ac8dd6cc7fa580eefd11af72c9db10b78`. [PyPI release files](https://pypi.org/project/prometheus-client/0.27.0/#files) | 68.5 kB |
 
-**Approval envelope.** CAD $0, about **378.1 MB** for those three artifacts. Reuse the existing pinned application build inputs and relay image. Recheck the manifest digests and sizes at implementation. A different artifact or additional downloads require approval.
+**Approval envelope.** CAD $0, about **396 MB** for those three artifacts. Reuse the existing pinned application build inputs and relay image. Recheck the manifest digests and sizes at implementation. A different artifact or additional downloads require approval.
 
 **Resource estimates.** Allow **2 GiB of free disk** for image layers and two local named volumes. Estimate **300–650 MiB RAM** and **0.05–0.25 vCPU** in typical steady use. Start with limits of 384 MiB and 0.5 vCPU for Prometheus, 512 MiB and 0.5 vCPU for Grafana, and 128 MiB and 0.2 vCPU for the relay. Measure all three services on the fixture workload. Retain Prometheus data for **7 days or 256 MB**, whichever limit is reached first, and allow extra volume space for the write-ahead log and compaction. [Prometheus 3.13 storage](https://prometheus.io/docs/prometheus/3.13/storage/)
 
@@ -119,7 +119,7 @@ Download figures are compressed `linux/amd64` registry sizes and the published u
 
 `kind` is `scan`, `import` or `investigation`. Use fixed histogram buckets and predeclare finite label values. A schema test checks metric names, labels and allowed values, with a ceiling of 1,000 application series across the two targets. Exclude project and user names, IDs, worker owners, paths, query strings, SQL, source, model replies, error details and exemplars. Use fixed service aliases for Prometheus target labels. The API uses its existing database access for one read-only sampling cycle every 15 seconds, with at most one cycle in flight and a one-second SQL statement timeout. Aggregate only active jobs and use the existing state index. Scrapes serve cached measurements and omit queue gauges after a failed refresh or a sample age over 45 seconds. Request paths and the worker poll loop gain zero database queries.
 
-Provision one read-only dashboard and one built-in Prometheus data source from checked-in files with stable UIDs. The dashboard shows availability and alert state, request rate and 5xx errors, p50/p95 durations and sample counts, active queue depth and wait reasons, and job outcomes and retries. Scrape the two static `/metrics` endpoints every 15 seconds with a 3-second timeout and limits of 600 samples and 1 MB per target. Evaluate rules every 15 seconds. [Prometheus configuration](https://prometheus.io/docs/prometheus/latest/configuration/configuration/), [Grafana provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/)
+Provision one read-only dashboard and one data source for Prometheus from checked-in files with stable UIDs. The dashboard shows availability and alert state, request rate and 5xx errors, p50/p95 durations and sample counts, active queue depth and wait reasons, and job outcomes and retries. Scrape the two static `/metrics` endpoints every 15 seconds with a 3-second timeout and limits of 600 samples and 1 MB per target. Evaluate rules every 15 seconds. [Prometheus configuration](https://prometheus.io/docs/prometheus/latest/configuration/configuration/), [Grafana provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/)
 
 ### Compose isolation and lifecycle
 
@@ -136,18 +136,98 @@ Run the observability containers as non-root, drop all capabilities, use read-on
 | `ApiScrapeDown` | API target down for 1 minute | Stop the fixture API, restart it, verify the alert clears. |
 | `WorkerUnavailable` | Worker target down, or database checks succeed while worker registration is absent, for 1 minute | Stop and restart the fixture worker. Verify queue work continues after recovery. |
 | `DatabaseUnavailable` | API scrape works and its database check fails or its most recent successful sample is older than 45 seconds, for 1 minute | Stop and restart the synthetic PostgreSQL instance. Verify API liveness still answers, readiness fails, and stale queue data is absent. |
-| `QueueStalled` | With working API, database and worker, a due job remains unclaimed for more than 2 minutes and the condition persists for 1 minute | Keep the fixture worker registered while a test double pauses claims. Restore claims and verify the job runs and the alert clears. A future scheduled wait stays below this alert. |
+| `QueueStalled` | With working API, database and worker, a due job remains unclaimed for more than 2 minutes and the condition persists for 1 minute | Keep the fixture worker registered while a test double pauses claims. Restore claims and verify the job runs and the alert clears. A future scheduled wait stays below this alert. One worker takes one job at a time, so more than about three minutes of queued work fires it as well. The counter of attempts tells a busy worker from a stuck one. |
 | `ApiServerErrors` | At least 3 additional 5xx responses over 5 minutes while the API is reachable and the database check passes | Inject a failure of a known route in the fixture API test harness, then restore the route. Verify successful requests and alert resolution after the window elapses. |
 
 ### Approval and acceptance
 
-1. On approval, add the exact wheel pin to Windows, API, worker and Linux test locks using the existing lock workflow. Recheck release advisories, attribution, license notices and published digests. Scan the two images and rebuilt runtimes with the existing Security policy, plus review the pinned images' bundled Go modules and runtime components against upstream advisories that package scans can miss. Record versions, results and any coverage gaps. Review Grafana's built-in Prometheus data source and direct file-secret setup on the pinned image. Each new finding needs a fix or the maintainer's specific decision before acceptance. Existing approvals retain their current scope and deadlines.
+1. On approval, add the exact wheel pin to Windows, API, worker and Linux test locks using the existing lock workflow. Recheck release advisories, attribution, license notices and published digests. Scan the two images and rebuilt runtimes with the existing Security policy, plus review the pinned images' bundled Go modules and runtime components against upstream advisories that package scans can miss. Record versions, results and any coverage gaps. Review the data source for Prometheus and the direct file-secret setup on the approved image. Each new finding needs a fix or the maintainer's specific decision before acceptance. Existing approvals retain their current scope and deadlines.
 2. Compare base Compose service, network and port definitions and prove the normal Windows and base Compose launches have no metrics side effects. With the overlay enabled, only `127.0.0.1:3001` is newly published. Prove scrape authentication, private network isolation, denial of access from the LAN and from containers to host services or the internet, and that starting or stopping observability leaves the application container start times, jobs and volumes intact.
 3. Prove both targets scrape successfully and the provisioned dashboard renders fixture activity. Check exact observed counts for success, terminal failure, retry, expired lease recovery, and a normal wait. Verify timing buckets, the series budget, and that seeded private markers never appear in exposition, labels, alert annotations, dashboards or service logs.
 4. Every rule passes `promtool test rules` for pending, firing and resolved states. A deliberately altered threshold fails a rule test. The five live fault cases fire within the specified `for` duration plus two evaluation intervals after their predicates become true, and clear within two intervals after the predicates become false. Record the dashboard-only outage exercise from the isolated project. [Prometheus rule tests](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)
 5. Compare with the accepted 6A baseline for protected verdict and evaluation files, the generated OpenAPI, migrations, browser reason codes, 6A log samples and existing safeguards. On the same warmed runner, compare 200 fixture reads and 10 scripted investigation runs with the overlay off and on. The API p95 may increase by at most the larger of 5 ms or 10%, and median worker run duration by at most the larger of 250 ms or 10%. Measure against the resource limits above. Complete relevant Windows and Linux Python, frontend, Compose, browser and Security checks on one commit.
 
-**Estimated effort.** 3 to 4½ hours of implementation and local verification. This includes the instrumentation, isolated networking, provisioning, alert and fault tests, and measurement. Allow additional time for the maintainer's advisory review and hosted checks. Approval of this proposal is the next gate.
+**Estimated effort.** 3 to 4½ hours of implementation and local verification. This includes the instrumentation, isolated networking, provisioning, alert and fault tests, and measurement. Allow additional time for the maintainer's advisory review and hosted checks.
+
+### 6B status
+
+**State on December 30, 2026: the source is ready and tested. Prometheus and Grafana have never run, so 6B is not finished.** The [security review](phase-6b-security-review.md) explains why their images are blocked and which decisions are open. Until then, `observe-start` refuses.
+
+| Part | State | How it was checked |
+| --- | --- | --- |
+| Metrics, protected listener, queue sampler, counting only after a commit | Ready | 28 focused tests on Windows and Linux, with a real PostgreSQL |
+| The commands `observe-*`, their secrets and the second relay | Ready | Tests, and real containers with stand-ins |
+| Closed networks, token, independent start and stop | Works **with stand-ins** | [Real containers](#results-with-stand-ins) |
+| The signals behind the five alert rules | Correct **with stand-ins** | [Five real faults](#results-with-stand-ins) |
+| Cost for the application | Within the limits **with stand-ins** | [Comparison](#results-with-stand-ins) |
+| The alert rules in Prometheus: pending, firing, resolved | **Open** | The rule tests are written. `promtool` has never run |
+| The dashboard in Grafana | **Open** | Every metric in it exists. The approved image has no data source for Prometheus |
+| Memory and processor time of Prometheus and Grafana | **Open** | Nothing was measured |
+| Hosted workflows | **Open** | They have not run on this source |
+
+**What a stand-in is.** A small test program ran in this project's own API image, at the place of Prometheus or Grafana. It had the same networks, addresses, user, limits and secrets. It proves the surroundings and the numbers, and nothing about Prometheus or Grafana themselves.
+
+#### Results with stand-ins
+
+All of this ran on December 30, 2026 in the separate project `tainttrace-observe` with synthetic data.
+
+- **Isolation.** The place of Prometheus reached only the two metrics listeners, the place of Grafana only Prometheus, and the relay only Grafana. None of them reached the database, the API, the website, the internet or this computer. The only new port was `127.0.0.1:3001`, and it did not answer under the computer's network addresses.
+- **Token.** A request without a token, or with the token of the other service, got the answer 401.
+- **Independence.** Starting and stopping the monitoring services left the application containers untouched: the same containers, start times and restart counts.
+- **Off by default.** Without the overlay there was no listener, secret, setting, network or port for metrics.
+- **Exact numbers.** The counters equalled the database: two scans, one investigation, and one import that failed after one retry. No identifier, file name, project name or alert text appeared in the output. The two services show 506 and 231 values, and 600 each are allowed.
+- **Faults.** Each fault made only its own condition true:
+
+| Fault | Condition | Seen after | Over after the repair |
+| --- | --- | --- | --- |
+| Worker stopped | `WorkerUnavailable` | At once | 3 seconds. A scan that was queued meanwhile then ran |
+| A due scan is locked, and the worker runs | `QueueStalled` | 12 seconds. The scan's due time had been moved back by 110 seconds | 14 seconds. The scan then ran |
+| Database stopped | `DatabaseUnavailable` | 14 seconds. The API was live and not ready, and no old queue number was shown | 13 seconds. All jobs were still there |
+| Six reads without the database | `ApiServerErrors` | Six server errors were counted | The five-minute window needs Prometheus |
+| API stopped | `ApiScrapeDown` | At once | 3 seconds. Its counters began at zero again |
+
+An investigation that waited for the model was counted as waiting and not as stalled. Prometheus will add its own delay: up to 15 seconds until it reads, the 60 seconds of the rule, and up to 15 seconds until it decides.
+
+- **Cost.** Four runs in the order on, off, off, on, each with 1,000 reads and 10 scripted investigations:
+
+| | Without metrics | With metrics | Allowed increase |
+| --- | --- | --- | --- |
+| Reads: 95 of 100 are faster than | 94.5 ms | 93.0 ms | 9.5 ms |
+| Investigation, middle value of 20 | 3,252 ms | 3,262 ms | 325 ms |
+| Memory of the API | 113 and 116 MiB | 115 and 115 MiB | Its limit is 512 MiB |
+| Memory of the worker | 108 and 111 MiB | 112 and 110 MiB | Its limit is 1,536 MiB |
+
+For comparison: two runs with the same setting differed by up to 12 ms for reads and 9 ms for investigations. So any cost is small, and this test cannot separate it from chance.
+
+#### Repaired before the first commit
+
+- Prometheus would have run as a user who cannot write into its data folder.
+- `observe-disable` would have reported success and left Prometheus, Grafana and port 3001 running, because Compose ignores the services of a profile that is not named.
+- The metrics listener looked up the name of its own address, which could have delayed the start of a service.
+- Grafana had functions switched on that the dashboard does not need: SQL expressions, snapshots, public dashboards and news.
+
+#### Failures on the way
+
+- The first complete run of the source as it was found: 950 passed, 3 skipped, **3 failed**. A check still expected the old number of locked packages.
+- The first type check after the repairs found one error in a new function.
+- 14 defects were put into copies of the code on purpose. The first run noticed 13. A test for the labels was missing and was added.
+- The live run stopped twice because of its own test data: ten alerts at one place in one report, and ten imports at the same time. The application refuses both.
+- The first complete Linux run of the final source: 986 passed, 5 skipped, **1 failed**. Other checks overloaded the computer at that moment. This older test of the first agent loop allows 0.35 seconds until the model is asked. That took 0.1 seconds on the quiet computer and 0.5 to 0.7 seconds under load. The test was not changed, and the complete run was repeated on the quiet computer.
+
+#### Final checks
+
+| Check | Result |
+| --- | --- |
+| All Python tests on Windows | 988 passed, 3 skipped |
+| All Python tests in the Linux test image, with the command of the Python workflow | 987 passed, 5 skipped. The five are for Windows only |
+| Complete Compose check of the normal demonstration, with a database outage and a restart | 128 checks passed |
+| Image check of the rebuilt images | No problem |
+| Style, types, API description, links | No problem |
+| Known advisories of the locked Python packages | None that needs a review |
+| Contents of the rebuilt API and worker images | The same 87 Debian packages as in the reviewed base. `prometheus-client` 0.27.0 is the only new Python package |
+| Verdict logic, evaluation, database migrations, API contract and website | No file changed since `54ba44a` |
+
+Two checks did not run here. The Security workflow scans the rebuilt images for known advisories. The browser tests were not repeated, because no website file changed.
 
 ## 6C: deployment, rollback, backup and restore
 
@@ -338,7 +418,7 @@ The Security workflow turns red when an approval ends or a new advisory appears,
 | --- | --- | --- | --- |
 | 1 | Content and order of this plan | 6A accepted. Review each later checkpoint separately | 6A |
 | 2 | Remove `.env.example` | Removed after checking references and supported execution modes | 6A |
-| 3 | `prometheus-client`, Prometheus and Grafana, about 378.1 MB total | Await approval of the exact 6B artifacts and implementation. Review findings separately | 6B |
+| 3 | `prometheus-client`, Prometheus and Grafana, about 396 MB in total | Approved and downloaded. [Three decisions](phase-6b-security-review.md#decisions-for-the-maintainer) are open before the two images may run | The live part of 6B |
 | 4 | A folder for backups that is not synchronized | The maintainer names it | 6C |
 | 5 | kind and its node image, about 400 MB, with one privileged container and unrepaired findings during the exercise | Yes to the download. The findings of the scan are a second decision | 6D |
 | 6 | Terraform or OpenTofu | Terraform, because the checkpoint names it and the name is better known. It is an exception to "open source wherever possible", so only the maintainer can decide this. The files avoid everything that only one of the two understands, so a later change stays easy | 6E |
