@@ -14,10 +14,10 @@ import shutil
 import socket
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import compose
-from compose import ROOT, SERVICES, ComposeProblem, Demonstration, docker
+from compose import LOG_SERVICES, ROOT, SECRETS, SERVICES, ComposeProblem, Demonstration, docker
 
 TEST = Demonstration("tainttrace-check", ROOT / ".local/compose-check")
 RUNNING = tuple(name for name in SERVICES if name != "migrate")
@@ -391,6 +391,13 @@ def recovery() -> None:
     )
     expect("db verify", "FAIL" in docker("exec", container("worker"), "python", "-m", "tainttrace",
                                          "db", "verify"), False)  # fmt: skip
+    worker_events = _application_logs("worker")
+    short_job = job["id"].replace("-", "")[:8]
+    starts = [row for row in worker_events if row.get("job") == short_job
+              and row["event"] == "job_started"]  # fmt: skip
+    expect("logs show the worker restart", sum(row["event"] == "service_starting"
+                                               for row in worker_events), 2)  # fmt: skip
+    expect("logs correlate the restarted job", len(starts), 2)
 
 
 def _ready(kind: str, service: str, name: str | None = None) -> bool:
@@ -435,9 +442,47 @@ def outage() -> None:
         time.sleep(1)
     print(f"     ready again {time.monotonic() - began:.0f} s after the start of the database")
     expect("every service is ready again", answers(), good)
+    _, health = call("GET", f"{V1}/health", session=session)
+    expect("the status page sees the recovery", health["database"], "ok")
     expect("no program was started again", runs(), before)
     _, job = _investigate(session, "java")
     expect("the old session and the worker continue", wait(session, job["id"])["state"], "done")
+    for service in ("api", "worker"):
+        changes = [row["event"] for row in _application_logs(service)
+                   if row["event"] in ("database_unavailable", "database_recovered")]  # fmt: skip
+        expect(f"{service} logs the database outage and recovery", changes,
+               ["database_unavailable", "database_recovered"])  # fmt: skip
+
+
+def _application_logs(service: str) -> list[dict]:
+    raw = TEST.compose("logs", "--no-color", "--no-log-prefix", service)
+    records = []
+    for line in raw.splitlines():
+        try:
+            row = json.loads(line)
+            assert isinstance(row, dict)
+            assert datetime.fromisoformat(row["time"]).utcoffset() == timedelta(0)
+            assert row["level"] in ("INFO", "WARNING", "ERROR", "CRITICAL")
+            assert row["service"] == service and isinstance(row["event"], str) and row["event"]
+        except (AssertionError, KeyError, TypeError, ValueError):
+            # A failed assertion must never print the untrusted line.
+            expect(f"{service} log line has the application event contract", False, True)
+        else:
+            records.append(row)
+    expect(f"{service} emits application events", bool(records), True)
+    markers = ["SELECT id FROM accounts WHERE name =", TEST.token_file.read_text("ascii").strip()]
+    markers.extend((TEST.home / "secrets" / name).read_text("ascii").strip() for name in SECRETS)
+    expect(
+        f"{service} logs contain no source marker or credentials",
+        not any(m in raw for m in markers),
+        True,
+    )
+    return records
+
+
+def logs() -> None:
+    for service in LOG_SERVICES:
+        _application_logs(service)
 
 
 def _records(session: str) -> dict:
@@ -498,7 +543,8 @@ def remove() -> None:
 
 
 PARTS = {
-    part.__name__: part for part in (start, security, workflow, recovery, outage, restart, remove)
+    part.__name__: part
+    for part in (start, security, workflow, recovery, outage, logs, restart, remove)
 }
 
 

@@ -232,6 +232,20 @@ def test_random_passwords_are_created_once(use):
     assert passwords(demonstration) == first
 
 
+def test_logs_render_app_events_and_keep_other_service_formats(monkeypatch, capsys):
+    demonstration = compose.Demonstration("tainttrace-check")
+    row = dict(time="2026-12-30T12:00:00.000+00:00", level="INFO", service="api",
+               event="api_configured", outcome="scripted")  # fmt: skip
+    output = f"api-1 | {json.dumps(row)}\ndb-1 | ready\nworker-1 | PRIVATE_LEGACY_LINE\n"
+    monkeypatch.setattr(compose, "docker", lambda *words, **options: output)
+    demonstration.logs(None)
+    assert capsys.readouterr().out.splitlines() == [
+        "2026-12-30T12:00:00.000+00:00 INFO api api_configured outcome=scripted",
+        "db-1 | ready",
+        "worker: unrecognized application log record",
+    ]
+
+
 @pytest.mark.parametrize("lost", ["one", "all"])
 def test_lost_passwords_are_never_replaced_while_the_database_exists(use, lost):
     _, demonstration = use(volumes="tainttrace-test_database\n")

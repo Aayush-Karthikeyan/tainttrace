@@ -5,8 +5,8 @@ result with the fence it was given. Heavy investigations also wait for one share
 workers, or a worker and a command-line review, never run the model together.
 """
 
+import logging
 import os
-import sys
 import threading
 from time import monotonic
 from uuid import uuid4
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from tainttrace.app import jobs
 from tainttrace.app.cluster import APP, Database, DatabaseProblem
 from tainttrace.app.config import AppConfig, Project
-from tainttrace.app.diagnostics import describe
+from tainttrace.app.event_log import event
 from tainttrace.app.presence import register_worker
 from tainttrace.app.records import RecordConflict
 from tainttrace.app.schema import engine_for
@@ -71,6 +71,9 @@ class _Heartbeat:
                 renewed = jobs.renew(self._engine, self._job, self._lease)
             except DATABASE_ERRORS:
                 continue
+            except Exception as error:
+                event("lease_renewal_failed", level=logging.ERROR, job=self._job.id, error=error)
+                return
             if not renewed:
                 self._refused = True
                 return
@@ -112,36 +115,53 @@ class Worker:
         job = jobs.claim(self._engine, self.owner, self._lease, list(self._by_key))
         if job is None:
             return False
-        self._report(job, "started")
+        started = monotonic()
+        event("job_started", job=job.id, kind=job.kind)
         self._counted = False
         with _Heartbeat(self._engine, job, self._lease) as beat:
             try:
                 outcome = self._dispatch(job, beat)
             except jobs.StaleJob:
                 outcome = "stale"
-            except Exception as error:  # A short code is kept and the place is printed, no message.
-                self._report(job, describe(error))
+            except Exception as error:
+                event("job_error", level=logging.WARNING, job=job.id, kind=job.kind, error=error)
                 outcome = self._failed(job, error)
-        self._report(job, outcome)
+        event(
+            "job_finished",
+            level=logging.WARNING if outcome in ("failed", "unrecorded", "stale") else logging.INFO,
+            outcome=outcome,
+            job=job.id,
+            kind=job.kind,
+            duration_ms=round((monotonic() - started) * 1000),
+        )
         return True
 
     def run_forever(self, stop: threading.Event) -> None:
         """Run jobs until `stop` is set. The job that is running then is finished first."""
+        unavailable = False
         while not stop.is_set():
             try:
                 with self.database.connect(APP, autocommit=True) as registration:
                     register_worker(registration)
+                    if unavailable:
+                        event("database_recovered")
+                        unavailable = False
+                    else:
+                        event("worker_registered")
                     while not stop.is_set():
                         registration.execute("SELECT 1")
                         if not self.run_once():
                             stop.wait(self._poll)
-            except DATABASE_ERRORS:
-                self._report(None, "database_unavailable_retrying")
+            except DATABASE_ERRORS as error:
+                if not unavailable:
+                    event(
+                        "database_unavailable",
+                        level=logging.WARNING,
+                        outcome="retrying",
+                        error=error,
+                    )
+                    unavailable = True
                 stop.wait(RETRY)
-
-    def _report(self, job: jobs.Claim | None, outcome: str) -> None:
-        name = f"{job.kind} {job.id[:8]}" if job else "worker"
-        print(f"{name}: {outcome}", file=sys.stderr, flush=True)
 
     def _failed(self, job: jobs.Claim, error: Exception) -> str:
         code = next((c for kind, c in FAILURE_CODES.items() if isinstance(error, kind)), None)

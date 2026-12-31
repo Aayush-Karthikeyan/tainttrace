@@ -1,6 +1,6 @@
 # Phase 6 plan: infrastructure engineering
 
-**Status: proposed on December 30, 2026. It waits for the maintainer's approval, and nothing is implemented.** The [roadmap](roadmap.md#phase-6-infrastructure-engineering) has the goal. [Phase 5 is closed](phase-5f-review.md#phase-5-closure), and this plan does not reopen it.
+**Status.** The maintainer approved implementation of 6A. Acceptance and the later checkpoints require separate review. The [roadmap](roadmap.md#phase-6-infrastructure-engineering) tracks progress. [Phase 5 is closed](phase-5f-review.md#phase-5-closure).
 
 Phase 6 practises the tools that run software in real teams, on an application whose behavior is known and tested. **6A to 6C also improve TaintTrace itself. 6D and 6E are labeled exercises:** one user on one computer needs neither Kubernetes nor Terraform. 6F joins the parts and proves that they work together.
 
@@ -51,22 +51,29 @@ Phase 6 practises the tools that run software in real teams, on an application w
 - `docs/configuration.md`: every setting with its place, reader, default, effect and whether it is secret.
 - A test that compares this page with the code, the Dockerfiles, `compose.yaml` and the website.
 - One log format with time in UTC, level, service, event, and where they apply job, outcome, duration and the place of an error. Containers write one JSON object per line. The Windows programs write the same facts as readable text, and `compose.ps1 logs` shows them as readable text too.
-- `.env.example` is removed. It names two settings that no program reads.
+- Remove `.env.example` after checking runtime code, build and test configuration, launchers and onboarding. The old Ollama variables appeared only in the template. The references to the filename were historical or part of the Git ignore exception. The Windows launchers, direct CLI, website, CI and Compose commands do not depend on the template.
 
 **Dependencies.** Approval of this plan. No download.
 
 **Acceptance tests**
 
-1. A variable that is used but not on the page fails the test. So does one that is on the page and not used. Both are shown once with a deliberate change.
+1. A variable that is used but not on the page fails the test. So does one that is on the page and not used. The test suite deliberately introduces both kinds of drift in memory.
 2. During all Compose checks, every line of the API, the worker, the preparation step and the scripted model is valid JSON with time, level, service and event. PostgreSQL and Next.js keep their own formats, and the page says so.
 3. Marked words in a source file, a password, the startup token and an error message appear in no log line.
 4. A killed worker, a missing database and a failed job can each be recognized from the logs alone.
 
-**Exercise.** Stop the database while the application runs. Find in the logs which service noticed it first, and when each one recovered.
+**Exercise.** In the disposable Compose demonstration, keep the authenticated System status page open while stopping and restarting its database. Use the API and worker event timestamps to identify which service observed the outage first and when each observed recovery. The API observes database health through authenticated requests. The worker observes health as it polls and registers.
 
 **Trade-off.** Tests that compare exact log lines must be adapted. No other expectation changes.
 
 **Estimated effort.** 45 to 75 minutes. For the maintainer: one review, one push and the exercise.
+
+### 6A verification record
+
+- All four hosted workflows succeeded on the accepted Phase 5 commit `54ba44a`. The local starting commit `0bf1e94` contains documentation changes since that baseline. 6A still needs its own hosted run and the maintainer exercise.
+- The final full Windows suite passed 944 tests and skipped 3, with zero failures. The skips cover two symbolic-link cases and a Linux-only connection-table check. The focused 6A run passed 31 checks, including a real database outage and recovery for both API and worker, graceful worker shutdown, failed-job diagnostics, log redaction, configuration drift and the Compose log viewer. The generated OpenAPI matched the committed artifact. Ruff, mypy, `pip check`, and the rendered Compose configuration passed. The frontend's generated API check, TypeScript, ESLint, 22 unit tests and production build passed.
+- The first local baseline attempt hit the Windows sandbox's temporary directory permissions. With permission to run in the isolated directory, the long-path baseline reported 911 passed, 3 skipped, 6 failed and 19 setup errors. The failed checks all involved Semgrep. Native Edge's first attempt also reached a failed Semgrep job. On a shorter path the installed scanner passed, and the Edge workflow passed its single test with the accessibility checks. A short snapshot on `D:` exposed hard links in checked-in fixture copies, and the evidence reader rejected them. For the final Python run, a short private directory on `C:` was used with copied fixtures checked for a single link.
+- The initial 6A checks also caught an environment-name matcher that omitted a digit, two typing issues, and older tests still asserting the previous log text. The first full run on `C:` passed 943 tests and failed one. A reason-code test had counted log event names as browser-facing reasons. The test now distinguishes the event argument from reason-code literals, and all nine tests in that module passed after the fix. The Linux Docker engine was unavailable, which leaves live Compose log validation and the container browser unverified locally.
 
 ## 6B: local metrics and dashboards
 
@@ -293,8 +300,8 @@ The Security workflow turns red when an approval ends or a new advisory appears,
 
 | | Decision | Recommendation | Needed before |
 | --- | --- | --- | --- |
-| 1 | Content and order of this plan. Approval starts 6A only | Approve. Decide again after 6C whether 6D and 6E are still wanted | 6A |
-| 2 | Remove `.env.example` | Yes | 6A |
+| 1 | Content and order of this plan. Approval starts 6A only | 6A implementation approved. Review each later checkpoint separately | 6A |
+| 2 | Remove `.env.example` | Removed after checking references and supported execution modes | 6A |
 | 3 | `prometheus-client`, Prometheus and Grafana, about 450 to 625 MB | Yes to the downloads. The findings of the scan are a second decision | 6B |
 | 4 | A folder for backups that is not synchronized | The maintainer names it | 6C |
 | 5 | kind and its node image, about 400 MB, with one privileged container and unrepaired findings during the exercise | Yes to the download. The findings of the scan are a second decision | 6D |

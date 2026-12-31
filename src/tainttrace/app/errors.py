@@ -1,6 +1,8 @@
 """One error shape for every failure: a code and a short message, never a trace or a path."""
 
-import sys
+import logging
+import threading
+from typing import Literal
 
 import psycopg
 import sqlalchemy as sa
@@ -10,7 +12,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from tainttrace.app.cluster import DatabaseProblem
-from tainttrace.app.diagnostics import describe
+from tainttrace.app.event_log import event
 from tainttrace.app.jobs import ProjectBusy
 from tainttrace.app.records import RecordConflict
 from tainttrace.evidence import EvidenceError
@@ -37,17 +39,32 @@ def body(status: int, code: str, message: str, details: list | None = None) -> J
     return JSONResponse({"error": error}, status_code=status, headers=SECURITY_HEADERS)
 
 
-def log(error: Exception) -> None:
-    """Name the kind and the place of a failure. Its message can hold source text and paths."""
-    print(f"api: {describe(error)}", file=sys.stderr, flush=True)
+class DatabaseStatus:
+    """Log the first observed outage and recovery without adding database probes."""
+
+    def __init__(self) -> None:
+        self._state = "ok"
+        self._lock = threading.Lock()
+
+    def observe(
+        self, state: Literal["ok", "unavailable", "out_of_date"], error: Exception | None = None
+    ) -> None:
+        with self._lock:
+            if self._state == state:
+                return
+            self._state = state
+            if state == "ok":
+                event("database_recovered")
+            else:
+                event("database_unavailable", level=logging.WARNING, outcome=state, error=error)
 
 
 def unexpected(error: Exception) -> JSONResponse:
-    log(error)
+    event("request_failed", level=logging.ERROR, error=error)
     return body(500, "internal_error", "Something went wrong. Try again.")
 
 
-def install(app: FastAPI) -> None:
+def install(app: FastAPI, database_status: DatabaseStatus) -> None:
     @app.exception_handler(ApiError)
     async def api_error(request: Request, error: ApiError):
         return body(error.status, error.code, error.message)
@@ -68,12 +85,13 @@ def install(app: FastAPI) -> None:
 
     @app.exception_handler(DatabaseProblem)
     async def database(request: Request, error: DatabaseProblem):
+        database_status.observe("unavailable", error)
         return body(503, "database_unavailable", str(error))
 
     @app.exception_handler(sa.exc.SQLAlchemyError)
     @app.exception_handler(psycopg.Error)
     async def query(request: Request, error: Exception):
-        log(error)
+        database_status.observe("unavailable", error)
         return body(503, "database_unavailable", "The database stopped the request. Try again.")
 
     @app.exception_handler(EvidenceError)

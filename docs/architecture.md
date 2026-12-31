@@ -718,6 +718,7 @@ flowchart LR
   only after it has ended, so a database that is away interrupts nothing. A platform that restarts on a failed check must ask `live`.
 - **Saved origin of an answer.** The name `scripted-demonstration` is stored with the case, so the website and the records can always tell it
   from GPT-OSS.
+- **Service diagnostics.** API, worker, migration and scripted model output use a shared structured event format with UTC timestamps. Service logs record sanitized exception types and public code locations, and correlate attempts using a shortened job ID. Database transitions are observed through existing worker and authenticated API activity. The unauthenticated liveness probe and database-backed readiness probe keep their separate responsibilities. See the [configuration and log reference](configuration.md#read-service-logs).
 
 The [5C review](phase-5c-review.md) has the tests, limits and the risk register.
 

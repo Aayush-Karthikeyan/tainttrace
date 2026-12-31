@@ -2,6 +2,8 @@
 
 TaintTrace uses CPython 3.13, Node.js 24.24.0 or a newer Node 24 release, and PostgreSQL 17 tools. It is tested with CPython 3.13.7, Node.js 24.24.0 and PostgreSQL 17.12. Use PostgreSQL 17.12 or a newer 17 release, because earlier ones have known security faults. [Security review](phase-5a-review.md)
 
+The [configuration reference](configuration.md) lists defaults, supported overrides, secret files and service log events.
+
 ## Choose the program folders
 
 PostgreSQL and Node.js can live in folders of their own, beside other installations. TaintTrace then uses these folders and leaves the others alone. Download the [PostgreSQL archive](https://www.enterprisedb.com/download-postgresql-binaries) and the [Node.js ZIP archive](https://nodejs.org/dist/latest-v24.x/), compare each file with the publisher's SHA-256 checksum, and unpack them. Then create `.local/app/tools.json`:

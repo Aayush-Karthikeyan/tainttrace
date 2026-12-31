@@ -96,5 +96,6 @@ def check_versions(connection: sa.Connection) -> None:
     if found != expected or saver != len(PostgresSaver.MIGRATIONS) - 1:
         raise DatabaseProblem(
             f"The database schema ({found}, checkpoints {saver}) does not fit this version of "
-            "TaintTrace. Use `db migrate`."
+            "TaintTrace. Use `db migrate`.",
+            action="db migrate",
         )

@@ -7,9 +7,12 @@ that a scripted server answers, so this code cannot reach a real model.
 
 import http.client
 import json
+import logging
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from time import monotonic, sleep
 
+from tainttrace.app.event_log import event
 from tainttrace.investigation import ModelEvent
 from tainttrace.investigation_model import VerdictProposal
 from tainttrace.method_evidence import MODEL_ERRORS, MethodContext, failure_code
@@ -117,6 +120,11 @@ class _Handler(BaseHTTPRequestHandler):
         """Requests hold source code, so nothing about them is logged."""
 
 
+class _Server(ThreadingHTTPServer):
+    def handle_error(self, request: object, client_address: tuple[str, int]) -> None:
+        event("scripted_request_failed", level=logging.WARNING, error=sys.exception())
+
+
 def server(host: str = "0.0.0.0", port: int = PORT) -> ThreadingHTTPServer:
     """Listen for the worker and the API. In Compose, only they share a network with it."""
-    return ThreadingHTTPServer((host, port), _Handler)
+    return _Server((host, port), _Handler)

@@ -315,6 +315,8 @@ def test_a_container_accepts_projects_below_its_source_folder_only(tmp_path):
 
 
 @pytest.mark.parametrize("words", [["prepare"], ["scripted-model"]])
-def test_the_container_commands_do_nothing_on_windows(words, capsys):
+def test_the_container_commands_do_nothing_on_windows(words, capsys, monkeypatch):
+    monkeypatch.setenv("TAINTTRACE_RUNTIME", "native")
     assert app_main(words) == 1
-    assert "container demonstration" in capsys.readouterr().err
+    assert "ERROR" in (output := capsys.readouterr().err)
+    assert "service_failed outcome=container_required" in output

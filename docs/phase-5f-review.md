@@ -118,7 +118,7 @@ Ranked by value for the work it takes.
 
 ### 9. One page for settings and logs
 
-- **Evidence:** the settings are spread over two local files, nine environment variables and fixed values in the code. Five of the variables are in no document. [.env.example](../.env.example) names two settings that no program reads, and one of them is a model that the product does not use. The log lines have no time and no level.
+- **Evidence:** the settings were spread over two local files, nine environment variables and fixed values in the code. Five of the variables were in no document. The former `.env.example` named two settings that no program read, and one of them was a model that the product does not use. The log lines had no time or level.
 - **Proposal:** one table with every setting, its place and its default. Remove `.env.example`, or make it true. Add the time to the log lines of the worker and the API.
 - **Phase 6:** yes. Deployment and monitoring both start from such a table.
 

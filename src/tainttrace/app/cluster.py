@@ -10,6 +10,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import psycopg
 from psycopg import sql
@@ -54,8 +55,15 @@ if os.name != "nt":  # TaintTrace connects over loopback only. A socket needs a 
     _SETTINGS += "unix_socket_directories = ''\n"
 
 
+DatabaseAction = Literal["db init", "db start", "db migrate"]
+
+
 class DatabaseProblem(ValueError):
     """The private database cannot be used. The message never contains stored data."""
+
+    def __init__(self, message: str, *, action: DatabaseAction | None = None) -> None:
+        super().__init__(message)
+        self.action = action
 
 
 def ignore_inherited_settings() -> None:
@@ -103,14 +111,17 @@ class Database:
 
     def connect(self, role: str, **options) -> psycopg.Connection:
         if not self.password_file(role).is_file():
-            raise DatabaseProblem("The private database does not exist yet. Use `db init`.")
+            raise DatabaseProblem(
+                "The private database does not exist yet. Use `db init`.", action="db init"
+            )
         ignore_inherited_settings()
         try:
             return psycopg.connect(self.conninfo(role), **options)
         except psycopg.OperationalError as error:
             raise DatabaseProblem(
                 f"The private database on port {self.port} did not accept the connection. "
-                "Use `db status`, then `db start`."
+                "Use `db status`, then `db start`.",
+                action="db start",
             ) from error
 
 

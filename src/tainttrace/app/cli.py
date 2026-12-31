@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import logging
 import os
 import signal
 import sys
@@ -17,10 +18,15 @@ import sqlalchemy as sa
 from tainttrace.app import security
 from tainttrace.app.cluster import APP, HOME, Database, DatabaseProblem
 from tainttrace.app.config import CONFIG, AppConfig, ConfigProblem, load
+from tainttrace.app.event_log import Service, event, service_logging
 from tainttrace.app.schema import check_versions, engine_for
-from tainttrace.runtime import in_container
+from tainttrace.app.tools import ToolProblem
+from tainttrace.runtime import SETTING, in_container
 
 TOKEN_FILE = Path(".local/app/startup-token.txt")
+SERVICES_BY_ACTION: dict[str, Service] = {
+    "serve": "api", "worker": "worker", "prepare": "migrate", "scripted-model": "scripted-model",
+}  # fmt: skip
 
 
 def current_database() -> Database:
@@ -70,15 +76,13 @@ def serve(config_path: Path) -> int:
     if scripted:
         from tainttrace.app.container import API_LISTEN as host
     app = create_app(config, database, token=token, scripted=scripted)
-    print(f"API on http://{host}:8000 (projects: {', '.join(config.projects)}).")
-    print(f"Startup token: {TOKEN_FILE.resolve()}")
-    print("Stop with Ctrl+C. Restarting creates a new token and ends every session.")
     server = uvicorn.Server(
         uvicorn.Config(
             app,
             host=host,
             port=8000,
-            log_level="error",
+            log_config=None,
+            log_level="warning",
             access_log=False,
             proxy_headers=False,
             server_header=False,
@@ -87,7 +91,12 @@ def serve(config_path: Path) -> int:
     )
     if os.environ.get("TAINTTRACE_MANAGED") == "1":
         watch_parent(lambda: setattr(server, "should_exit", True))
+    event("api_configured", outcome="scripted" if scripted else "native")
     server.run()
+    if not server.started:
+        event("service_failed", level=logging.ERROR, outcome="server_not_started")
+        return 1
+    event("service_stopped")
     return 0
 
 
@@ -109,8 +118,7 @@ def _finish_on_ctrl_c(stop: threading.Event) -> Iterator[None]:
         if stop.is_set():
             raise KeyboardInterrupt
         stop.set()
-        # A plain write is safe here, even if the signal arrives while the program prints.
-        os.write(2, b"Stopping after the current job. Press Ctrl+C again to stop at once.\n")
+        event("service_stopping", outcome="draining")
 
     numbers = [getattr(signal, n) for n in ("SIGINT", "SIGTERM", "SIGBREAK") if hasattr(signal, n)]
     before = {number: signal.signal(number, handle) for number in numbers}
@@ -137,17 +145,16 @@ def work(config_path: Path) -> int:
     stop = threading.Event()
     if os.environ.get("TAINTTRACE_MANAGED") == "1":
         watch_parent(stop.set)
-    print(
-        f"Worker {worker.owner} is waiting for jobs. Ctrl+C finishes the current job, then stops."
-    )
     try:
         with _finish_on_ctrl_c(stop):
             # Jobs run in a second thread, because Windows cannot interrupt a slow model reply.
             interruptible(lambda: worker.run_forever(stop))
     except KeyboardInterrupt:
-        print("Stopped. The unfinished job continues when a worker runs again.", file=sys.stderr)
+        event("service_interrupted", level=logging.WARNING)
         return 1
-    worker.close()
+    finally:
+        worker.close()
+    event("service_stopped")
     return 0
 
 
@@ -173,18 +180,20 @@ def openapi(output: Path | None) -> int:
 def container_command(action: str) -> int:
     """Commands of the Compose services. They have no meaning in the Windows setup."""
     if not in_container():
-        print("tainttrace: this command belongs to the container demonstration.", file=sys.stderr)
+        event("service_failed", level=logging.ERROR, outcome="container_required")
         return 1
     from tainttrace.app import container, scripted_model
 
     if action == "prepare":
         container.prepare(container.database())
-        print("The database is ready.")
+        event("database_prepared")
         return 0
     server = scripted_model.server()
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
-    print("Scripted demonstration model. No AI model runs here.")
-    server.serve_forever()
+    with server:
+        event("scripted_model_listening")
+        server.serve_forever()
+    event("service_stopped")
     return 0
 
 
@@ -202,21 +211,41 @@ def main(words: list[str]) -> int:
     actions.add_parser("prepare", help="containers only: add roles, database and tables")
     actions.add_parser("scripted-model", help="containers only: serve the demonstration answers")
     args = parser.parse_args(words)
+    if args.action == "openapi":
+        return openapi(args.out)
+    with service_logging(
+        SERVICES_BY_ACTION[args.action], json_lines=os.environ.get(SETTING) == "container"
+    ):
+        return _run_service(args)
+
+
+def _run_service(args: argparse.Namespace) -> int:
+    event("service_starting")
+    container = os.environ.get(SETTING) == "container"
     try:
         if args.action == "serve":
             return serve(args.config)
         if args.action == "worker":
             return work(args.config)
-        if args.action == "openapi":
-            return openapi(args.out)
         return container_command(args.action)
-    except ConfigProblem as error:
-        print(f"tainttrace: {error}", file=sys.stderr)
-        return 1
-    except DatabaseProblem as error:  # Its message names the command that helps.
-        print(f"tainttrace: {error}", file=sys.stderr)
-        return 1
+    except (ConfigProblem, ToolProblem) as error:
+        event("service_failed", level=logging.ERROR, outcome="invalid_configuration", error=error)
+    except DatabaseProblem as error:
+        event(
+            "database_unavailable",
+            level=logging.ERROR,
+            action=None if container else error.action,
+            error=error,
+        )
     except (psycopg.Error, sa.exc.SQLAlchemyError) as error:
-        print(f"tainttrace: the database is not available ({type(error).__name__}). "
-              "Start it with `python -m tainttrace db start`.", file=sys.stderr)  # fmt: skip
-        return 1
+        event(
+            "database_unavailable",
+            level=logging.ERROR,
+            action=None if container else "db start",
+            error=error,
+        )
+    except KeyboardInterrupt:
+        event("service_interrupted", level=logging.WARNING)
+    except Exception as error:
+        event("service_failed", level=logging.ERROR, error=error)
+    return 1

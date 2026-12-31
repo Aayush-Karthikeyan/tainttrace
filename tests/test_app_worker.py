@@ -22,6 +22,7 @@ from tainttrace import review_store
 from tainttrace.app import cli, jobs
 from tainttrace.app import worker as worker_module
 from tainttrace.app.cluster import ADMIN, DatabaseProblem
+from tainttrace.app.event_log import service_logging
 from tainttrace.app.presence import worker_connected
 from tainttrace.app.schema import engine_for
 from tainttrace.app.store import _RUN, open_checkpoints, open_database_review
@@ -282,19 +283,26 @@ def test_repeated_failures_end_visibly_without_repeating_secrets(setup, monkeypa
         raise RuntimeError(f"secret text under {setup.project.path}")
 
     monkeypatch.setattr(worker_module, "open_database_review", broken)
-    assert setup.worker().run_once()
-    row = job(setup, queued["id"])
-    assert (row["state"], row["attempts"], row["last_error"]) == ("queued", 1, "internal_error")
-    due_now(setup.database, queued["id"])
-    assert setup.worker().run_once()
+    with service_logging("worker", json_lines=True):
+        assert setup.worker().run_once()
+        row = job(setup, queued["id"])
+        assert (row["state"], row["attempts"], row["last_error"]) == ("queued", 1, "internal_error")
+        due_now(setup.database, queued["id"])
+        assert setup.worker().run_once()
     row = job(setup, queued["id"])
     assert (row["state"], row["attempts"], row["last_error"]) == ("failed", 2, "internal_error")
     assert "secret" not in str(row["last_error"]) and str(setup.project.path) not in str(row)
     printed = capfd.readouterr().err
-    name = f"investigation {str(queued['id'])[:8]}"
+    records = list(map(json.loads, printed.splitlines()))
+    errors = [row for row in records if row["event"] == "job_error"]
+    finished = [row for row in records if row["event"] == "job_finished"]
+    assert [row["outcome"] for row in finished] == ["queued", "failed"]
+    assert all(record["duration_ms"] >= 0 for record in finished)
+    assert len(errors) == 2 and {row["job"] for row in errors} == {str(queued["id"])[:8]}
+    assert {row["kind"] for row in errors} == {"investigation"}
     place = r"RuntimeError at app\.worker\.run_once:\d+ > app\.worker\._dispatch:\d+ > "
     place += r"app\.worker\._investigate:\d+"
-    assert len(re.findall(rf"(?m)^{name}: {place}\r?$", printed)) == 2
+    assert all(re.fullmatch(place, record["error"]) for record in errors)
     assert "secret" not in printed and str(setup.project.path) not in printed
     assert "Traceback" not in printed
 
@@ -378,12 +386,14 @@ def test_a_worker_that_lost_its_lease_does_not_finish_its_investigation(
 
     monkeypatch.setattr(jobs, "renew", refused)
     capfd.readouterr()
-    assert first.run_once()
+    with service_logging("worker", json_lines=True):
+        assert first.run_once()
     row = job(setup, queued["id"])
     assert [claim.id for claim in taken] == [str(queued["id"])] * taken_over
     owner = ("new", 2) if taken_over else (first.owner, 1)
     assert (row["state"], row["lease_owner"], row["fence"]) == ("running", *owner)
-    assert capfd.readouterr().err.split("\n")[-2].endswith(": stale")
+    last = json.loads(capfd.readouterr().err.splitlines()[-1])
+    assert (last["event"], last["outcome"]) == ("job_finished", "stale")
 
 
 def test_the_worker_continues_after_a_database_restart(cluster, setup, monkeypatch, capfd):
@@ -407,25 +417,34 @@ def test_the_worker_continues_after_a_database_restart(cluster, setup, monkeypat
 
     def noticed():
         printed.append(capfd.readouterr().err)
-        return "worker: database_unavailable_retrying" in "".join(printed)
+        return '"event":"database_unavailable","outcome":"retrying"' in "".join(printed)
 
-    runner.start()
-    try:
-        until(registered)
-        cluster.stop()
+    with service_logging("worker", json_lines=True):
+        runner.start()
         try:
-            until(noticed)
+            until(registered)
+            cluster.stop()
+            try:
+                until(noticed)
+            finally:
+                cluster.start()
+            setup.engine.dispose()
+            until(registered)
+            queued, _ = jobs.enqueue_project_job(
+                setup.engine, setup.project.database_key, "scan", None
+            )
+            until(lambda: job(setup, queued["id"])["state"] == "done")
+            assert job(setup, queued["id"])["attempts"] == 1
         finally:
-            cluster.start()
-        setup.engine.dispose()
-        until(registered)
-        queued, _ = jobs.enqueue_project_job(setup.engine, setup.project.database_key, "scan", None)
-        until(lambda: job(setup, queued["id"])["state"] == "done")
-        assert job(setup, queued["id"])["attempts"] == 1
-    finally:
-        stop.set()
-        runner.join(timeout=30)
+            stop.set()
+            runner.join(timeout=30)
     assert not runner.is_alive()
+    printed.append(capfd.readouterr().err)
+    output = "".join(printed)
+    transitions = [row["event"] for row in map(json.loads, output.splitlines())
+                   if row["event"].startswith("database_")]  # fmt: skip
+    assert transitions == ["database_unavailable", "database_recovered"]
+    assert str(cluster.home) not in output and "Traceback" not in output
 
 
 class Refused:
@@ -604,11 +623,12 @@ def test_ctrl_c_finishes_the_current_job_and_then_stops(setup, monkeypatch, capf
         _thread.interrupt_main()
 
     threading.Thread(target=press_ctrl_c, daemon=True).start()
-    assert cli.work(None) == 0
+    with service_logging("worker", json_lines=False):
+        assert cli.work(None) == 0
     row = job(setup, queued["id"])
     assert (row["state"], row["attempts"]) == ("done", 1)
     assert job(setup, second["id"])["state"] == "queued"  # It did not start another job.
-    assert "Stopping after the current job" in capfd.readouterr().err
+    assert "worker service_stopping outcome=draining" in capfd.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -622,10 +642,11 @@ def test_ctrl_c_finishes_the_current_job_and_then_stops(setup, monkeypatch, capf
 )  # fmt: skip
 def test_the_command_line_names_the_right_database_command(monkeypatch, capsys, problem, advice):
     def refused(path):
-        raise DatabaseProblem(problem)
+        raise DatabaseProblem(problem, action=advice)
 
     monkeypatch.setattr(cli, "work", refused)
     assert cli.main(["worker"]) == 1
     text = capsys.readouterr().err
-    assert advice in text
+    assert f"action={advice}" in text
+    assert problem not in text
     assert ("db start" in text) == (advice == "db start")

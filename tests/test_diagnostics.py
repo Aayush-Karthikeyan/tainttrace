@@ -1,14 +1,23 @@
 """What a log may say about a failure: its kind and the place in this program, and nothing else."""
 
+import json
+import logging
 import re
+import threading
+import warnings
+from contextlib import contextmanager
+from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
 pytest.importorskip("alembic", reason="The database packages are not installed.")
 
-from tainttrace.app import errors, jobs, worker
+from tainttrace.app import cli, errors, jobs, worker
 from tainttrace.app.api import ModelStatus
+from tainttrace.app.cluster import DatabaseProblem
 from tainttrace.app.diagnostics import MAX_PLACES, describe
+from tainttrace.app.event_log import event, service_logging
 
 SECRET = "hunter2 SELECT * FROM users D:\\private\\Case.java /srv/private"
 ALLOWED = re.compile(
@@ -74,10 +83,13 @@ def test_an_endless_recursion_stays_one_short_line():
 
 
 def test_the_api_log_has_one_line_and_the_answer_does_not_repeat_it(capfd):
-    answer = errors.unexpected(secret_failure())
+    with service_logging("api", json_lines=False):
+        answer = errors.unexpected(secret_failure())
     printed = capfd.readouterr().err
     assert re.fullmatch(
-        r"api: KeyError after PermissionError at app\.worker\._checked:\d+\r?\n", printed
+        r"\S+ ERROR api request_failed error=KeyError after PermissionError at "
+        r"app\.worker\._checked:\d+\r?\n",
+        printed,
     )
     assert b"KeyError" not in answer.body and b"hunter2" not in answer.body
 
@@ -93,10 +105,76 @@ def test_a_failed_model_check_is_logged_once_until_it_works_again(capfd):
 
     status = ModelStatus(check)
     printed = []
-    for _ in range(4):
-        status._refresh()
-        printed.append((status._value, capfd.readouterr().err.count("api: KeyError")))
+    with service_logging("api", json_lines=False):
+        for _ in range(4):
+            status._refresh()
+            printed.append((status._value, capfd.readouterr().err.count("api model_check_failed")))
     assert printed == [
         ("model_check_failed", 1), ("model_check_failed", 0), ("ready", 0),
         ("model_check_failed", 1),
+    ]  # fmt: skip
+
+
+def test_json_output_uses_only_operational_fields_and_ignores_raw_dependency_logs(capsys):
+    marked = (
+        "password-marker startup-token-marker postgresql://user:password@host/db "
+        "private-source-marker D:/private/path user-data-marker\nforged-log-line"
+    )
+    with service_logging("worker", json_lines=True):
+        event("job_finished", outcome="failed", duration_ms=23, kind="scan",
+              job="010203ab-0000-0000-0000-000000000000", error=ValueError(marked))  # fmt: skip
+        try:
+            raise RuntimeError(marked)
+        except RuntimeError:
+            logging.getLogger("uvicorn.error").exception("raw request %s", marked)
+        warnings.warn(marked, stacklevel=1)
+    captured = capsys.readouterr()
+    assert not captured.out and all(value not in captured.err for value in marked.split())
+    first, second, third = map(json.loads, captured.err.splitlines())
+    assert datetime.fromisoformat(first.pop("time")).utcoffset() == timedelta(0)
+    assert first == dict(level="INFO", service="worker", event="job_finished", outcome="failed",
+                         job="010203ab", kind="scan", duration_ms=23, error="ValueError")  # fmt: skip
+    assert second["event"] == "dependency_error" and second["level"] == "ERROR"
+    assert third["event"] == "dependency_warning" and third["level"] == "WARNING"
+
+
+def test_a_service_start_failure_is_structured_and_sanitized(monkeypatch, capsys):
+    monkeypatch.setenv("TAINTTRACE_RUNTIME", "container")
+
+    def unavailable(*args):
+        raise DatabaseProblem(SECRET)
+
+    monkeypatch.setattr(cli, "serve", unavailable)
+    assert cli.main(["serve"]) == 1
+    output = capsys.readouterr()
+    assert SECRET not in output.err and not output.out
+    start, failure = map(json.loads, output.err.splitlines())
+    assert (start["event"], failure["event"], failure["level"]) == (
+        "service_starting", "database_unavailable", "ERROR",
+    )  # fmt: skip
+
+
+def test_worker_logs_one_outage_and_one_recovery_without_the_connection_details(
+    capsys, monkeypatch
+):
+    stop = threading.Event()
+    replies = iter((False, False, True))
+
+    @contextmanager
+    def connect(*args, **kwargs):
+        if not next(replies):
+            raise DatabaseProblem(SECRET)
+        yield SimpleNamespace(execute=lambda sql: stop.set())
+
+    monkeypatch.setattr(worker, "RETRY", 0)
+    monkeypatch.setattr(worker, "register_worker", lambda session: None)
+    instance = worker.Worker.__new__(worker.Worker)
+    instance.database = SimpleNamespace(connect=connect)
+    instance.run_once = lambda: True
+    with service_logging("worker", json_lines=True):
+        instance.run_forever(stop)
+    output = capsys.readouterr().err
+    assert SECRET not in output
+    assert [json.loads(line)["event"] for line in output.splitlines()] == [
+        "database_unavailable", "database_recovered",
     ]  # fmt: skip

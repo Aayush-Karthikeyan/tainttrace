@@ -44,13 +44,18 @@ def test_the_linux_job_gives_the_tests_every_file_that_they_read():
     (suite,) = [text for text in commands("python.yml", "linux") if "-m pytest" in text]
     listed = re.search(r"paths=\((.*?)\)", suite, re.S)[1].split()
     assert all((ROOT / path).exists() for path in listed)
-    assert {".github", "compose.yaml", "containers", "docs/api", "src", "tests"} <= set(listed)
+    assert {
+        ".github", "compose.yaml", "containers", "docs/api", "docs/configuration.md", "src", "tests",
+        "frontend/scripts/next.mjs", "frontend/tests/e2e/services.py",
+    } <= set(listed)  # fmt: skip
 
 
 def test_the_browser_gets_a_project_without_earlier_investigations():
     steps = commands("containers.yml", "integration")
     (checks,) = [
-        i for i, text in enumerate(steps) if "security workflow recovery outage restart" in text
+        i
+        for i, text in enumerate(steps)
+        if "security workflow recovery outage logs restart" in text
     ]
     (fresh,) = [i for i, text in enumerate(steps) if text.endswith("check_compose.py remove start")]
     (browser,) = [i for i, text in enumerate(steps) if "playwright test" in text]

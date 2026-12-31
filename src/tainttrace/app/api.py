@@ -1,6 +1,7 @@
 """The versioned HTTP API. Routes queue work and read results; they never run the model."""
 
 import hashlib
+import logging
 import threading
 import time
 from collections.abc import Callable
@@ -14,7 +15,8 @@ from starlette.concurrency import run_in_threadpool
 from tainttrace.app import jobs, scripted_model, views
 from tainttrace.app.cluster import APP, Database, DatabaseProblem
 from tainttrace.app.config import AppConfig
-from tainttrace.app.errors import ApiError, install, log
+from tainttrace.app.errors import ApiError, DatabaseStatus, install
+from tainttrace.app.event_log import event
 from tainttrace.app.presence import worker_connected
 from tainttrace.app.schema import check_versions, engine_for
 from tainttrace.app.schemas import (
@@ -146,7 +148,7 @@ class ModelStatus:
         except Exception as error:  # The status page must never fail because of the model server.
             value = "model_check_failed"
             if self._value != value:  # Once, and not again at every refresh.
-                log(error)
+                event("model_check_failed", level=logging.WARNING, error=error)
         with self._lock:
             self._value, self._at, self._busy = value, time.monotonic(), False
 
@@ -171,7 +173,8 @@ def create_app(
     app.state.model_status = ModelStatus(model.problem)
     app.add_middleware(LimitReviewJson)
     app.middleware("http")(check_host_and_origin)
-    install(app)
+    database_status = DatabaseStatus()
+    install(app, database_status)
     router_prefix = PREFIX
 
     def projects_by_key():
@@ -397,9 +400,13 @@ def create_app(
                 worker = "connected" if worker_connected(connection) else "not_connected"
         except DatabaseProblem as error:
             database_state = "out_of_date" if "does not fit" in str(error) else "unavailable"
+            database_status.observe(database_state, error)
             counts = []
-        except (sa.exc.SQLAlchemyError, psycopg.Error):
+        except (sa.exc.SQLAlchemyError, psycopg.Error) as error:
             database_state, counts = "unavailable", []
+            database_status.observe(database_state, error)
+        else:
+            database_status.observe(database_state)
         free = free_memory()
         model_status = app.state.model_status.value()
         return HealthOut(

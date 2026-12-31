@@ -17,6 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from tainttrace.app.event_log import SERVICES as LOG_SERVICES  # noqa: E402
+from tainttrace.app.event_log import readable  # noqa: E402
 from tainttrace.app.tools import HOST, port_is_free, restrict  # noqa: E402
 
 PORT = 3000
@@ -221,9 +223,22 @@ class Demonstration:
         print(f"Database volume {self.volume}: {'kept' if self.volume_exists() else 'not created'}")
 
     def logs(self, service: str | None) -> None:
-        """The programs log short codes only, without source code, passwords or tokens."""
+        """Render application events and preserve Compose's ordering across services."""
         words = [service] if service else []
-        self.compose("logs", "--no-color", "--tail", "100", *words, show=True)
+        for line in self.compose("logs", "--no-color", "--tail", "100", *words).splitlines():
+            prefix, divider, payload = line.partition("|")
+            container_name = re.sub(r"-\d+$", "", prefix.strip())
+            managed = divider and any(
+                container_name == name or container_name == f"{self.name}-{name}"
+                for name in LOG_SERVICES
+            )
+            if not managed:
+                print(line)
+                continue
+            try:
+                print(readable(json.loads(payload)))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                print(f"{container_name}: unrecognized application log record")
 
     def stop(self) -> None:
         """Stop in reverse order and remove the containers. The volume with the reviews stays."""

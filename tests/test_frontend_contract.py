@@ -27,15 +27,19 @@ WEBSITE = Path(__file__).resolve().parents[1] / "frontend/src"
 # Other words with an underscore in the two files that store reasons. A new word must be added here
 # if it is not a reason. Otherwise the website needs a description of it.
 NOT_REASONS = {
-    "await_review", "collect_evidence", "database_unavailable_retrying", "finding_hashes",
-    "finding_id", "investigation_id", "last_error", "lease_owner", "project_key", "scan_id",
-    "snapshot_sha256",
+    "await_review", "collect_evidence", "finding_hashes", "finding_id", "investigation_id",
+    "last_error", "lease_owner", "project_key", "scan_id", "snapshot_sha256",
 }  # fmt: skip
 
 
 def words(code) -> set[str]:
-    texts = {node.value for node in ast.walk(ast.parse(inspect.getsource(code).strip()))
-             if isinstance(node, ast.Constant) and isinstance(node.value, str)}  # fmt: skip
+    nodes = list(ast.walk(ast.parse(inspect.getsource(code).strip())))
+    events = {
+        node.args[0] for node in nodes if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name) and node.func.id == "event" and node.args
+    }  # fmt: skip
+    texts = {node.value for node in nodes if isinstance(node, ast.Constant)
+             and isinstance(node.value, str) and node not in events}  # fmt: skip
     return {text for text in texts if re.fullmatch(r"[a-z]+(_[a-z0-9]+)+", text)}
 
 

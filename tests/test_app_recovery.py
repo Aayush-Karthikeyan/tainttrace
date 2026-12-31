@@ -49,6 +49,7 @@ from tainttrace.app import worker as worker_module
 from tainttrace.app.api import create_app
 from tainttrace.app.cluster import ADMIN
 from tainttrace.app.config import AppConfig
+from tainttrace.app.event_log import service_logging
 from tainttrace.app.store import open_database_review
 from tainttrace.app.views import cursor_out
 from tainttrace.method_review import MethodReviewWorkflow
@@ -311,10 +312,13 @@ def test_a_dropped_database_connection_is_replaced(served):
     assert served.client.get(url).status_code == 200
 
 
-def test_a_database_that_stops_answering_is_reported_as_unavailable(served):
+def test_a_database_that_stops_answering_is_reported_as_unavailable(served, capfd):
     login(served.client)
     name = served.database.name
-    with served.database.connect(ADMIN, autocommit=True) as connection:
+    with (
+        service_logging("api", json_lines=True),
+        served.database.connect(ADMIN, autocommit=True) as connection,
+    ):
         connection.execute(f'ALTER DATABASE "{name}" CONNECTION LIMIT 0')
         connection.execute(
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
@@ -326,7 +330,14 @@ def test_a_database_that_stops_answering_is_reported_as_unavailable(served):
             assert served.client.get(f"{API}/health").json()["database"] == "unavailable"
         finally:
             connection.execute(f'ALTER DATABASE "{name}" CONNECTION LIMIT -1')
-    assert served.client.get(f"{API}/projects/orders/jobs").status_code == 200
+        assert served.client.get(f"{API}/projects/orders/jobs").status_code == 200
+        assert served.client.get(f"{API}/health").json()["database"] == "ok"
+    output = capfd.readouterr().err
+    assert [row["event"] for row in map(json.loads, output.splitlines())
+            if row["event"].startswith("database_")] == [  # fmt: skip
+        "database_unavailable", "database_recovered",
+    ]  # fmt: skip
+    assert name not in output and str(served.database.home) not in output
 
 
 @pytest.mark.parametrize(
@@ -365,12 +376,13 @@ def test_an_unexpected_failure_keeps_the_error_shape_and_its_details_private(
 
     login(served.client)
     monkeypatch.setattr(views, "job_page", broken)
-    response = served.client.get(f"{API}/projects/orders/jobs")
+    with service_logging("api", json_lines=False):
+        response = served.client.get(f"{API}/projects/orders/jobs")
     assert_error(response, status, code)
     assert response.headers["x-content-type-options"] == "nosniff"
     assert "private" not in response.text
     logged = "".join(capfd.readouterr())
-    assert re.search(rf"api: {type(error).__name__} .*at .*app\.api\.\w+:\d+", logged)
+    assert re.search(rf"api \w+ .*error={type(error).__name__} .*at .*app\.api\.\w+:\d+", logged)
     assert "private" not in logged and "Traceback" not in logged
 
 

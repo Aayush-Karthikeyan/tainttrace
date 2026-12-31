@@ -27,7 +27,7 @@
 | 5D. CI | Hosted Python, frontend, browser, container and security checks | [Accepted](phase-5d-review.md#acceptance-record) on December 28, 2026 for restricted local scripted use and CI only. The deliberate hosted Frontend failure is [waived](phase-5d-review.md#waived-criterion), not met |
 | 5E. Azure demonstration | One private session of at most three hours, then complete deletion | **[Deferred](phase-5e1-readiness.md#deferral)** on December 30, 2026, not completed. The review and the runbook are ready, but the price could not be confirmed. Nothing was created or spent |
 | 5F. Code quality | Audit of structure, types, errors, unused code, efficiency and tests, then justified improvements | [Accepted](phase-5f-review.md#phase-5-closure) on December 30, 2026, together with the closure of Phase 5. The [audit](phase-5f-review.md) found nothing critical and recommended ten improvements. Eight are done, in [round A](phase-5f-review.md#round-a-result) and [round B](phase-5f-review.md#round-b-result). One moved to 6A, and one is [deferred](phase-5f-review.md#round-c) |
-| 6. Infrastructure engineering | Local and free exercises, each with a documented purpose, in six checkpoints from 6A to 6F | **Next.** The plan is proposed and waits for approval. Nothing is implemented. [Scope](#phase-6-infrastructure-engineering) |
+| 6. Infrastructure engineering | Local and free exercises, each with a documented purpose, in six checkpoints from 6A to 6F | **6A implemented, acceptance pending.** [Scope](#phase-6-infrastructure-engineering) |
 | 7. Frontend and product identity | Original brand, landing page and professional investigation workspace | Planned. [Scope](#phase-7-frontend-and-product-identity) |
 | Final release | Last verification, licenses, documents, demonstrations and GitHub release | Planned. [Scope](#final-release) |
 
@@ -65,7 +65,7 @@ Also decided on December 28, 2026:
 
 **5F is accepted, and Phase 5 is [closed](phase-5f-review.md#phase-5-closure).** The [audit](phase-5f-review.md) of December 30, 2026 found nothing critical and recommended ten improvements in three rounds. [Round A](phase-5f-review.md#round-a-result) is done: tests for unprotected safeguards, the place of an error in the logs, a job list that does not load reports, complete status texts, and light health checks that separate "running" from "ready". [Round B](phase-5f-review.md#round-b-result) is done too: the first agent loop is separated from the application, 9 instead of 33 private names are shared, and a type check runs in CI. All four hosted workflows then passed on [`54ba44a`](phase-5f-review.md#final-hosted-results). [Round C](phase-5f-review.md#round-c) was not carried out: the page for settings and logs moved to 6A, and a newer Python for Windows stays deferred. The closing record lists the [known limits](phase-5f-review.md#known-limits), the [dates](phase-5f-review.md#dates) and the [open privacy checks](phase-5f-review.md#open-privacy-checks).
 
-**Next:** the maintainer decides on the plan for [Phase 6](#phase-6-infrastructure-engineering). Three dates fall into this time and do not depend on it: new advisories every Monday, the `less` review before **January 11, 2027**, and all other approvals before **January 26, 2027**.
+**Next:** verify checkpoint 6A for maintainer acceptance. New advisories are reviewed every Monday. The `less` review is due before **January 11, 2027**, and all other approvals before **January 26, 2027**.
 
 ## After Phase 5E
 
@@ -96,7 +96,7 @@ Starting points, measured on December 28, 2026. [Round B](phase-5f-review.md#bef
 
 **Goal.** Learn infrastructure tools on this project, where the exercise is justified: Kubernetes, Terraform and infrastructure as code, observability, deployment automation, and improvements to CI/CD where they are needed.
 
-**State.** The maintainer set these six checkpoints on December 30, 2026. The detailed plan, `docs/phase-6-plan.md`, waits for approval. Nothing is implemented before that.
+**State.** The maintainer approved 6A implementation. The [configuration reference](configuration.md) and structured service logs are implemented. The final Windows suite passed 944 tests with 3 skips. The native Edge workflow and frontend checks passed. Live Compose verification, the hosted workflows for this change and the maintainer outage exercise are pending. The [Phase 6 verification record](phase-6-plan.md#6a-verification-record) has the details. The next milestone is maintainer acceptance of 6A and a separate decision about 6B.
 
 | Checkpoint | Content |
 | --- | --- |
