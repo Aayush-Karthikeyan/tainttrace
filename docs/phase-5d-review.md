@@ -591,7 +591,7 @@ Both were published on December 30, 2026, after the last green run. The hosted [
 | Python and runtime gates | Pass |
 | 31 test cases with a missing, wrong, misplaced or expired entry | Each gives the expected result. In the first run, 13 failed because the test script still expected the totals of the update before |
 
-Every end date, the scanner, the gate and all other exceptions are unchanged. The hosted workflows have not confirmed this update yet.
+Every end date, the scanner, the gate and all other exceptions are unchanged. The hosted [Security workflow](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52872359481) confirmed this update on `54ba44a`.
 
 ## Local verification before the first hosted runs
 

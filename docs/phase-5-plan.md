@@ -1,6 +1,6 @@
 # Phase 5 plan: containers, CI and deployment
 
-**5A and 5B are accepted. 5C is accepted for restricted local scripted use, and 5D for the same use and CI. 5E is prepared but deferred, and nothing ran in the cloud. The [audit](phase-5f-review.md) of 5F is finished, and its changes wait for approval.**
+**Phase 5 is [closed](phase-5f-review.md#phase-5-closure) since December 30, 2026. 5A to 5D and 5F are completed and accepted, for restricted local use and CI only. 5E is prepared but deferred, not completed, and nothing ran in the cloud.**
 
 Phase 5 lets someone else start TaintTrace with one command, checks every change automatically, and teaches a small, safe
 cloud deployment. It does not change how TaintTrace decides.
@@ -258,6 +258,8 @@ and explicit approval, with a maximum cost and an end time. This plan is not tha
 ## 5F: code quality and maintainability
 
 The maintainer changed the content of 5F on December 28, 2026. It is now an audit of the code, followed by improvements with a clear benefit. The [roadmap](roadmap.md#phase-5f-code-quality-and-maintainability) has the scope and the rules, and the [audit plan](phase-5f-plan.md) has the steps.
+
+**Result:** eight of the ten recommended improvements are done, and the maintainer [accepted 5F](phase-5f-review.md#phase-5-closure) on December 30, 2026. The settings page and the logs moved to Phase 6. A newer Python for Windows stays deferred.
 
 The former content, the final verification, moved to the [final release](roadmap.md#final-release) with all its criteria.
 

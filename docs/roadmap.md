@@ -26,8 +26,8 @@
 | 5C. Docker Compose | One-command scripted demonstration, separate networks, own database volume, memory safeguard, risk register | Accepted for restricted local scripted demonstration use. [Results, risks and limits](phase-5c-review.md) |
 | 5D. CI | Hosted Python, frontend, browser, container and security checks | [Accepted](phase-5d-review.md#acceptance-record) on December 28, 2026 for restricted local scripted use and CI only. The deliberate hosted Frontend failure is [waived](phase-5d-review.md#waived-criterion), not met |
 | 5E. Azure demonstration | One private session of at most three hours, then complete deletion | **[Deferred](phase-5e1-readiness.md#deferral)** on December 30, 2026, not completed. The review and the runbook are ready, but the price could not be confirmed. Nothing was created or spent |
-| 5F. Code quality | Audit of structure, types, errors, unused code, efficiency and tests, then justified improvements | **In progress.** The [audit](phase-5f-review.md) found nothing critical and recommends ten improvements. Eight are done: [round A](phase-5f-review.md#round-a-result) and [round B](phase-5f-review.md#round-b-result), both verified locally. Round C is deferred. Acceptance needs four green hosted workflows. [Scope](#phase-5f-code-quality-and-maintainability) |
-| 6. Infrastructure engineering | Local and free exercises, each with a documented purpose | Planned. [Scope](#phase-6-infrastructure-engineering) |
+| 5F. Code quality | Audit of structure, types, errors, unused code, efficiency and tests, then justified improvements | [Accepted](phase-5f-review.md#phase-5-closure) on December 30, 2026, together with the closure of Phase 5. The [audit](phase-5f-review.md) found nothing critical and recommended ten improvements. Eight are done, in [round A](phase-5f-review.md#round-a-result) and [round B](phase-5f-review.md#round-b-result). One moved to 6A, and one is [deferred](phase-5f-review.md#round-c) |
+| 6. Infrastructure engineering | Local and free exercises, each with a documented purpose, in six checkpoints from 6A to 6F | **Next.** The plan is proposed and waits for approval. Nothing is implemented. [Scope](#phase-6-infrastructure-engineering) |
 | 7. Frontend and product identity | Original brand, landing page and professional investigation workspace | Planned. [Scope](#phase-7-frontend-and-product-identity) |
 | Final release | Last verification, licenses, documents, demonstrations and GitHub release | Planned. [Scope](#final-release) |
 
@@ -63,7 +63,9 @@ Also decided on December 28, 2026:
 
 **5E is deferred.** On December 30, 2026 the portal showed no price for the two reviewed machine sizes in Denmark East, so the maintainer [deferred the cloud deployment](phase-5e1-readiness.md#deferral) without a new date. The application never ran in Azure, no resource was created, and nothing was spent. The [readiness document](phase-5e1-readiness.md) keeps the security review, the checklist, the runbook and all safeguards for a later session. The preparation was still useful: it found a [defect in the recovery after a crash](phase-5e1-readiness.md#defect-an-unfinished-case-after-a-crash), which is repaired, and it led to a [weekly rhythm](../SECURITY.md#advisory-maintenance) for new advisories.
 
-**Now: 5F.** The [audit](phase-5f-review.md) of December 30, 2026 found nothing critical and recommends ten improvements in three rounds. [Round A](phase-5f-review.md#round-a-result) is done: tests for unprotected safeguards, the place of an error in the logs, a job list that does not load reports, complete status texts, and light health checks that separate "running" from "ready". [Round B](phase-5f-review.md#round-b-result) is done too: the first agent loop is separated from the application, 9 instead of 33 private names are shared, and a type check runs in CI. Round C is deferred. **Next:** four green hosted workflows, then the maintainer decides on the acceptance of 5F and on Phase 6.
+**5F is accepted, and Phase 5 is [closed](phase-5f-review.md#phase-5-closure).** The [audit](phase-5f-review.md) of December 30, 2026 found nothing critical and recommended ten improvements in three rounds. [Round A](phase-5f-review.md#round-a-result) is done: tests for unprotected safeguards, the place of an error in the logs, a job list that does not load reports, complete status texts, and light health checks that separate "running" from "ready". [Round B](phase-5f-review.md#round-b-result) is done too: the first agent loop is separated from the application, 9 instead of 33 private names are shared, and a type check runs in CI. All four hosted workflows then passed on [`54ba44a`](phase-5f-review.md#final-hosted-results). [Round C](phase-5f-review.md#round-c) was not carried out: the page for settings and logs moved to 6A, and a newer Python for Windows stays deferred. The closing record lists the [known limits](phase-5f-review.md#known-limits), the [dates](phase-5f-review.md#dates) and the [open privacy checks](phase-5f-review.md#open-privacy-checks).
+
+**Next:** the maintainer decides on the plan for [Phase 6](#phase-6-infrastructure-engineering). Three dates fall into this time and do not depend on it: new advisories every Monday, the `less` review before **January 11, 2027**, and all other approvals before **January 26, 2027**.
 
 ## After Phase 5E
 
@@ -86,7 +88,7 @@ Starting points, measured on December 28, 2026. [Round B](phase-5f-review.md#bef
 - [investigation.py](../src/tainttrace/investigation.py) has 831 lines, and its class `_Run` has 465. The file holds the first agent loop, and also types and helpers that the present review workflow imports.
 - [app/api.py](../src/tainttrace/app/api.py) has 410 lines. One function, `create_app`, has 262 lines and holds all 11 routes.
 - Several modules import private names from each other, such as `_walk_calls` and `_finding_hash`.
-- The deferred Windows Python upgrade is due for review before this phase, as an [accepted risk](phase-5a-review.md#accepted-risks) says.
+- The deferred Windows Python upgrade is due for review before this phase, as an [accepted risk](phase-5a-review.md#accepted-risks) says. The maintainer deferred it again.
 
 **Rules.** No file is split only to reach a line limit. Tested behavior stays the same. The verdict guard, the official evaluation results and the closed held-out cases do not change.
 
@@ -94,7 +96,18 @@ Starting points, measured on December 28, 2026. [Round B](phase-5f-review.md#bef
 
 **Goal.** Learn infrastructure tools on this project, where the exercise is justified: Kubernetes, Terraform and infrastructure as code, observability, deployment automation, and improvements to CI/CD where they are needed.
 
-**Rules.** Each technology needs a written purpose before it is added. Without one, it is left out and the reason is recorded. Local and free environments come first. No paid managed Kubernetes cluster and no infrastructure that the project does not need.
+**State.** The maintainer set these six checkpoints on December 30, 2026. The detailed plan, `docs/phase-6-plan.md`, waits for approval. Nothing is implemented before that.
+
+| Checkpoint | Content |
+| --- | --- |
+| 6A | One page for all settings, and structured logs. This takes over item 9 of the 5F audit |
+| 6B | Local metrics, dashboards and alert rules |
+| 6C | Automated deployment, rollback, backup and restore |
+| 6D | A local Kubernetes cluster, as a practical exercise |
+| 6E | Terraform with a useful target, if it is feasible and free |
+| 6F | All parts together, and the final verification |
+
+**Rules.** Each technology needs a written purpose before it is added. Without one, it is left out and the reason is recorded. Everything runs locally and free of charge: no Azure resources, no paid service, no managed Kubernetes cluster and no infrastructure that the project does not need. The behavior of the application, the evaluation evidence and the security safeguards stay as they are.
 
 ### Phase 7: frontend and product identity
 

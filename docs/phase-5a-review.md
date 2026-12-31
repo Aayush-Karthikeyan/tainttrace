@@ -289,7 +289,7 @@ What the maintainer saw in the browser is their own observation and is not descr
 | --- | --- | --- | --- |
 | S5, mcp 1.29.0, five advisories | Semgrep 1.190.0 is the newest release and requires this version | See below | Each Semgrep release, and before any cloud deployment |
 | S6, wcmatch 8.5.2, two advisories | Semgrep requires version 8 | See below | The same |
-| S3, CPython 3.13.7 | Deferred by the maintainer. Other projects share this Python | No archives, XML or outside web servers are read. The HTTP client talks only to the local Ollama | Before 5F, or when an advisory concerns a used module |
+| S3, CPython 3.13.7 | Deferred by the maintainer. Other projects share this Python | No archives, XML or outside web servers are read. The HTTP client talks only to the local Ollama | By January 26, 2027, or when an advisory concerns a used module. The first review, before 5F, ended with a second deferral on December 30, 2026 |
 
 **Which code is affected.** For mcp, it is the OAuth client, the HTTP client and the MCP server. Semgrep uses them for its
 `semgrep mcp` command. For wcmatch, it is the file name matcher, which Semgrep's Python code uses for rules with a `paths` filter.

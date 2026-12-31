@@ -1,6 +1,6 @@
 # Phase 5F review: maintainability audit
 
-**Status: the audit was finished on December 30, 2026, on commit `12a72bc`. [Round A](#round-a-result) and [round B](#round-b-result) were approved and are done. The hosted workflows must still confirm round B. Round C is deferred.** The descriptions below show the state before round A. The [plan](phase-5f-plan.md) has the goal and the rules.
+**Status: accepted on December 30, 2026. [Phase 5 is closed](#phase-5-closure).** The audit ran on commit `12a72bc`. [Round A](#round-a-result) and [round B](#round-b-result) are done, and all four hosted workflows passed on `54ba44a`. [Round C](#round-c) was not carried out. The descriptions below show the state before round A. The [plan](phase-5f-plan.md) has the goal and the rules.
 
 ## Result
 
@@ -302,7 +302,7 @@ Each line is one small commit with its tests, and each needs approval. The full 
 | **B. Structure** | **4** first loop, **8** public names, **7** type check | Four green workflows, and an updated architecture document |
 | **C. Optional** | **9** settings and logs, **10** Python for Windows | The maintainer decides after round B |
 
-Rounds [A](#round-a-result) and [B](#round-b-result) are done. Round C is deferred. Phase 5F can be accepted when all four hosted workflows are green on the commits of round B.
+Rounds [A](#round-a-result) and [B](#round-b-result) are done and [accepted](#phase-5-closure). Round C was not carried out: item 9 moved to Phase 6, and item 10 stays [deferred](#round-c).
 
 ## What was not examined
 
@@ -312,3 +312,91 @@ Rounds [A](#round-a-result) and [B](#round-b-result) are done. Round C is deferr
 - Of the 67 type errors in the product, only those that looked like defects were read closely.
 
 **How it was done:** `mypy` 2.5.0 and `coverage` 7.18.1 ran from a temporary folder outside the project. All databases were temporary. The private databases, the model and Azure were not used.
+
+## Phase 5 closure
+
+The maintainer accepted the audit and rounds A and B, and closed Phase 5, on December 30, 2026. The accepted commit is [`54ba44a763dbc7b389f5da9cbd80ea53db57ea3e`](https://github.com/Aayush-Karthikeyan/tainttrace/commit/54ba44a763dbc7b389f5da9cbd80ea53db57ea3e).
+
+| Checkpoint | State | Record |
+| --- | --- | --- |
+| 5A. Dependency and platform security | Completed, accepted on December 26, 2026 | [Review](phase-5a-review.md#maintainer-acceptance) |
+| 5B. Container images | Completed, accepted for isolated local use | [Review](phase-5b-review.md) |
+| 5C. Docker Compose | Completed, accepted for the restricted local scripted demonstration | [Review](phase-5c-review.md) |
+| 5D. CI | Completed, accepted on December 28, 2026 for the same use and for CI. One criterion was [waived](phase-5d-review.md#waived-criterion), not met | [Record](phase-5d-review.md#acceptance-record) |
+| 5E. Azure demonstration | **Deferred, not completed.** Nothing was created, and the application never ran in a cloud | [Deferral](phase-5e1-readiness.md#deferral) |
+| 5F. Code quality | Completed, accepted on December 30, 2026: the audit, [round A](#round-a-result) and [round B](#round-b-result) | This page |
+
+The closure widens no approval. TaintTrace is still accepted for restricted local use and CI only, and not for a public or cloud deployment.
+
+### Final hosted results
+
+All four workflows passed on the accepted commit at the first attempt. The runs started on December 31, 2026 at 00:40 UTC, which was still December 30 for the maintainer.
+
+| Workflow | Result | Time |
+| --- | --- | --- |
+| [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52872359546), Windows | 937 passed, 2 skipped, 0 failed. The Edge step with its accessibility checks passed | 10:14 |
+| [Python](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52872359546), Ubuntu | 935 passed, 5 skipped, 0 failed | 2:14 |
+| [Frontend](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52872359516) | Passed | 0:47 |
+| [Containers](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52872359514) | Passed: image checks, Compose checks, the Chromium test and the cleanup | 5:03 |
+| [Security](https://github.com/Aayush-Karthikeyan/tainttrace/actions/runs/52872359481) | Passed: secrets in the current files, all four images, dependencies and runtimes | 1:48, the longest of three jobs |
+
+The results of the steps and the pytest counts were read on GitHub's public pages. The other logs need a sign-in and were not read.
+
+### Round C
+
+Neither of the two optional items was carried out.
+
+| Item | Decision | Reason |
+| --- | --- | --- |
+| [9. Settings and logs](#9-one-page-for-settings-and-logs) | Moved to Phase 6, checkpoint 6A | Dashboards and deployments both need it first |
+| [10. Python for Windows](#10-a-newer-python-for-windows) | Stays deferred | It is an upgrade, not infrastructure work. The [accepted risk](phase-5a-review.md#accepted-risks) stays, and is looked at again by January 26, 2027 |
+
+### Known limits
+
+**Security**
+
+- The findings in Debian packages, in the Go library of the PostgreSQL image, and in `mcp` and `wcmatch` stay open. They are [accepted](phase-5d-review.md#advisory-exceptions) with an end date, not repaired.
+- Debian has not confirmed that `less` is not affected. The report to Debian is a draft and was not sent.
+- Windows still uses Python 3.13.7, with [known flaws](phase-5a-review.md#s3-cpython-3137) in parts that TaintTrace does not use.
+- The Compose passwords are unencrypted files, protected by the rights of the Windows account. Whoever may use Docker on this computer has the rights of an administrator.
+
+**Checks**
+
+- Nobody has seen the hosted Frontend workflow report a failure.
+- The Windows lockfile has versions without checksums.
+- The type check sees the code as Windows does. 20 errors in the closed evaluation are not checked.
+- The images were tested on x86-64 only. They are not published or signed.
+
+**Operation**
+
+- There is no automatic backup, neither of the private database nor of the Docker volume.
+- Settings and logs are spread over several places, and the log lines have no time.
+- On Windows, the port check does not notice a program that listens on all addresses.
+- The two existing local databases were not searched for decisions that the repaired [recovery defect](phase-5e1-readiness.md#defect-an-unfinished-case-after-a-crash) may have hidden.
+
+**Product**
+
+- TaintTrace is built for one trusted user. A restart of the API ends every session.
+- The evaluation of the local model [missed its target](evaluation.md#phase-32), with 22 supported verdicts of the 26 needed. That result is final.
+- The project has no license yet.
+
+### Dates
+
+The Security workflow turns red when an approval ends, and also when a new advisory appears. While it is red, nothing is released.
+
+| Date | What must be looked at |
+| --- | --- |
+| Every Monday, next on January 4, 2027 | New low and medium advisories, [together](../SECURITY.md#advisory-maintenance) |
+| Before **January 11, 2027**, 00:00 UTC | The [not-affected review](phase-5d-review.md#checkpoint-5d4b) of `less`. It also ends when OSV changes its record |
+| Before **January 26, 2027**, 00:00 UTC | All other approvals: 271 advisories in 1,252 image entries, and the seven findings in `mcp` and `wcmatch`. Also Python 3.13.7 on Windows, which the workflow does not watch. OpenSSL [plans its releases](https://openssl-library.org/news/secadv/20261229.txt) for the same day |
+
+### Open privacy checks
+
+No private data is known to be public. These checks are still open.
+
+| Check | Who | Needed before |
+| --- | --- | --- |
+| A cloud drive synchronizes the project folder. Find out whether private, ignored files were copied there too. If so, stop the synchronization first and delete the copies only then, because a deletion can otherwise reach the local files. Then replace the local passwords | Maintainer | The first backup, in checkpoint 6C |
+| Search the complete Git history for secrets. CI searches the current files only | Not started | The final release |
+| Private vulnerability reporting on GitHub is switched off. Checked on December 30, 2026 | Maintainer, in the repository settings | The final release |
+| Look at every picture and video before it is published. Pictures of the Windows browser test must [never be published](release-readiness.md#findings), because a script wrote answers that carry the name of a real model | Maintainer | Each publication |

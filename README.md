@@ -233,6 +233,7 @@ improve: the agent sent all 14 alerts to review, and no arm dismissed an alert. 
 - [Phase 5 plan](docs/phase-5-plan.md): containers, CI and deployment
 - [Dependency security review](docs/phase-5a-review.md): upgrades, accepted risks and rollback
 - [Container images](docs/phase-5b-review.md): how they are built and checked, scan findings and limits
+- [Phase 5 closing record](docs/phase-5f-review.md#phase-5-closure): accepted checkpoints, known limits, dates and open checks
 - [Architecture and MVP scope](docs/architecture.md)
 - [Roadmap and prerequisites](docs/roadmap.md)
 - [Evaluation and feasibility pilot](docs/evaluation.md)
