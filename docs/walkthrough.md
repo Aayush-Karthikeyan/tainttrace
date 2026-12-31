@@ -122,7 +122,7 @@ import json
 import os
 from pathlib import Path
 from tainttrace.evidence import RepositoryEvidence
-from tainttrace.investigation import investigate
+from tainttrace.legacy_agent import investigate
 from tainttrace.semgrep import scan_directory
 
 root = Path(os.environ["DEMO"], "source")
@@ -166,7 +166,7 @@ python - <<'PY'
 import os
 from pathlib import Path
 from tainttrace.evidence import RepositoryEvidence
-from tainttrace.investigation import investigate
+from tainttrace.legacy_agent import investigate
 from tainttrace.semgrep import scan_directory
 
 LINE = 46   # try 36 next, then 12
@@ -210,7 +210,7 @@ import json
 import os
 from pathlib import Path
 from tainttrace.evidence import RepositoryEvidence
-from tainttrace.review import ReviewWorkflow
+from tainttrace.legacy_agent import LegacyReviewWorkflow
 from tainttrace.verdict import scan_for_review
 
 root = Path(os.environ["DEMO"], "source")
@@ -225,7 +225,7 @@ class DismissEverything:
             citations=[dict(evidence_id="E1", line=line, quote=quote)]))
 
 for alert in report.findings:
-    record = ReviewWorkflow(RepositoryEvidence(root)).start(
+    record = LegacyReviewWorkflow(RepositoryEvidence(root)).start(
         alert, snapshot_id="walkthrough", scan_binding=binding, model=DismissEverything())
     print(alert.start.line, record.disposition, "|", record.guard.reason)
 PY
@@ -246,7 +246,7 @@ python - <<'PY'
 import os
 from pathlib import Path
 from tainttrace.evidence import RepositoryEvidence
-from tainttrace.review_store import open_review_workflow
+from tainttrace.legacy_agent import open_review_workflow
 from tainttrace.verdict import scan_for_review
 
 base = Path(os.environ["DEMO"])
@@ -275,7 +275,7 @@ import os
 from pathlib import Path
 from tainttrace.evidence import RepositoryEvidence
 from tainttrace.review import ReviewSubmission
-from tainttrace.review_store import open_review_workflow
+from tainttrace.legacy_agent import open_review_workflow
 
 base = Path(os.environ["DEMO"])
 case = (base / "id.txt").read_text()
@@ -307,7 +307,7 @@ import os
 from pathlib import Path
 from tainttrace.evidence import RepositoryEvidence
 from tainttrace.review import ReviewSubmission
-from tainttrace.review_store import open_review_workflow
+from tainttrace.legacy_agent import open_review_workflow
 
 request_id, action, rationale = sys.argv[1:]
 base = Path(os.environ["DEMO"])

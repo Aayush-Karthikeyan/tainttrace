@@ -83,6 +83,7 @@ python -m tainttrace parse artifacts/semgrep.json  # if you have a saved report
 python -m pytest
 python -m ruff check src tests
 python -m ruff format --check src tests
+python -m mypy
 ```
 
 The fixture scan reports one match across two source files. `scanned_paths` shows which files Semgrep analyzed, even when `findings` is empty. Invalid reports, scanner errors and timeouts return an error. A match indicates that the rule found a pattern worth reviewing. It provides no reachability or confirmed vulnerability assessment. Keep the fixtures as source only.
@@ -169,9 +170,9 @@ session from the startup token that `serve` writes to `.local/app/startup-token.
 
 ## Investigation workflow
 
-This is the earlier, model-directed agent. It is kept for experiments and tests.
+This is the earlier, model-directed agent. It is kept for experiments and tests, and the application does not use it.
 
-Call `investigate` with a normalized CWE-89 finding, an authorized `RepositoryEvidence` instance,
+Call `investigate` from `tainttrace.legacy_agent` with a normalized CWE-89 finding, an authorized `RepositoryEvidence` instance,
 and a caller-supplied snapshot ID. The default model is the installed `qwen2.5:7b` through loopback
 Ollama. The graph reads source spans and resolves Java helpers. Its result is a serializable
 local trace with the proposal, evidence references and a review disposition.
@@ -184,7 +185,7 @@ python -m pytest -q tests/test_investigation.py -k graph_retrieves_cross_file_bo
 
 See the [graph architecture](docs/architecture.md#investigation-graph) for budgets and failure handling.
 
-For a reviewable investigation, use `ReviewWorkflow.start`. The workflow checks the recorded
+For a reviewable investigation, use `LegacyReviewWorkflow.start`. The workflow checks the recorded
 Java tree and citations, then either accepts the supported literal-only dismissal or pauses for
 a human decision. The local audit record keeps the original alert, model proposal, guard result,
 and reviewer actions together. See the [review workflow](docs/architecture.md#verdict-guard-and-local-review)

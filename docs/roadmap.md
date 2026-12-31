@@ -26,7 +26,7 @@
 | 5C. Docker Compose | One-command scripted demonstration, separate networks, own database volume, memory safeguard, risk register | Accepted for restricted local scripted demonstration use. [Results, risks and limits](phase-5c-review.md) |
 | 5D. CI | Hosted Python, frontend, browser, container and security checks | [Accepted](phase-5d-review.md#acceptance-record) on December 28, 2026 for restricted local scripted use and CI only. The deliberate hosted Frontend failure is [waived](phase-5d-review.md#waived-criterion), not met |
 | 5E. Azure demonstration | One private session of at most three hours, then complete deletion | **[Deferred](phase-5e1-readiness.md#deferral)** on December 30, 2026, not completed. The review and the runbook are ready, but the price could not be confirmed. Nothing was created or spent |
-| 5F. Code quality | Audit of structure, types, errors, unused code, efficiency and tests, then justified improvements | **In progress.** The [audit](phase-5f-review.md) found nothing critical and recommends ten improvements. The five of [round A](phase-5f-review.md#round-a-result) are done and verified locally. The others wait for approval. [Scope](#phase-5f-code-quality-and-maintainability) |
+| 5F. Code quality | Audit of structure, types, errors, unused code, efficiency and tests, then justified improvements | **In progress.** The [audit](phase-5f-review.md) found nothing critical and recommends ten improvements. Eight are done: [round A](phase-5f-review.md#round-a-result) and [round B](phase-5f-review.md#round-b-result), both verified locally. Round C is deferred. Acceptance needs four green hosted workflows. [Scope](#phase-5f-code-quality-and-maintainability) |
 | 6. Infrastructure engineering | Local and free exercises, each with a documented purpose | Planned. [Scope](#phase-6-infrastructure-engineering) |
 | 7. Frontend and product identity | Original brand, landing page and professional investigation workspace | Planned. [Scope](#phase-7-frontend-and-product-identity) |
 | Final release | Last verification, licenses, documents, demonstrations and GitHub release | Planned. [Scope](#final-release) |
@@ -63,7 +63,7 @@ Also decided on December 28, 2026:
 
 **5E is deferred.** On December 30, 2026 the portal showed no price for the two reviewed machine sizes in Denmark East, so the maintainer [deferred the cloud deployment](phase-5e1-readiness.md#deferral) without a new date. The application never ran in Azure, no resource was created, and nothing was spent. The [readiness document](phase-5e1-readiness.md) keeps the security review, the checklist, the runbook and all safeguards for a later session. The preparation was still useful: it found a [defect in the recovery after a crash](phase-5e1-readiness.md#defect-an-unfinished-case-after-a-crash), which is repaired, and it led to a [weekly rhythm](../SECURITY.md#advisory-maintenance) for new advisories.
 
-**Now: 5F.** The [audit](phase-5f-review.md) of December 30, 2026 found nothing critical and recommends ten improvements in three rounds. [Round A](phase-5f-review.md#round-a-result) is done: tests for unprotected safeguards, the place of an error in the logs, a job list that does not load reports, complete status texts, and light health checks that separate "running" from "ready". The hosted workflows must still confirm it. The maintainer decides on round B.
+**Now: 5F.** The [audit](phase-5f-review.md) of December 30, 2026 found nothing critical and recommends ten improvements in three rounds. [Round A](phase-5f-review.md#round-a-result) is done: tests for unprotected safeguards, the place of an error in the logs, a job list that does not load reports, complete status texts, and light health checks that separate "running" from "ready". [Round B](phase-5f-review.md#round-b-result) is done too: the first agent loop is separated from the application, 9 instead of 33 private names are shared, and a type check runs in CI. Round C is deferred. **Next:** four green hosted workflows, then the maintainer decides on the acceptance of 5F and on Phase 6.
 
 ## After Phase 5E
 
@@ -81,7 +81,7 @@ The audit covers:
 - unused code and dependencies, run time and memory
 - test quality, readability and how a new developer finds the way
 
-Starting points, measured on December 28, 2026:
+Starting points, measured on December 28, 2026. [Round B](phase-5f-review.md#before-and-after) shows the present state:
 
 - [investigation.py](../src/tainttrace/investigation.py) has 831 lines, and its class `_Run` has 465. The file holds the first agent loop, and also types and helpers that the present review workflow imports.
 - [app/api.py](../src/tainttrace/app/api.py) has 410 lines. One function, `create_app`, has 262 lines and holds all 11 routes.

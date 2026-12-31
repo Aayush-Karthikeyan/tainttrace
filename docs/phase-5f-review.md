@@ -1,6 +1,6 @@
 # Phase 5F review: maintainability audit
 
-**Status: the audit was finished on December 30, 2026, on commit `12a72bc`. [Round A](#round-a-result) of the improvements was approved and is done. Rounds B and C are not approved.** The descriptions below show the state before round A. The [plan](phase-5f-plan.md) has the goal and the rules.
+**Status: the audit was finished on December 30, 2026, on commit `12a72bc`. [Round A](#round-a-result) and [round B](#round-b-result) were approved and are done. The hosted workflows must still confirm round B. Round C is deferred.** The descriptions below show the state before round A. The [plan](phase-5f-plan.md) has the goal and the rules.
 
 ## Result
 
@@ -180,6 +180,77 @@ The other first-run failures were mistakes in the new tests or in how a tool was
 - The lease test did not notice when the worker's own check was removed, because the database refuses the result too. Each of the two safeguards has its own case now.
 - The build context check was started in a copy without Git.
 
+## Round B: result
+
+**Finished on December 30, 2026, after the maintainer's approval, in the order 4, 8, 7.** The verdict guard, the saved evaluation results, the database schema, the HTTP API and the security rules are unchanged. `mypy` 2.5.0 is a new development tool. No other package was upgraded, and no image contains it.
+
+| | What changed | What protects it |
+| --- | --- | --- |
+| **4** | The first agent loop is in one file, [legacy_agent.py](../src/tainttrace/legacy_agent.py). Shared parts moved to two small files, [ollama.py](../src/tainttrace/ollama.py) and [redaction.py](../src/tainttrace/redaction.py) | [test_architecture.py](../tests/test_architecture.py) fails when the application imports the evaluation, also inside a function |
+| **8** | Names that other files use have no underscore any more | The same test holds the list of the 9 remaining private names |
+| **7** | The type errors of the application and of the first loop are repaired. The Python workflow runs `python -m mypy` on Windows | A planted error in either part makes the check fail. The list of unchecked files must match the closed evaluation |
+
+### Before and after
+
+| | Before | After |
+| --- | --- | --- |
+| Application files that import the evaluation | 7 | **0** |
+| Files of the application in the images | 41 files, 9,522 lines | 41 files, **8,249 lines** |
+| `investigation.py` | 831 lines, with the first loop | **219 lines**, records and the bounded wait |
+| `investigation_model.py` | 182 lines | 59 lines |
+| Private names imported from another file | 33 | **9** |
+| Type errors in the application | 67 | **0** |
+| Type errors in the closed evaluation | 20 | 20, not checked |
+
+### The evaluation is preserved
+
+- **The code behaves the same.** Old and new code ran on 47 alerts. All 575 recorded prompts, schemas, evidence records, loop runs and guard results are identical.
+- **Old results give the same scores.** 24 saved development runs were scored again from copies, with the same reports from old and new code. The held-out cases stayed closed.
+- **No saved file changed.** All 797 files of the results and data sets have the same checksum as before.
+- **The fingerprint of the agent now includes `legacy_agent.py`.** So a new run gets a new fingerprint, and old runs keep theirs. The prompt still has its recorded fingerprint `29e196a0…`.
+- **Saved cases continue in both directions.** Old code paused cases at three steps and new code finished them, and the other way round.
+
+### The nine private names that remain
+
+All of them belong to [verdict.py](../src/tainttrace/verdict.py). Its file must stay as it was evaluated, so neither its imports nor its own names can change.
+
+| Name | Used by | Why |
+| --- | --- | --- |
+| `_lines`, `_JAVA`, `_read_unit` | `verdict.py` | The guard imports them. They are second names for public functions |
+| `_lines` | `investigation.py` | Offers the public `citations.lines` under the name that the guard expects |
+| `_finding_hash` | `app/store.py`, `phase3.py` | Must give the same hash as the guard. A copy could drift apart |
+| `_literal_query` | `experiment.py`, `phase3_score.py` | The evaluation measures this rule of the guard |
+| `_RULE` | `experiment.py` | The same |
+
+Not counted here: 22 places call private methods of `RepositoryEvidence`, such as `_read_file`, 12 of them in the application. Two of the 12 are in the guard. Making them public would change the class that holds the reading limits, so they stay.
+
+### The type check
+
+- **No error was a defect that a user could meet,** as the audit had said. Most repairs are annotations. The others are nine checks for values that the program has always relied on, and four casts where a library or the database hides the type.
+- **`Recommender` now names `capacity`,** the gap that the audit found.
+- **One error is silenced,** on one line of `findings.py`, as the Pydantic manual advises.
+- **Functions without annotations are checked too.** This found one more place, also repaired.
+- **The check looks at the code as Windows sees it.** Two calls that exist only on Windows would be errors on Linux. One of them is a security rule for source folders, so both stay as they are. The Linux tests run the same code.
+- The stricter mode of `mypy` reports 129 more points. They were not part of this round.
+
+### Tests
+
+| Suite | Result |
+| --- | --- |
+| Python on Windows | 936 passed, 3 skipped. Round A had 890. The new ones are mostly one border test for each file |
+| Python in the Linux test image | 935 passed, 5 skipped |
+| Website | API types, types, lint and 22 unit tests passed. Both browser tests passed |
+| Images | Build contexts, contents and limits: no problem. The advisory gate has nothing to review |
+| Compose | 109 checks, 0 problems, from a copy outside the synchronized folder |
+| Measurements of round A | Job list with 15 large imports 5 to 8 ms, health checks 0.2 to 0.4 s. The gains are kept |
+
+**No test of the product failed on its first run.** These first runs did fail, all because of how a check was built or started:
+
+- The browser test in containers failed at its restart step. The copy had no `.venv`, from which the test starts Python on Windows. It passed with a complete copy.
+- The first comparison of old and new code differed, because the old copy had other line endings in the Java files.
+- Two helper scripts for the comparison and the renaming stopped with a mistake of their own.
+- One test command named files that do not exist, so nothing ran. It was repeated with the right names.
+
 ## Looked at, and better left alone
 
 | What | Why |
@@ -231,7 +302,7 @@ Each line is one small commit with its tests, and each needs approval. The full 
 | **B. Structure** | **4** first loop, **8** public names, **7** type check | Four green workflows, and an updated architecture document |
 | **C. Optional** | **9** settings and logs, **10** Python for Windows | The maintainer decides after round B |
 
-Round A is [done](#round-a-result). The maintainer decides on round B next. If time is short, A alone is enough to start Phase 6.
+Rounds [A](#round-a-result) and [B](#round-b-result) are done. Round C is deferred. Phase 5F can be accepted when all four hosted workflows are green on the commits of round B.
 
 ## What was not examined
 

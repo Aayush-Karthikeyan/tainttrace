@@ -16,6 +16,25 @@ validated locally. A dismissal requires cited evidence on the alert line and a s
 literal query pattern. Other dismissal proposals enter human review, along with invalid responses,
 timeouts and insufficient evidence.
 
+## Two parts in one package
+
+The package holds the application and the closed evaluation. The application never imports the evaluation.
+
+```
+Application, 41 modules                          Closed evaluation, 9 modules
+------------------------------------------       ------------------------------------------
+scanner, evidence, Java lookup                   first agent loop      legacy_agent
+complete-method review       method_review  <──  single-prompt test    baseline, baseline_run
+verdict guard, human review  verdict, review     benchmark cases       benchmark, benchmark_run
+stores, API, worker          app/                experiments, scores   evaluation, experiment,
+command line                 cli, review_cli                           phase3, phase3_score
+```
+
+- **One list draws the border:** the `src/` lines in [.dockerignore](../.dockerignore). The images leave these files out.
+- **[test_architecture.py](../tests/test_architecture.py) checks it.** It fails when the application imports a file of the evaluation, when a new file belongs to neither part, or when a module imports a private name from another one. Nine private names are allowed. All of them belong to the verdict guard, whose file stays as it was evaluated.
+- **Shared parts are small:** `ollama.py` sends bounded requests to the local server, `redaction.py` hides comments and benchmark names, and `investigation.py` holds the record types and the bounded wait.
+- **A type check covers the application and the first agent loop.** The other eight evaluation files are left out, because they are finished. The settings are in `pyproject.toml`.
+
 ## Investigation and review
 
 Checkpoint 2A adds `RepositoryEvidence` for a caller-authorized, stable local Java tree.
@@ -75,11 +94,13 @@ python -c 'from pathlib import Path; from tainttrace.evidence import RepositoryE
 
 ### Investigation graph
 
+**This is the first agent loop. Only the evaluation and its tests still run it.** The application uses the
+[persistent review](#persistent-review).
+
 Checkpoint 2C compiles `initialize → initial_context → assess` with LangGraph's `StateGraph`.
 A structured evidence request follows `validate_request → execute_tool → assess_evidence`.
 New evidence returns to `assess`. A proposal or stopping condition routes to `finalize`.
-The graph topology is in `investigation.py`, and action schemas and the local Ollama adapter
-are in `investigation_model.py`. [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api)
+The graph, its prompt, the action schemas and the Ollama adapter are in `legacy_agent.py`. [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api)
 
 `InvestigationState` records the caller's snapshot ID, original finding, objective, hash-bound
 spans, helper status, validated model proposal, model and tool events, remaining budget and
@@ -119,7 +140,7 @@ from pathlib import Path
 
 from tainttrace.evidence import RepositoryEvidence
 from tainttrace.findings import Finding, SourcePosition
-from tainttrace.investigation import InvestigationLimits, investigate
+from tainttrace.legacy_agent import InvestigationLimits, investigate
 
 repository = RepositoryEvidence(Path("tests/fixtures/java_resolution"))
 finding = Finding(
@@ -154,7 +175,7 @@ The guard accepts no automated true-positive verdicts, and a helper-dependent di
 even with a resolved helper. A citation is an address for evidence. The syntax check establishes
 the limited security fact.
 
-`ReviewWorkflow.start` completes the existing bounded evidence investigation. A second
+`LegacyReviewWorkflow.start` completes the bounded evidence investigation of the first loop. A second
 `StateGraph` takes its record through `validate_verdict` and, when needed, `await_review`.
 The audit record includes the original finding, evidence references and excerpts, model actions
 and proposal, budget accounting, scan binding, guard result, review history, and disposition.
@@ -180,7 +201,7 @@ operations. A timed-out worker holds its slot until it exits. Late responses are
 Run `python -m pytest -q tests/test_review.py` in the existing Windows environment.
 
 The default `ReviewWorkflow` keeps pending requests in memory. The optional
-`open_review_workflow` adapter uses the official SQLite saver under `.local/reviews/`. Install the
+`open_review_workflow` adapter in `legacy_agent.py` uses the official SQLite saver under `.local/reviews/`. Install the
 Windows lockfile or the pinned `review` extra to enable it. After reopening with the same authorized
 source directory, look up the investigation ID and submit against the saved revision. One SQLite
 database stores checkpoints. A second serializes review submissions across processes. The saver
@@ -204,7 +225,7 @@ scans once with `scan_for_review`, and checks the snapshot digest before every a
 the scanner alert. B calls the original single-prompt classifier with its caller-file window.
 C looks for the nearest controlled helper assignment in the three lines before the alert, invokes
 the Java resolver to depth two, and sends the caller and resolved bodies in one verdict-only
-prompt. This assignment convention is specific to the fixtures. D runs the production investigation
+prompt. This assignment convention is specific to the fixtures. D runs the first agent loop
 and guard through a SQLite review workflow. An unresolved target remains visible in the tool trace.
 
 All inference runs serially. B, C and D use the same model options. C and D allow 8 KiB per
@@ -378,8 +399,8 @@ the model is answering, or in the moment before the reply is saved, that one que
 and its checkpoint are two writes. If the process stops between them, the saved record names the next step.
 
 **Decisions.** The guard can recognize a query made only of fixed text. In this workflow that is information for the
-reviewer and closes nothing. The earlier `ReviewWorkflow` still closes such a case itself, and its behavior and the guard
-are unchanged. A decision on an unfinished case is refused and never starts the model. A decision and its checkpoint are
+reviewer and closes nothing. The earlier `LegacyReviewWorkflow` still closes such a case itself, and its behavior and the
+guard are unchanged. A decision on an unfinished case is refused and never starts the model. A decision and its checkpoint are
 one write, so a crash leaves both or none, and the decision is read back before it is confirmed.
 
 **The model.** `local_model.py` accepts only the evaluated `gpt-oss:20b`, by digest, with the evaluated settings and
@@ -657,7 +678,7 @@ image is used without change.
 | `web` | Node.js and the standalone Next.js output | npm, source, build tools |
 
 - Base images are fixed by digest, and Python packages by version and hash.
-- The build context is an allowlist. Private folders, benchmark data and evaluation runners cannot enter a build.
+- The build context is an allowlist. Private folders, benchmark data, the evaluation and the first agent loop cannot enter a build.
 - The programs run as user 10001 and work with a read-only root and without added rights.
 - The same application code runs on Windows and Linux. The images are not a second version of TaintTrace.
 
