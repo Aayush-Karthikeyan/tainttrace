@@ -263,7 +263,7 @@ def test_a_loaded_model_needs_no_free_memory(setup, monkeypatch):
 
 def test_another_running_investigation_waits_and_refunds_the_attempt(setup, monkeypatch, tmp_path):
     queued = queue_scan_and_alert(setup, monkeypatch)
-    busy = review_store._file_lock(review_store.HEAVY_LOCK, wait=0, busy="held")
+    busy = review_store.file_lock(review_store.HEAVY_LOCK, wait=0, busy="held")
     with busy():
         assert setup.worker().run_once()
     row = job(setup, queued["id"])
@@ -469,7 +469,7 @@ def test_either_heavy_lock_alone_keeps_a_second_model_run_away(setup, monkeypatc
             assert other.try_lock(_RUN)
             assert setup.worker(server).run_once()
     else:
-        with review_store._file_lock(review_store.HEAVY_LOCK, wait=0, busy="held")():
+        with review_store.file_lock(review_store.HEAVY_LOCK, wait=0, busy="held")():
             assert setup.worker(server).run_once()
     row = job(setup, queued["id"])
     assert (row["wait_reason"], row["attempts"]) == ("another_investigation_running", 0)
@@ -580,7 +580,7 @@ def test_the_model_is_not_freed_while_another_review_uses_it(setup, monkeypatch)
     """Low memory frees other models, but never during another investigation."""
     queue_scan_and_alert(setup, monkeypatch)
     server = Ollama(loaded=["another-model"])
-    with review_store._file_lock(review_store.HEAVY_LOCK, wait=0, busy="held")():
+    with review_store.file_lock(review_store.HEAVY_LOCK, wait=0, busy="held")():
         assert setup.worker(server, memory=4 * 1024**3).run_once()
     assert server.freed == []
 
@@ -593,7 +593,7 @@ def test_ctrl_c_finishes_the_current_job_and_then_stops(setup, monkeypatch, capf
     second, _ = jobs.enqueue_project_job(setup.engine, setup.project.database_key, "scan", None)
     model = Slow(1.5)
     monkeypatch.setattr(cli, "load", lambda path: config_for(setup.project))
-    monkeypatch.setattr(cli, "_database", lambda: setup.database)
+    monkeypatch.setattr(cli, "current_database", lambda: setup.database)
     monkeypatch.setattr(worker_module, "LocalModel", lambda: LocalModel(model, lambda: ROOM))
 
     def press_ctrl_c():

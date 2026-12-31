@@ -14,7 +14,7 @@ from tainttrace.evaluation import score_cases
 from tainttrace.experiment import read_json, write_json
 from tainttrace.findings import Finding
 from tainttrace.java_resolution import find_candidates
-from tainttrace.phase3 import ARMS, Development, _source_text
+from tainttrace.phase3 import ARMS, Development, source_text
 from tainttrace.verdict import _literal_query
 
 VIEWS = ("proposed", "cited", "supported", "accepted")  # The last two exist only for arm E.
@@ -68,7 +68,7 @@ def takes_arguments(declaration: str) -> bool:
 
 def reachable_helpers(data: Development, finding: Finding) -> bool:
     """Whether any relevant project helper with arguments is callable from the reported file."""
-    lines = len(_source_text(data.repository, finding).splitlines())
+    lines = len(source_text(data.repository, finding).splitlines())
     reference = data.repository.read_span(
         finding.path, finding.start.line, finding.end.line
     ).reference
@@ -81,7 +81,7 @@ def reachable_helpers(data: Development, finding: Finding) -> bool:
             (finding.end.line, finding.end.col),
         ),
     )
-    source = _source_text(data.repository, finding).splitlines()
+    source = source_text(data.repository, finding).splitlines()
     return any(
         item.kind == "project"
         and item.relevant
@@ -233,7 +233,7 @@ def summarize(
     # The guard's syntax rule applied to every alert with no model at all.
     literal = 0
     for finding in data.findings:
-        lines = _source_text(data.repository, finding).splitlines()
+        lines = source_text(data.repository, finding).splitlines()
         citations = [
             (number, lines[number - 1].strip())
             for number in range(finding.start.line, finding.end.line + 1)

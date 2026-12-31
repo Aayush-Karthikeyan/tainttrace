@@ -22,8 +22,8 @@ from tainttrace.app.tools import (
     ToolProblem,
     chosen_folder,
     port_is_free,
+    restrict,
 )
-from tainttrace.app.tools import restrict as _restrict
 
 PORT, NAME = 54329, "tainttrace"
 HOME = Path(".local/postgres")
@@ -179,7 +179,7 @@ class Cluster:
             raise DatabaseProblem(f"Port {self.port} is already in use. Nothing was changed.")
         programs()
         self.home.mkdir(parents=True, exist_ok=True)
-        _restrict(self.home)
+        restrict(self.home)
         passwords = {role: secrets.token_urlsafe(32) for role in (ADMIN, OWNER, APP)}
         for role, password in passwords.items():
             line = f"{HOST}:{self.port}:*:{role}:{password}\n"

@@ -4,7 +4,7 @@ The first agent loop, which also fills these records, is in `legacy_agent.py`. O
 evaluation runs it.
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from contextvars import copy_context
 from queue import Empty, Queue
 from threading import BoundedSemaphore, Thread
@@ -18,7 +18,7 @@ from tainttrace.citations import lines as _lines  # noqa: F401  (used by the ver
 from tainttrace.evidence import RepositoryEvidence, SourceReference, SourceSpan
 from tainttrace.findings import Finding
 from tainttrace.investigation_model import ToolRequest, VerdictProposal
-from tainttrace.java_resolution import CallCandidate, CallSite, JavaResolution, Status
+from tainttrace.java_resolution import CallCandidate, CallSite, Status
 
 _OBJECTIVE = "Gather verifiable evidence for developer review of this existing Java CWE-89 alert."
 _WORKER_SLOTS = BoundedSemaphore(4)
@@ -144,20 +144,20 @@ class InvestigationState(BaseModel):
         return tuple(questions)
 
 
-class _Deadline(TimeoutError):
+class Deadline(TimeoutError):
     pass
 
 
-class _WorkerCapacity(TimeoutError):
+class WorkerCapacity(TimeoutError):
     pass
 
 
-def _wait_bounded[T](operation: Callable[[float], T], timeout: float, deadline: float) -> T:
+def wait_bounded[T](operation: Callable[[float], T], timeout: float, deadline: float) -> T:
     remaining = deadline - monotonic()
     if remaining <= 0:
-        raise _Deadline
+        raise Deadline
     if not _WORKER_SLOTS.acquire(blocking=False):
-        raise _WorkerCapacity
+        raise WorkerCapacity
     wait = min(remaining, timeout)
     stop_waiting = monotonic() + wait
     replies: Queue[T | Exception] = Queue(maxsize=1)
@@ -176,26 +176,20 @@ def _wait_bounded[T](operation: Callable[[float], T], timeout: float, deadline: 
         Thread(target=context.run, args=(work,), daemon=True).start()
     except RuntimeError:
         _WORKER_SLOTS.release()
-        raise _WorkerCapacity from None
+        raise WorkerCapacity from None
     try:
         result = replies.get(timeout=max(0, stop_waiting - monotonic()))
     except Empty as exc:
         if remaining <= timeout:
-            raise _Deadline from exc
+            raise Deadline from exc
         raise TimeoutError from exc
     if monotonic() >= deadline:
-        raise _Deadline
+        raise Deadline
     if monotonic() >= stop_waiting:
         raise TimeoutError
     if isinstance(result, Exception):
         raise result
     return result
-
-
-def _walk_calls(result: JavaResolution, level: int) -> Iterator[tuple[JavaResolution, int]]:
-    yield result, level
-    for child in result.calls:
-        yield from _walk_calls(child, level + 1)
 
 
 def capture_spans(

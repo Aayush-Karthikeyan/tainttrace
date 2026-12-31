@@ -31,6 +31,7 @@ from tainttrace.evidence import (
 )
 from tainttrace.findings import Finding
 from tainttrace.investigation import (
+    Deadline,
     HelperCall,
     HelperCandidate,
     InvestigationState,
@@ -38,11 +39,9 @@ from tainttrace.investigation import (
     RejectedRequest,
     RemainingBudget,
     ToolEvent,
-    _Deadline,
-    _wait_bounded,
-    _walk_calls,
-    _WorkerCapacity,
+    WorkerCapacity,
     capture_spans,
+    wait_bounded,
 )
 from tainttrace.investigation_model import (
     CandidateId,
@@ -52,7 +51,13 @@ from tainttrace.investigation_model import (
     ToolRequest,
     VerdictProposal,
 )
-from tainttrace.java_resolution import CallSite, CandidateSearch, find_candidates, resolve_call
+from tainttrace.java_resolution import (
+    CallSite,
+    CandidateSearch,
+    find_candidates,
+    resolve_call,
+    walk_calls,
+)
 from tainttrace.ollama import (
     OPTIONS,
     LocalRequest,
@@ -61,12 +66,12 @@ from tainttrace.ollama import (
     local_request,
 )
 from tainttrace.review import (
-    _SOURCE_ERRORS,
+    SOURCE_ERRORS,
     ReviewRecord,
     ReviewWorkflow,
-    _check_source,
-    _serialized,
-    _thread_config,
+    check_source,
+    serialized,
+    thread_config,
 )
 from tainttrace.review_store import sqlite_saver, submission_lock
 from tainttrace.verdict import ScanBinding, snapshot_digest
@@ -226,7 +231,7 @@ class _Run:
         self.deadline = self.started + limits.deadline
 
     def bounded[T](self, operation: Callable[[float], T], timeout: float) -> T:
-        return _wait_bounded(operation, timeout, self.deadline)
+        return wait_bounded(operation, timeout, self.deadline)
 
     @staticmethod
     def failure(state: InvestigationState, reason: str) -> dict:
@@ -331,9 +336,9 @@ class _Run:
                     updates["unread_call_lines"] = result.unread_lines
                 if result.gap and result.gap not in state.candidate_gaps:
                     updates["candidate_gaps"] = (*state.candidate_gaps, result.gap)
-        except _Deadline:
+        except Deadline:
             reason = "overall_deadline"
-        except _WorkerCapacity:
+        except WorkerCapacity:
             reason = "worker_capacity"
         except TimeoutError:
             reason = "tool_timeout"
@@ -483,9 +488,9 @@ class _Run:
                     updates["proposed_verdict"] = action
             else:
                 updates["pending_request"] = action
-        except _Deadline:
+        except Deadline:
             reason = "overall_deadline"
-        except _WorkerCapacity:
+        except WorkerCapacity:
             reason = "worker_capacity"
         except TimeoutError:
             reason = "model_timeout"
@@ -597,7 +602,7 @@ class _Run:
             self.repository.read_reference(ref)
             spans = []
             helpers = []
-            for call, level in _walk_calls(result, anchor.helper_level + 1):
+            for call, level in walk_calls(result, anchor.helper_level + 1):
                 span = call.target.implementation if call.target else None
                 if span:
                     spans.append((span, level))
@@ -779,8 +784,8 @@ class LegacyReviewWorkflow(ReviewWorkflow):
         limits: InvestigationLimits | None = None,
     ) -> ReviewRecord:
         try:
-            before = _check_source(lambda: snapshot_digest(self._repository))
-        except _SOURCE_ERRORS:
+            before = check_source(lambda: snapshot_digest(self._repository))
+        except SOURCE_ERRORS:
             before = None
         investigation = investigate(
             finding, self._repository, snapshot_id=snapshot_id, model=model, limits=limits
@@ -790,9 +795,9 @@ class LegacyReviewWorkflow(ReviewWorkflow):
             snapshot_sha256=before,
             scan_binding=scan_binding,
         )
-        config = _thread_config(investigation.investigation_id)
+        config = thread_config(investigation.investigation_id)
         with tracing_context(enabled=False):
-            result = self._graph.invoke(_serialized(record), config, durability="sync")
+            result = self._graph.invoke(serialized(record), config, durability="sync")
         return ReviewRecord.model_validate(result["record"])
 
 

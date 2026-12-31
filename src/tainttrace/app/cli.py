@@ -23,7 +23,7 @@ from tainttrace.runtime import in_container
 TOKEN_FILE = Path(".local/app/startup-token.txt")
 
 
-def _database() -> Database:
+def current_database() -> Database:
     if not in_container():
         return Database(HOME)
     from tainttrace.app import container
@@ -49,10 +49,10 @@ def _check_database(database: Database) -> None:
 
 
 def _write_token(token: str) -> None:
-    from tainttrace.app.cluster import _restrict
+    from tainttrace.app.tools import restrict
 
     TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
-    _restrict(TOKEN_FILE.parent)
+    restrict(TOKEN_FILE.parent)
     TOKEN_FILE.write_text(token, encoding="ascii", newline="\n")
 
 
@@ -62,7 +62,7 @@ def serve(config_path: Path) -> int:
     from tainttrace.app.api import create_app
 
     config = _load(config_path)
-    database = _database()
+    database = current_database()
     _check_database(database)
     token = security.new_token()
     _write_token(token)
@@ -123,10 +123,10 @@ def _finish_on_ctrl_c(stop: threading.Event) -> Iterator[None]:
 
 def work(config_path: Path) -> int:
     from tainttrace.app.worker import Worker
-    from tainttrace.review_cli import _interruptible
+    from tainttrace.review_cli import interruptible
 
     config = _load(config_path)
-    database = _database()
+    database = current_database()
     _check_database(database)
     model = None
     if in_container():
@@ -141,7 +141,7 @@ def work(config_path: Path) -> int:
     try:
         with _finish_on_ctrl_c(stop):
             # Jobs run in a second thread, because Windows cannot interrupt a slow model reply.
-            _interruptible(lambda: worker.run_forever(stop))
+            interruptible(lambda: worker.run_forever(stop))
     except KeyboardInterrupt:
         print("Stopped. The unfinished job continues when a worker runs again.", file=sys.stderr)
         return 1

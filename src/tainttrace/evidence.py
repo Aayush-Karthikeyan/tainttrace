@@ -97,7 +97,7 @@ class EvidenceLimits(BaseModel):
     max_output_bytes: Positive = 32 * 1024
 
 
-def _java_path(value: str) -> str:
+def java_path(value: str) -> str:
     try:
         path = normalize_source_path(value)
     except ValueError as exc:
@@ -127,7 +127,7 @@ class SourceReference(BaseModel):
     @classmethod
     def validate_path(cls, value: str) -> str:
         try:
-            return _java_path(value)
+            return java_path(value)
         except EvidenceError as exc:
             raise ValueError(str(exc)) from exc
 
@@ -293,7 +293,7 @@ class RepositoryEvidence:
                                 raise EvidenceLimitError("Directory nesting limit exceeded.")
                             directories.append(child)
                         elif child.suffix.casefold() == ".java":
-                            paths.append(_java_path(child.relative_to(self._root).as_posix()))
+                            paths.append(java_path(child.relative_to(self._root).as_posix()))
                             if len(paths) > self._limits.max_files:
                                 raise EvidenceLimitError("Java source file count limit exceeded.")
             except OSError as exc:
@@ -394,7 +394,7 @@ class RepositoryEvidence:
                 "The Java path resolves outside the authorized source tree."
             ) from exc
         # Windows aliases can conceal the spelling of an excluded directory.
-        path = _java_path(canonical.as_posix())
+        path = java_path(canonical.as_posix())
         data = self._read_file(path)
         file_hash = hashlib.sha256(data).hexdigest()
         if expected_hash is not None and file_hash != expected_hash:
@@ -407,7 +407,7 @@ class RepositoryEvidence:
         )
 
     def read_span(self, path: str, start_line: int, end_line: int) -> SourceSpan:
-        return self._read_span(_java_path(path), start_line, end_line)
+        return self._read_span(java_path(path), start_line, end_line)
 
     def read_alert(self, path: str, start_line: int, end_line: int) -> SourceSpan:
         """Read lines that a scanner named.
@@ -415,13 +415,13 @@ class RepositoryEvidence:
         Semgrep ends a line only at a line feed. Java also ends one at a lone carriage return, so in
         such a file the scanner's number can name other code, even a harmless query.
         """
-        if _LONE_CR.search(self._read_file(_java_path(path))):
+        if _LONE_CR.search(self._read_file(java_path(path))):
             raise EvidenceLocationError("The scanner's line numbers do not fit this file.")
         return self.read_span(path, start_line, end_line)
 
     def read_reference(self, reference: SourceReference) -> SourceSpan:
         return self._read_span(
-            _java_path(reference.path),
+            java_path(reference.path),
             reference.start_line,
             reference.end_line,
             reference.file_sha256,

@@ -195,7 +195,7 @@ def render(record: ReviewRecord, next_step: str | None, *, current: bool) -> str
     return "\n".join(lines)
 
 
-def _interruptible[T](operation: Callable[[], T]) -> T:
+def interruptible[T](operation: Callable[[], T]) -> T:
     """Run a slow step so that Ctrl+C stops the program at once on Windows."""
     result: list[T] = []
     failure: list[BaseException] = []
@@ -302,7 +302,7 @@ def _run(args: argparse.Namespace, model: LocalModel) -> int:
             finding = report.findings[args.alert - 1]
             workflow.record_scan(report, binding)
             _announce(args.pause_after)
-            record = _interruptible(
+            record = interruptible(
                 lambda: workflow.start(
                     finding,
                     scan_binding=binding,
@@ -315,7 +315,7 @@ def _run(args: argparse.Namespace, model: LocalModel) -> int:
             if args.action == "resume":
                 if workflow.next_step(key) in ("collect_evidence", "recommend"):
                     _announce(args.pause_after)
-                record = _interruptible(
+                record = interruptible(
                     lambda: workflow.resume(key, pause_after=args.pause_after, progress=_progress)
                 )
             elif args.action == "decide":

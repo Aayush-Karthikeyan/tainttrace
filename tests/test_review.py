@@ -349,9 +349,9 @@ def test_late_worker_holds_its_slot_until_exit(monkeypatch):
     release = Event()
     try:
         with pytest.raises(TimeoutError):
-            investigation._wait_bounded(lambda _: release.wait(2), 0.04, monotonic() + 1)
-        with pytest.raises(investigation._WorkerCapacity):
-            investigation._wait_bounded(lambda _: "must not run", 0.2, monotonic() + 1)
+            investigation.wait_bounded(lambda _: release.wait(2), 0.04, monotonic() + 1)
+        with pytest.raises(investigation.WorkerCapacity):
+            investigation.wait_bounded(lambda _: "must not run", 0.2, monotonic() + 1)
     finally:
         release.set()
         assert slot.acquire(timeout=2)

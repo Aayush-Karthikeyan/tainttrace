@@ -50,3 +50,30 @@ def test_every_other_module_belongs_to_the_application():
         reached.add(name)
         waiting |= imports(MODULES[name]) - reached
     assert reached == MODULES.keys() - EVALUATION
+
+
+# The verdict guard stays as it was evaluated. These are the names it takes and the names it lends.
+PRIVATE = {
+    ("verdict", "_lines"),
+    ("verdict", "_JAVA"),
+    ("verdict", "_read_unit"),
+    ("investigation", "_lines"),
+    ("app.store", "_finding_hash"),
+    ("experiment", "_RULE"),
+    ("experiment", "_literal_query"),
+    ("phase3", "_finding_hash"),
+    ("phase3_score", "_literal_query"),
+}
+
+
+def test_modules_share_only_public_names():
+    found = {
+        (name, private)
+        for name, path in MODULES.items()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("tainttrace")
+        for alias in node.names
+        for private in {alias.name, alias.asname or alias.name}
+        if private.startswith("_")
+    }
+    assert found == PRIVATE

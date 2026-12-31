@@ -19,9 +19,8 @@ from tainttrace import baseline
 from tainttrace.benchmark import digest
 from tainttrace.evidence import RepositoryEvidence, SourceSpan
 from tainttrace.findings import Finding
-from tainttrace.investigation import _walk_calls
 from tainttrace.investigation_model import ModelEvidence, VerdictProposal
-from tainttrace.java_resolution import resolve_call
+from tainttrace.java_resolution import resolve_call, walk_calls
 from tainttrace.legacy_agent import (
     AGENT_PROMPT,
     InvestigationContext,
@@ -173,7 +172,7 @@ def fixed_context(
         if line < finding.start.line and content.strip().startswith("String part = "):
             result = resolve_call(repository, finding.path, line, max_depth=2)
             operations += 1
-            for call, level in _walk_calls(result, 1):
+            for call, level in walk_calls(result, 1):
                 statuses.append(call.status)
                 if call.target:
                     spans.append((call.target.implementation, level))

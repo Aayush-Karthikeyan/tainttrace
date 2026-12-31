@@ -11,7 +11,7 @@ from tree_sitter_java import language
 
 from tainttrace.evidence import RepositoryEvidence, SourceReference
 
-_JAVA = Language(language())
+JAVA = Language(language())
 _LINE_BREAK = re.compile(rb"\r\n|\r|\n")
 _UNICODE_ESCAPE = re.compile(rb"\\u+[0-9a-fA-F]{4}")
 _RECORDS = {
@@ -108,7 +108,7 @@ def _modifiers(node: Node) -> frozenset[str]:
     )
 
 
-def _read_unit(parser: Parser, path: str, raw: bytes) -> Unit:
+def read_unit(parser: Parser, path: str, raw: bytes) -> Unit:
     # Accept the same encodings and text boundaries as the evidence reader.
     RepositoryEvidence._decode(raw)
     root = parser.parse(raw).root_node
@@ -149,6 +149,10 @@ def _read_unit(parser: Parser, path: str, raw: bytes) -> Unit:
             if target:
                 unit.imports.setdefault(target.rsplit(".", 1)[-1], set()).add(target)
     return unit
+
+
+# The verdict guard imports these names, and its file does not change.
+_JAVA, _read_unit = JAVA, read_unit
 
 
 def _reviewed_superclass(unit: Unit, node: Node) -> str | None:
@@ -228,12 +232,12 @@ def _index_members(owner: JavaClass) -> None:
 def index_sources(
     evidence: RepositoryEvidence,
 ) -> tuple[dict[str, Unit], dict[str, list[JavaClass]], dict[tuple[str, int], JavaMethod]]:
-    parser = Parser(_JAVA)
+    parser = Parser(JAVA)
     units = {}
     classes: dict[str, list[JavaClass]] = {}
     methods = {}
     for path, raw in evidence._java_source_bytes():
-        unit = _read_unit(parser, path, raw)
+        unit = read_unit(parser, path, raw)
         units[path] = unit
         for node in unit.tree.named_children:
             if node.type in _RECORDS:

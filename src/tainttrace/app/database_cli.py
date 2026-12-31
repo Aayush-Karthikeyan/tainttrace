@@ -114,9 +114,9 @@ def main(words: list[str]) -> int:
             upgrade(cluster.database)
             print("The tables are up to date.")
         elif args.action == "verify":
-            from tainttrace.app.cli import _database
+            from tainttrace.app.cli import current_database
 
-            return _verify(_database())
+            return _verify(current_database())
         else:
             return _shell(cluster, args.writable, args.sql)
     except (psycopg.Error, sa.exc.SQLAlchemyError) as error:

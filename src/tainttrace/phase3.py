@@ -17,9 +17,9 @@ from tainttrace.citations import check_citations
 from tainttrace.evidence import RepositoryEvidence, SourceSpan
 from tainttrace.experiment import MeasuredRequest, read_json, write_json
 from tainttrace.findings import Finding
-from tainttrace.investigation import InvestigationState, RemainingBudget, _walk_calls
+from tainttrace.investigation import InvestigationState, RemainingBudget
 from tainttrace.investigation_model import ModelEvidence, VerdictProposal
-from tainttrace.java_resolution import find_candidates, resolve_call
+from tainttrace.java_resolution import find_candidates, resolve_call, walk_calls
 from tainttrace.legacy_agent import (
     InvestigationContext,
     InvestigationLimits,
@@ -129,7 +129,7 @@ def apply_setting(transport, setting: dict):
     return request
 
 
-def _source_text(repository: RepositoryEvidence, finding: Finding) -> str:
+def source_text(repository: RepositoryEvidence, finding: Finding) -> str:
     return repository._decode(repository._read_file(finding.path))
 
 
@@ -153,7 +153,7 @@ def fixed_evidence(
     repository: RepositoryEvidence, finding: Finding
 ) -> tuple[tuple[ModelEvidence, ...], list[str], bool]:
     """C: the caller excerpt B sees plus every relevant project helper the finder can name."""
-    view = baseline.make_context(finding, _source_text(repository, finding))
+    view = baseline.make_context(finding, source_text(repository, finding))
     first, last = min(view.lines), max(view.lines)
     caller = ModelEvidence(evidence_id="E1", helper_level=0, start_line=first, lines=view.lines)
     used = sum(len(line.encode()) + 1 for line in view.lines.values())
@@ -176,7 +176,7 @@ def fixed_evidence(
         result = resolve_call(
             repository, finding.path, candidate.call.line, column=candidate.call.column
         )
-        for call, level in _walk_calls(result, 1):
+        for call, level in walk_calls(result, 1):
             if not call.target:
                 continue
             span = call.target.implementation
@@ -237,7 +237,7 @@ def single_prompt(finding: Finding, evidence, transport) -> dict:
 
 
 def run_b(data: Development, finding: Finding, transport) -> dict:
-    view = baseline.make_context(finding, _source_text(data.repository, finding))
+    view = baseline.make_context(finding, source_text(data.repository, finding))
     request = MeasuredRequest(transport, "B")
     decision = baseline.classify(view, timeout=180, request=request)
     proposed = decision.proposed.verdict if decision.proposed else None

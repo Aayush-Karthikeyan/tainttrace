@@ -4,7 +4,7 @@ from pydantic import BaseModel
 from tree_sitter import Parser
 
 from tainttrace.evidence import EvidenceError, RepositoryEvidence
-from tainttrace.java_syntax import _JAVA, _read_unit
+from tainttrace.java_syntax import JAVA, read_unit
 
 
 class ProjectCheck(BaseModel):
@@ -33,13 +33,13 @@ class ProjectCheck(BaseModel):
 
 def check_project(repository: RepositoryEvidence) -> ProjectCheck:
     result = ProjectCheck()
-    parser, unreadable = Parser(_JAVA), []
+    parser, unreadable = Parser(JAVA), []
     try:
         result.files = len(repository._java_files())
         for path, raw in repository._java_source_bytes():
             result.source_bytes += len(raw)
             try:
-                if _read_unit(parser, path, raw).unsupported:
+                if read_unit(parser, path, raw).unsupported:
                     unreadable.append(path)
             except EvidenceError:  # Not UTF-8, or binary data.
                 unreadable.append(path)

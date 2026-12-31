@@ -2,6 +2,7 @@
 
 import re
 from collections import defaultdict
+from collections.abc import Iterator
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -14,7 +15,7 @@ from tainttrace.evidence import (
     RepositoryEvidence,
     SourceReference,
     SourceSpan,
-    _java_path,
+    java_path,
 )
 from tainttrace.java_syntax import (
     JavaClass,
@@ -66,7 +67,7 @@ _UNSUPPORTED_LOCALS = {
     "spread_parameter",
 }
 _SIMPLE_STATEMENTS = {"expression_statement", "local_variable_declaration"}
-_LIBRARY_PACKAGES = ("java.", "javax.")
+LIBRARY_PACKAGES = ("java.", "javax.")
 _MAX_CALLS = 16
 _MAX_EXAMINED_CALLS = 256
 Status = Literal["resolved", "ambiguous", "unresolved", "unsupported", "recursive", "limit"]
@@ -102,6 +103,13 @@ class JavaResolution(BaseModel):
     target: MethodTarget | None = None
     calls: tuple["JavaResolution", ...] = ()
     library: bool = False
+
+
+def walk_calls(result: JavaResolution, level: int) -> Iterator[tuple[JavaResolution, int]]:
+    """Every call of this tree with its helper level."""
+    yield result, level
+    for child in result.calls:
+        yield from walk_calls(child, level + 1)
 
 
 CandidateKind = Literal["project", "ambiguous", "unavailable", "unsupported", "library"]
@@ -149,7 +157,7 @@ def _contains(container: Node, node: Node) -> bool:
     return container.start_byte <= node.start_byte < container.end_byte
 
 
-class _Lookup:
+class Lookup:
     def __init__(self, evidence: RepositoryEvidence) -> None:
         self.evidence = evidence
         self.units, self.classes, self.methods = index_sources(evidence)
@@ -172,7 +180,7 @@ class _Lookup:
         return receiver is not None and self.is_library_type(receiver)
 
     def is_library_type(self, name: str) -> bool:
-        return name not in self.classes and name.startswith(_LIBRARY_PACKAGES)
+        return name not in self.classes and name.startswith(LIBRARY_PACKAGES)
 
     def library_receiver(
         self, call: Node, caller: JavaMethod, variables: dict[str, str | None]
@@ -530,8 +538,8 @@ def resolve_call(
     """Resolve a call at a one-based line and optional UTF-8 byte column of its method name."""
     if not 1 <= max_depth <= 4 or line < 1 or (column is not None and column < 1):
         raise ValueError("Expected a positive source location and a helper depth of 1 to 4.")
-    original = evidence.read_span(_java_path(path), line, line)
-    lookup = _Lookup(evidence)
+    original = evidence.read_span(java_path(path), line, line)
+    lookup = Lookup(evidence)
     unit = lookup.units.get(original.reference.path)
     if unit is None or unit.digest != original.reference.file_sha256:
         raise EvidenceError("Caller source changed while building the Java index.")
@@ -570,7 +578,7 @@ def resolve_call(
         )
 
 
-def _variables_near(lookup: _Lookup, method: JavaMethod, start: int, end: int):
+def _variables_near(lookup: Lookup, method: JavaMethod, start: int, end: int):
     """Return a test for whether a call may share data with the reported lines.
 
     Variables are linked when one simple statement mentions both. The relation ignores order and
@@ -622,7 +630,7 @@ def find_candidates(
     captured lines. A gap means the list may be incomplete and cannot rule out a missing helper.
     """
     try:
-        lookup = _Lookup(evidence)
+        lookup = Lookup(evidence)
     except EvidenceIntegrityError:
         raise
     except EvidenceError:

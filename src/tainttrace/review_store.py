@@ -18,7 +18,7 @@ METHOD_REVIEWS = Path(".local/method-reviews")
 HEAVY_LOCK = Path(os.environ.get("TAINTTRACE_HEAVY_LOCK", METHOD_REVIEWS / "run-lock.sqlite"))
 
 
-def _file_lock(path: Path, *, wait: float, busy: str) -> Callable[[], AbstractContextManager[None]]:
+def file_lock(path: Path, *, wait: float, busy: str) -> Callable[[], AbstractContextManager[None]]:
     @contextmanager
     def lock() -> Iterator[None]:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -50,7 +50,7 @@ def sqlite_saver(directory: Path) -> Iterator:
 
 
 def submission_lock(directory: Path) -> Callable[[], AbstractContextManager[None]]:
-    return _file_lock(
+    return file_lock(
         directory / "submission-lock.sqlite", wait=15, busy="Another decision is being saved."
     )
 
@@ -69,5 +69,5 @@ def open_method_review(
             model=model,
             checkpointer=saver,
             submission_lock=submission_lock(directory),
-            run_lock=_file_lock(HEAVY_LOCK, wait=0, busy="Another investigation is running."),
+            run_lock=file_lock(HEAVY_LOCK, wait=0, busy="Another investigation is running."),
         )

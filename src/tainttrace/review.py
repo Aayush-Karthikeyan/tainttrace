@@ -21,7 +21,7 @@ from tainttrace.findings import Finding
 from tainttrace.investigation import (
     EvidenceRecord,
     InvestigationState,
-    _wait_bounded,
+    wait_bounded,
 )
 from tainttrace.investigation_model import VerdictProposal
 from tainttrace.verdict import (
@@ -35,7 +35,7 @@ from tainttrace.verdict import (
 _SOURCE_TIMEOUT = 10
 _MAX_REVIEW_EVENTS = 32
 _REVIEW_LOCK = Lock()
-_SOURCE_ERRORS = (EvidenceError, OSError, ValueError)
+SOURCE_ERRORS = (EvidenceError, OSError, ValueError)
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 RequestId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
@@ -111,26 +111,26 @@ class ReviewRecord(BaseModel):
         )
 
 
-class _ReviewState(TypedDict):
+class ReviewState(TypedDict):
     record: dict
 
 
-def _serialized(record: ReviewRecord) -> _ReviewState:
+def serialized(record: ReviewRecord) -> ReviewState:
     return {"record": record.model_dump(mode="json")}
 
 
-def _thread_config(investigation_id: str) -> dict:
+def thread_config(investigation_id: str) -> dict:
     return {"configurable": {"thread_id": str(UUID(investigation_id))}}
 
 
-def _check_source[T](operation: Callable[[], T]) -> T:
-    return _wait_bounded(lambda _: operation(), _SOURCE_TIMEOUT, monotonic() + _SOURCE_TIMEOUT)
+def check_source[T](operation: Callable[[], T]) -> T:
+    return wait_bounded(lambda _: operation(), _SOURCE_TIMEOUT, monotonic() + _SOURCE_TIMEOUT)
 
 
 class ReviewWorkflow:
     """Give this application-side interface only to the authorized local operator."""
 
-    _state_type: type = _ReviewState
+    _state_type: type = ReviewState
     _guard_closes = True  # Whether a guard result can close a case without a person.
 
     def __init__(
@@ -177,13 +177,13 @@ class ReviewWorkflow:
         self._graph.invoke(None, config, durability="sync")
 
     @staticmethod
-    def _route(state: _ReviewState) -> Literal["await_review", "__end__"]:
+    def _route(state: ReviewState) -> Literal["await_review", "__end__"]:
         return "await_review" if state["record"]["disposition"] == "PENDING" else END
 
-    def _guard(self, state: _ReviewState) -> _ReviewState:
+    def _guard(self, state: ReviewState) -> ReviewState:
         record = ReviewRecord.model_validate(state["record"])
         try:
-            result = _check_source(
+            result = check_source(
                 lambda: validate_verdict(
                     self._repository,
                     record.investigation,
@@ -198,9 +198,9 @@ class ReviewWorkflow:
             record.automated_verdict = "FALSE_POSITIVE"
             if self._guard_closes:
                 record.disposition = "DISMISSED"
-        return _serialized(record)
+        return serialized(record)
 
-    def _await_review(self, state: _ReviewState) -> _ReviewState:
+    def _await_review(self, state: ReviewState) -> ReviewState:
         record = ReviewRecord.model_validate(state["record"])
         submission = ReviewSubmission.model_validate(
             interrupt(record.request().model_dump(mode="json"))
@@ -210,12 +210,12 @@ class ReviewWorkflow:
         outcome = "deferred"
         if submission.action != "defer":
             try:
-                _check_source(
+                check_source(
                     lambda: verify_source(
                         self._repository, record.investigation, record.snapshot_sha256
                     )
                 )
-            except _SOURCE_ERRORS:
+            except SOURCE_ERRORS:
                 outcome = "source_unverified"
             else:
                 outcome = "retained" if submission.action == "retain" else "dismissed"
@@ -223,12 +223,12 @@ class ReviewWorkflow:
         record.human_history += (
             ReviewEvent(submission=submission, recorded_at=datetime.now(UTC), outcome=outcome),
         )
-        return _serialized(record)
+        return serialized(record)
 
     def get(self, investigation_id: str) -> ReviewRecord:
         """Return the latest checkpoint for this thread by investigation identifier."""
         with tracing_context(enabled=False):
-            state = self._graph.get_state(_thread_config(investigation_id))
+            state = self._graph.get_state(thread_config(investigation_id))
         if "record" not in state.values:
             raise KeyError(investigation_id)
         return ReviewRecord.model_validate(state.values["record"])
@@ -237,7 +237,7 @@ class ReviewWorkflow:
         """Apply an authorized human decision once against its expected review revision."""
         submission = ReviewSubmission.model_validate(submission.model_dump())
         with self._submission_lock(), tracing_context(enabled=False):
-            config = _thread_config(investigation_id)
+            config = thread_config(investigation_id)
             state = self._graph.get_state(config)
             if "record" not in state.values:
                 raise KeyError(investigation_id)

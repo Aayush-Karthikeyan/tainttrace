@@ -7,7 +7,7 @@ from time import monotonic, sleep
 
 from tainttrace.investigation import ModelEvent
 from tainttrace.investigation_model import VerdictProposal
-from tainttrace.method_evidence import _SYSTEM, MODEL_ERRORS, MethodContext, ask, failure_code
+from tainttrace.method_evidence import MODEL_ERRORS, SYSTEM_PROMPT, MethodContext, ask, failure_code
 from tainttrace.ollama import OPTIONS, LocalRequest, local_request
 from tainttrace.runtime import in_container
 
@@ -16,7 +16,7 @@ NAME = "gpt-oss:20b"
 DIGEST = "f38aa0c53da5f8c49d08c43a99df24ff53167fe68e24664a7777288e7656fdfe"
 SETTINGS = {**OPTIONS, "num_ctx": 8192, "num_predict": 2048}
 EFFORT = "medium"
-PROMPT_SHA256 = hashlib.sha256(_SYSTEM.encode()).hexdigest()
+PROMPT_SHA256 = hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()
 FREE_MEMORY_NEEDED = 16 * 1024**3
 _REPLY_SECONDS = 180
 _LOAD_SECONDS = 300

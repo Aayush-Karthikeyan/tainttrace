@@ -26,7 +26,7 @@ from tainttrace.investigation import (
     InvestigationState,
     ModelEvent,
     RemainingBudget,
-    _WorkerCapacity,
+    WorkerCapacity,
 )
 from tainttrace.investigation_model import VerdictProposal
 from tainttrace.local_model import LocalModel
@@ -38,14 +38,14 @@ from tainttrace.method_evidence import (
     outcome,
 )
 from tainttrace.review import (
-    _SOURCE_ERRORS,
+    SOURCE_ERRORS,
     ReviewConflict,
     ReviewRecord,
+    ReviewState,
     ReviewWorkflow,
-    _check_source,
-    _ReviewState,
-    _serialized,
-    _thread_config,
+    check_source,
+    serialized,
+    thread_config,
 )
 from tainttrace.semgrep import ScanReport
 from tainttrace.verdict import ScanBinding, snapshot_digest, verify_source
@@ -76,7 +76,7 @@ class Recommender(Protocol):
     def recommend(self, context: MethodContext) -> tuple[VerdictProposal | None, ModelEvent]: ...
 
 
-class _MethodState(_ReviewState):
+class _MethodState(ReviewState):
     collected: dict | None
     origin: dict | None  # Where the case came from, for a store that serves several projects.
 
@@ -96,7 +96,7 @@ def _source_problem(error: Exception) -> str:
         return "source_integrity"
     if isinstance(error, EvidenceLocationError):
         return "ambiguous_lines"
-    if isinstance(error, _WorkerCapacity):
+    if isinstance(error, WorkerCapacity):
         return "worker_capacity"
     if isinstance(error, TimeoutError):
         return "source_timeout"
@@ -126,7 +126,7 @@ class MethodReviewWorkflow(ReviewWorkflow):
 
     def has_case(self, investigation_id: str) -> bool:
         """Whether a saved step exists, so that the case must be resumed and not started."""
-        return "record" in self._graph.get_state(_thread_config(investigation_id)).values
+        return "record" in self._graph.get_state(thread_config(investigation_id)).values
 
     def _origin(self, record: ReviewRecord) -> dict | None:
         return None
@@ -164,8 +164,8 @@ class MethodReviewWorkflow(ReviewWorkflow):
         if "CWE-89" not in trace.finding.cwe_ids:
             return self._stop(record, "unsupported_finding")
         try:
-            evidence = _check_source(lambda: collect_methods(self._repository, trace.finding))
-        except (*_SOURCE_ERRORS, EvidenceError) as error:
+            evidence = check_source(lambda: collect_methods(self._repository, trace.finding))
+        except (*SOURCE_ERRORS, EvidenceError) as error:
             return self._stop(record, _source_problem(error))
         trace.scanner_location = evidence.scanner_location
         trace.evidence = evidence.records
@@ -174,14 +174,14 @@ class MethodReviewWorkflow(ReviewWorkflow):
         if not evidence.relevant_lines:
             # Without the reported method no answer could be supported, so the model is not asked.
             return self._stop(record, "method_unavailable")
-        return {**_serialized(record), "collected": evidence.model_dump(mode="json")}
+        return {**serialized(record), "collected": evidence.model_dump(mode="json")}
 
     def _recommend(self, state: _MethodState) -> dict:
         record = ReviewRecord.model_validate(state["record"])
         trace = record.investigation
         try:  # A changed project is found before the slow step and not after it.
-            _check_source(lambda: verify_source(self._repository, trace, record.snapshot_sha256))
-        except _SOURCE_ERRORS as error:
+            check_source(lambda: verify_source(self._repository, trace, record.snapshot_sha256))
+        except SOURCE_ERRORS as error:
             return self._stop(record, _source_problem(error))
         evidence = MethodEvidence.model_validate(state["collected"])
         try:
@@ -191,7 +191,7 @@ class MethodReviewWorkflow(ReviewWorkflow):
         trace.model_history = (*trace.model_history, event)
         trace.elapsed_seconds += event.seconds or 0
         trace.proposed_verdict = proposal
-        return self._stop(record, event.outcome) if proposal is None else _serialized(record)
+        return self._stop(record, event.outcome) if proposal is None else serialized(record)
 
     def _check(self, state: _MethodState) -> dict:
         record = ReviewRecord.model_validate(state["record"])
@@ -199,22 +199,22 @@ class MethodReviewWorkflow(ReviewWorkflow):
         proposal = trace.proposed_verdict
         assert proposal is not None
         try:
-            checks = _check_source(
+            checks = check_source(
                 lambda: check_citations(self._repository, trace.evidence, proposal.citations)
             )
-        except _SOURCE_ERRORS as error:
+        except SOURCE_ERRORS as error:
             return self._stop(record, _source_problem(error))
         trace.citation_checks = checks
         trace.termination_reason = outcome(
             MethodEvidence.model_validate(state["collected"]), proposal, checks
         )
-        return _serialized(record)
+        return serialized(record)
 
     @staticmethod
     def _stop(record: ReviewRecord, reason: str) -> dict:
         record.investigation.errors = (*record.investigation.errors, reason)
         record.investigation.termination_reason = reason
-        return dict(_serialized(record))
+        return dict(serialized(record))
 
     def _open_step(self, values: dict) -> str:
         return open_step(values["record"], values.get("collected"))
@@ -252,7 +252,7 @@ class MethodReviewWorkflow(ReviewWorkflow):
     ) -> ReviewRecord:
         """Open a new case and run it until it needs a person."""
         with self._run_lock():
-            snapshot = _check_source(lambda: snapshot_digest(self._repository))
+            snapshot = check_source(lambda: snapshot_digest(self._repository))
             key = investigation_id or str(uuid4())
             if investigation_id and self.has_case(key):
                 raise CaseExists("This investigation already exists. Resume it instead.")
@@ -277,15 +277,15 @@ class MethodReviewWorkflow(ReviewWorkflow):
             if progress:
                 progress(key, "started")
             return self._advance(
-                {**_serialized(record), "collected": None, "origin": self._origin(record)},
-                _thread_config(key),
+                {**serialized(record), "collected": None, "origin": self._origin(record)},
+                thread_config(key),
                 pause_after,
                 progress,
             )
 
     def next_step(self, investigation_id: str) -> str | None:
         """The step that has not finished, or None for a closed case."""
-        return self._next_step(self._graph.get_state(_thread_config(investigation_id)))
+        return self._next_step(self._graph.get_state(thread_config(investigation_id)))
 
     def resume(
         self,
@@ -297,7 +297,7 @@ class MethodReviewWorkflow(ReviewWorkflow):
         """Continue after the last saved step. A case that waits for a person is left as it is."""
         with self._run_lock():
             record = self.get(investigation_id)
-            config = _thread_config(investigation_id)
+            config = thread_config(investigation_id)
             state = self._graph.get_state(config)
             if self._next_step(state) is None or state.interrupts:
                 return record
@@ -306,12 +306,12 @@ class MethodReviewWorkflow(ReviewWorkflow):
     def source_is_current(self, record: ReviewRecord) -> bool:
         """Whether the project and the captured text still match what was reviewed."""
         try:
-            _check_source(
+            check_source(
                 lambda: verify_source(
                     self._repository, record.investigation, record.snapshot_sha256
                 )
             )
-        except _SOURCE_ERRORS:
+        except SOURCE_ERRORS:
             return False
         return True
 

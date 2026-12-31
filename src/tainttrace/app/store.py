@@ -28,7 +28,7 @@ from tainttrace.app.schema import check_versions, engine_for
 from tainttrace.app.tables import CHECKPOINTS, findings, investigations, scans
 from tainttrace.evidence import RepositoryEvidence
 from tainttrace.method_review import BUSY, MethodReviewWorkflow, Recommender
-from tainttrace.review import ReviewConflict, ReviewRecord, ReviewSubmission, _thread_config
+from tainttrace.review import ReviewConflict, ReviewRecord, ReviewSubmission, thread_config
 from tainttrace.semgrep import ScanReport
 from tainttrace.verdict import ScanBinding, _finding_hash, snapshot_digest
 
@@ -101,7 +101,7 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
             if not self._checkpoints.try_lock(_RUN):
                 raise ReviewConflict(BUSY)
             try:
-                shared = review_store._file_lock(review_store.HEAVY_LOCK, wait=0, busy=BUSY)
+                shared = review_store.file_lock(review_store.HEAVY_LOCK, wait=0, busy=BUSY)
                 with shared():
                     yield
             finally:
@@ -216,7 +216,7 @@ class DatabaseReviewWorkflow(MethodReviewWorkflow):
     def get(self, investigation_id: str) -> ReviewRecord:
         """Return a case of this project. A case of another project does not exist here."""
         try:
-            values = self._graph.get_state(_thread_config(investigation_id)).values
+            values = self._graph.get_state(thread_config(investigation_id)).values
             origin = values.get("origin") or {}
             record = ReviewRecord.model_validate(values["record"]) if "record" in values else None
         except psycopg.Error:
