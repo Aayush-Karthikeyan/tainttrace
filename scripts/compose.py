@@ -22,7 +22,12 @@ from tainttrace.app.event_log import readable  # noqa: E402
 from tainttrace.app.tools import HOST, port_is_free, restrict  # noqa: E402
 
 PORT = 3000
+OBSERVABILITY_PORT = 3001
 SERVICES = ("db", "migrate", "scripted-model", "api", "worker", "web", "door")
+MONITORS = ("prometheus", "grafana", "grafana-door")
+# Digests of the Prometheus and Grafana images that the maintainer approved. While one is missing,
+# observe-start refuses. The open decision is in docs/phase-6b-security-review.md.
+APPROVED_MONITORS: frozenset[str] = frozenset()
 BUILT = ("api", "worker", "web")
 SECRETS = ("db_admin_password", "db_owner_password", "db_app_password")
 TOKEN = "/srv/tainttrace/.local/app/startup-token.txt"
@@ -68,6 +73,7 @@ class Demonstration:
 
     name: str = "tainttrace"
     home: Path = ROOT / ".local/compose"
+    observability: bool = False
 
     @property
     def token_file(self) -> Path:
@@ -82,7 +88,10 @@ class Demonstration:
         environment = {k: v for k, v in os.environ.items() if not k.startswith("COMPOSE_")}
         environment |= {"COMPOSE_DISABLE_ENV_FILE": "1"}
         environment |= {"TAINTTRACE_COMPOSE_HOME": self.home.resolve().as_posix()}
-        fixed = ["--file", str(ROOT / "compose.yaml"), "--project-name", self.name]
+        fixed = ["--file", str(ROOT / "compose.yaml")]
+        if self.observability:
+            fixed += ["--file", str(ROOT / "compose.observability.yaml")]
+        fixed += ["--project-name", self.name]
         return docker("compose", *fixed, *words, env=environment, **options)
 
     def running(self) -> set[str]:
@@ -182,6 +191,54 @@ class Demonstration:
             if image.startswith("postgres:"):
                 docker("pull", image, timeout=1800, show=True)
 
+    def observe_enable(self) -> None:
+        if self.states():
+            raise ComposeProblem(
+                "Stop the demonstration before applying the observability override."
+            )
+        self._private_home()
+        folder = self.home / "metrics-secrets"
+        folder.mkdir(exist_ok=True)
+        names = ("api", "worker", "grafana")
+        found = {name for name in names if (folder / name).is_file()}
+        if found and len(found) != len(names):
+            raise ComposeProblem(
+                "Restore the missing observability secrets before enabling metrics."
+            )
+        if not found:
+            for name in names:
+                path = folder / name
+                with path.open("x", encoding="ascii", newline="\n") as stream:
+                    stream.write(secrets.token_hex(32) + "\n")
+                if os.name != "nt":
+                    path.chmod(
+                        0o644
+                    )  # The enclosing home is private, the container needs to read it.
+        self.start()
+
+    def observe_start(self) -> None:
+        images = self.compose("--profile", "observability", "config", "--images", "prometheus", "grafana").split()  # fmt: skip
+        if not images or not {image.partition("@")[2] for image in images} <= APPROVED_MONITORS:
+            raise ComposeProblem(
+                "The images of Prometheus and Grafana are not approved yet, so nothing was started. "
+                "The open decision is in docs/phase-6b-security-review.md."
+            )
+        attached = self.compose("ps", "--all", "--quiet", "api", "worker").split()
+        if len(attached) != 2 or not all(
+            f"{self.name}_metrics-scrape"
+            in docker("inspect", "--format", "{{json .NetworkSettings.Networks}}", item)
+            for item in attached
+        ):
+            raise ComposeProblem("Apply the observability override with observe-enable first.")
+        if "grafana-door" not in self.running() and not port_is_free(OBSERVABILITY_PORT):
+            raise ComposeProblem(f"{HOST}:{OBSERVABILITY_PORT} is already in use.")
+        self.compose("--profile", "observability", "up", "--detach", "--no-deps", "--no-build", "--pull", "never", *MONITORS,
+                     timeout=120, show=True)  # fmt: skip
+        print(f"Open http://{HOST}:{OBSERVABILITY_PORT} once Grafana is ready.")
+
+    def observe_stop(self) -> None:
+        self.compose("--profile", "observability", "stop", *MONITORS, timeout=120, show=True)
+
     def start(self) -> None:
         self.check()
         self.prepare_secrets()
@@ -190,8 +247,9 @@ class Demonstration:
                          timeout=240, show=True)  # fmt: skip
         except ComposeProblem as error:
             self.status()
+            logs = "observe-logs" if self.observability else "logs"
             raise ComposeProblem(
-                "Not every service became healthy. Use `compose.ps1 logs`."
+                f"Not every service became healthy. Use `compose.ps1 {logs}`."
             ) from error
         self.token()
         print(f"Open http://{HOST}:{PORT}. This is a scripted demonstration without an AI model.")
@@ -242,26 +300,43 @@ class Demonstration:
 
     def stop(self) -> None:
         """Stop in reverse order and remove the containers. The volume with the reviews stays."""
-        self.compose("down", timeout=240, show=True)
+        # Without its profile, `down` would leave the monitoring services running and still succeed.
+        profile = ("--profile", "observability") if self.observability else ()
+        self.compose(*profile, "down", timeout=240, show=True)
         self.token_file.unlink(missing_ok=True)
         print(f"Stopped. The volume {self.volume} keeps the reviews.")
 
 
 def main(words: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    actions = ("check", "build", "start", "status", "token", "logs", "stop", "restart")
+    actions = ("check", "build", "start", "status", "token", "logs", "stop", "restart",
+               "observe-enable", "observe-start", "observe-stop", "observe-disable", "observe-logs")  # fmt: skip
     parser.add_argument("command", choices=actions)
-    parser.add_argument("service", nargs="?", choices=SERVICES, help="only for logs")
+    parser.add_argument("service", nargs="?", choices=(*SERVICES, *MONITORS), help="only for logs")
     args = parser.parse_args(words)
-    demonstration = Demonstration()
     try:
-        if args.command == "logs":
+        if args.command.startswith("observe-") or args.service in MONITORS:
+            parent = Path(os.environ.get("TAINTTRACE_OBSERVABILITY_HOME", ""))
+            if not parent.is_absolute() or parent.resolve().is_relative_to(ROOT):
+                raise ComposeProblem(
+                    "Set TAINTTRACE_OBSERVABILITY_HOME to a private, unsynchronized folder "
+                    "outside this checkout."
+                )
+            home = parent.resolve() / "tainttrace-observe"
+            if home.resolve() != home or home.is_symlink() or home.is_junction():
+                raise ComposeProblem("The observability working folder must not redirect.")
+            demonstration = Demonstration("tainttrace-observe", home, observability=True)
+        else:
+            demonstration = Demonstration()
+        if args.command in ("logs", "observe-logs"):
             demonstration.logs(args.service)
         elif args.command == "restart":
             demonstration.stop()
             demonstration.start()
+        elif args.command == "observe-disable":
+            demonstration.stop()
         else:
-            getattr(demonstration, args.command)()
+            getattr(demonstration, args.command.replace("-", "_"))()
     except (ComposeProblem, OSError) as error:
         print(f"TaintTrace: {error}", file=sys.stderr)
         return 1

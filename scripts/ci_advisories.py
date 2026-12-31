@@ -19,6 +19,16 @@ POLICY = ROOT / ".github/advisory-exceptions.json"
 OSV = "https://api.osv.dev/v1/querybatch"
 IMAGE_TAGS = {name: f"tainttrace-{name}:local" for name in ("api", "worker", "web")}
 IMAGE_TAGS["postgres"] = "postgres:17.12-trixie"
+OBSERVABILITY_IMAGES = {
+    "prometheus": (
+        "prom/prometheus-linux-amd64:v3.13.7-distroless"
+        "@sha256:4d8daef6a5637305980a935df94f4b329dbcdbc022a64b35a7c584fa2a2c83de"
+    ),
+    "grafana": (
+        "grafana/grafana:13.4.1-distroless-slim"
+        "@sha256:7cc76953fd56a686f504fe3457bad766db2d2178285a087cb6c24c2b96502a0f"
+    ),
+}
 POSTGRES_RELEASES = "https://www.postgresql.org/versions.json"
 NODE_RELEASES = "https://nodejs.org/dist/index.json"
 PYTHON_RELEASES = "https://www.python.org/ftp/python/"
@@ -81,9 +91,9 @@ def python_findings(pins: dict[str, str]) -> set[tuple[str, str]]:
     return findings
 
 
-def image_findings(response: dict) -> set[tuple[str, str]]:
-    if not response["image_metadata"]["os"].startswith("Debian"):
-        raise ValueError("OSV did not identify the pinned Debian image")
+def image_findings(response: dict, expected_os: str = "Debian") -> set[tuple[str, str]]:
+    if not response["image_metadata"]["os"].startswith(expected_os):
+        raise ValueError(f"OSV did not identify the pinned {expected_os} image")
     return {
         (item["package"]["purl"], advisory["id"])
         for result in response["results"]
@@ -202,12 +212,26 @@ def reviewed_not_affected(
     return valid
 
 
-def scan_image(scanner: str, image: str, archive: Path) -> dict:
+def scan_image(
+    scanner: str, image: str, archive: Path, *, expected_os: str = "Debian", inventory: bool = False
+) -> dict:
     """Return the complete OSV report of one image, and leave the scanned archive in place."""
     subprocess.run(["docker", "image", "save", "-o", str(archive), image], check=True)
+    command = [
+        scanner,
+        "scan",
+        "image",
+        "--format=json",
+        "--verbosity=error",
+        "--archive",
+        str(archive),
+    ]
+    if inventory:
+        command.append("--all-packages")
     checked = subprocess.run(
-        [scanner, "scan", "image", "--format=json", "--verbosity=error", "--archive", str(archive)],
+        command,
         text=True,
+        encoding="utf-8",
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         timeout=420,
@@ -219,9 +243,38 @@ def scan_image(scanner: str, image: str, archive: Path) -> dict:
     ):
         raise ValueError(f"OSV could not complete {image} (exit {checked.returncode})")
     response = json.loads(checked.stdout)
-    if bool(image_findings(response)) != (checked.returncode == 1):
+    if bool(image_findings(response, expected_os)) != (checked.returncode == 1):
         raise ValueError(f"OSV report and exit code disagree for {image}")
     return response
+
+
+def check_observability_images(scanner: str) -> bool:
+    """Scan the approved local observability artifacts with no exception scope."""
+    overlay = (ROOT / "compose.observability.yaml").read_text("utf-8")
+    failed = False
+    for name, image in OBSERVABILITY_IMAGES.items():
+        if f"image: {image}\n" not in overlay:
+            raise ValueError(f"Review the changed artifact for {name}")
+        try:
+            with tempfile.TemporaryDirectory(prefix="tainttrace-osv-") as temporary:
+                response = scan_image(scanner, image, Path(temporary) / "image.tar",
+                                      expected_os="Distroless", inventory=True)  # fmt: skip
+            ecosystems = {
+                item["package"]["ecosystem"]
+                for result in response["results"]
+                for item in result["packages"]
+            }
+            if not {"Debian:13", "Go"} <= ecosystems:
+                raise ValueError("OSV did not detect both Debian 13 and Go packages")
+            findings = image_findings(response, "Distroless")
+            for package, advisory in sorted(findings):
+                print(f"{name}: REVIEW REQUIRED {package} {advisory}")
+            print(f"{name}: {len(findings)} package/advisory pairs require review")
+            failed |= bool(findings)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            print(f"{name}: scan failed: {error}")
+            failed = True
+    return failed
 
 
 def check_images(scanner: str, policy: dict) -> bool:
@@ -288,7 +341,7 @@ def check_runtimes() -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("check", choices=("python", "images", "runtimes"))
+    parser.add_argument("check", choices=("python", "images", "observability", "runtimes"))
     parser.add_argument("scanner", nargs="?", default="osv-scanner")
     args = parser.parse_args()
     try:
@@ -301,6 +354,8 @@ def main() -> int:
             # Keep one image archive at a time in runner-local temporary storage.
             os.environ["TMPDIR"] = os.environ.get("RUNNER_TEMP", tempfile.gettempdir())
             failed = check_images(args.scanner, policy)
+        elif args.check == "observability":
+            failed = check_observability_images(args.scanner)
         else:
             failed = check_runtimes()
     except (

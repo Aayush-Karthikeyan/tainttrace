@@ -2,6 +2,8 @@
 
 import asyncio
 import importlib.util
+import runpy
+import socket
 from pathlib import Path
 
 import yaml
@@ -104,3 +106,51 @@ def test_the_destination_is_fixed_and_is_the_website():
     assert door.LISTEN[1] == int(services["door"]["ports"][0].rsplit(":", 1)[1])
     text = (ROOT / "containers/door.py").read_text(encoding="utf-8")
     assert "environ" not in text and "argv" not in text and "open(" not in text
+
+
+def test_the_second_door_leads_only_to_grafana(monkeypatch):
+    """The overlay starts the same program with another fixed destination."""
+    overlay = yaml.safe_load((ROOT / "compose.observability.yaml").read_text(encoding="utf-8"))
+    program = overlay["services"]["grafana-door"]["entrypoint"]
+    seen = []
+
+    async def main(destination):
+        seen.append(destination)
+
+    monkeypatch.setattr(runpy, "run_path", lambda path: {path: None, "main": main})
+    assert program[:3] == ["python", "-I", "-c"] and "/etc/tainttrace/door.py" in program[3]
+    exec(compile(program[3], "entrypoint", "exec"), {})
+    assert seen == [("grafana", 3000)]
+
+
+def test_a_door_with_another_destination_passes_the_bytes_there(monkeypatch):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    monkeypatch.setattr(door, "LISTEN", ("127.0.0.1", port))
+
+    async def grafana(reader, writer):
+        writer.write(b"grafana got " + await reader.read())
+        writer.close()
+
+    async def run():
+        behind = await asyncio.start_server(grafana, "127.0.0.1", 0)
+        front = asyncio.create_task(door.main(behind.sockets[0].getsockname()))
+        try:
+            async with asyncio.timeout(20):
+                while True:
+                    try:
+                        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+                        break
+                    except OSError:
+                        await asyncio.sleep(0.05)
+                writer.write(b"one request")
+                writer.write_eof()
+                answer = await reader.read()
+                writer.close()
+                return answer
+        finally:
+            front.cancel()
+            behind.close()
+
+    assert asyncio.run(run()) == b"grafana got one request"

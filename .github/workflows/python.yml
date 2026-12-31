@@ -110,7 +110,7 @@ jobs:
         shell: bash
         run: |
           paths=(.github src tests docs/api docs/configuration.md scripts containers pyproject.toml requirements-win.lock Dockerfile
-                 .dockerignore compose.yaml frontend/src frontend/next.config.ts frontend/Dockerfile
+                 .dockerignore compose.yaml compose.observability.yaml frontend/src frontend/next.config.ts frontend/Dockerfile
                  frontend/.dockerignore frontend/scripts/next.mjs frontend/tests/e2e/services.py)
           mounts=()
           for path in "${paths[@]}"; do

@@ -144,3 +144,31 @@ Remove-Item -Recurse .local\compose
 
 Never use `docker system prune`. It also deletes things of other projects. The [5C review](phase-5c-review.md) explains networks, limits and
 risks, and the [5B review](phase-5b-review.md) explains the images.
+
+### Optional metrics and dashboards
+
+> **Not ready to use.** The Prometheus and Grafana images wait for the maintainer's decision on the
+> [image review](phase-6b-security-review.md), and `observe-start` refuses until then. `observe-enable` and `observe-disable` work. They use
+> only the images of the normal demonstration.
+
+The commands work on a second scripted demonstration, `tainttrace-observe`. It has its own database, passwords and containers, and never
+touches the other one. Stop the normal demonstration first, because both use port 3000. Port 3001 must be free too. Choose a private folder
+that no program synchronizes:
+
+```powershell
+$env:TAINTTRACE_OBSERVABILITY_HOME = Join-Path $env:LOCALAPPDATA 'TaintTrace'
+.\scripts\compose.ps1 observe-enable        # the demonstration, now with metrics listeners
+.\scripts\compose.ps1 observe-start         # Prometheus, Grafana and the relay
+.\scripts\compose.ps1 observe-logs grafana  # or prometheus, grafana-door, api, worker
+.\scripts\compose.ps1 observe-stop          # only the three monitoring services
+.\scripts\compose.ps1 observe-disable       # everything, the records stay
+```
+
+- **Sign in.** Open `http://127.0.0.1:3001` with the user `admin`. The password is in `tainttrace-observe\metrics-secrets\grafana` below
+  your private folder. It is never printed.
+- **The application does not depend on it.** Starting or stopping the three monitoring services leaves the application containers running.
+- **Addresses.** The overlay uses the Docker networks 172.30.241.0 to 172.30.247.7. If Docker reports an overlap, another Docker network
+  uses one of them, and nothing is started.
+- **A listener that does not start** is reported as `metrics_unavailable` in the log of the API or the worker. The application keeps working.
+
+The [alert rules](phase-6-plan.md#rules-and-fault-tests) and the open live exercises are in the plan.

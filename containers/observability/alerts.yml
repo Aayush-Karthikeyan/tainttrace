@@ -1,0 +1,31 @@
+groups:
+  - name: tainttrace
+    rules:
+      - alert: ApiScrapeDown
+        expr: up{job="api"} == 0
+        for: 1m
+        annotations: {summary: API metrics listener is unavailable}
+      - alert: WorkerUnavailable
+        expr: |
+          up{job="worker"} == 0
+          or (tainttrace_worker_present == 0 and tainttrace_database_ready == 1 and up{job="api"} == 1)
+        for: 1m
+        annotations: {summary: Worker metrics or registration is unavailable}
+      - alert: DatabaseUnavailable
+        expr: |
+          up{job="api"} == 1
+          and (tainttrace_database_ready == 0 or time() - tainttrace_queue_sample_timestamp_seconds > 45)
+        for: 1m
+        annotations: {summary: Database signal is unavailable or stale}
+      - alert: QueueStalled
+        expr: |
+          tainttrace_oldest_due_job_age_seconds > 120
+          and tainttrace_database_ready == 1 and tainttrace_worker_present == 1
+          and up{job="api"} == 1 and on() up{job="worker"} == 1
+        for: 1m
+        annotations: {summary: A due job remains unclaimed}
+      - alert: ApiServerErrors
+        expr: |
+          sum(increase(tainttrace_http_requests_total{status_class="5xx"}[5m])) >= 3
+          and on() tainttrace_database_ready == 1 and on() up{job="api"} == 1
+        annotations: {summary: API recorded repeated server errors}

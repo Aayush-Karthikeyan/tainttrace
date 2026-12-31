@@ -86,6 +86,28 @@ PACKAGE, ADVISORY = "pkg:deb/debian/less@668-1?arch=amd64&distro=trixie", "DEBIA
 FINDING = (PACKAGE, ADVISORY)
 
 
+def test_observability_scan_requires_inventory_and_denies_unreviewed_findings(monkeypatch, capsys):
+    data = {
+        "image_metadata": {"os": "Distroless"},
+        "results": [{"packages": [
+            {"package": {"ecosystem": "Debian:13", "purl": "pkg:deb/debian/sample@1"}},
+            {"package": {"ecosystem": "Go", "purl": "pkg:golang/sample@1"},
+             "vulnerabilities": [{"id": "GHSA-fixture"}]},
+        ]}],
+    }  # fmt: skip
+
+    def scanned(scanner, image, archive, *, expected_os, inventory):
+        assert expected_os == "Distroless" and inventory and "@sha256:" in image
+        return data
+
+    monkeypatch.setattr(ci_advisories, "scan_image", scanned)
+    assert ci_advisories.check_observability_images("fixture")
+    assert capsys.readouterr().out.count("REVIEW REQUIRED") == 2
+    data["results"][0]["packages"].pop(0)
+    assert ci_advisories.check_observability_images("fixture")
+    assert "did not detect both" in capsys.readouterr().out
+
+
 def digest(data):
     return f"sha256:{hashlib.sha256(data).hexdigest()}"
 

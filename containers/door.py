@@ -37,8 +37,11 @@ async def relay(
             writer.close()
 
 
-async def main() -> None:
-    server = await asyncio.start_server(relay, *LISTEN)
+async def main(destination: tuple[str, int] = WEBSITE) -> None:
+    async def forward(browser: asyncio.StreamReader, answer: asyncio.StreamWriter) -> None:
+        await relay(browser, answer, destination)
+
+    server = await asyncio.start_server(forward, *LISTEN)
     async with server:
         await server.serve_forever()
 

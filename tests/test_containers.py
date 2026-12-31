@@ -15,7 +15,7 @@ FILES = {name: (ROOT / name).read_text(encoding="utf-8") for name in (
 spec = importlib.util.spec_from_file_location("linux_locks", ROOT / "scripts/linux_locks.py")
 linux_locks = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(linux_locks)
-SIZES = {"build": 1, "api": 54, "worker": 102, "test": 108}
+SIZES = {"build": 1, "api": 55, "worker": 103, "test": 109}
 
 
 def stages(name):

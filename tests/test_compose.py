@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import re
+from dataclasses import replace
 from ipaddress import ip_address, ip_network
 from pathlib import Path
 
@@ -179,6 +180,7 @@ class Docker:
         self.images = state.get("images", "tainttrace-api:local\ntainttrace-web:local\n")
         self.ids = state.get("ids", {})
         self.token = state.get("token", "t" * 43)
+        self.networks = state.get("networks", "{}")
 
     def __call__(self, *words, env=None, **_):
         self.calls.append(words)
@@ -195,6 +197,8 @@ class Docker:
             return self.ids.get(words[-1], "sha256:present")
         if "--images" in words:
             return self.images
+        if words[0] == "inspect":
+            return self.networks
         if "exec" in words:
             return self.token
         if "json" in words:
@@ -203,7 +207,8 @@ class Docker:
 
     def actions(self):
         """The Compose commands without the fixed options."""
-        return [words[5:] for words in self.calls if words[0] == "compose" and "--file" in words]
+        calls = [words for words in self.calls if words[0] == "compose" and "--file" in words]
+        return [words[words.index("--project-name") + 2 :] for words in calls]
 
 
 @pytest.fixture
@@ -377,3 +382,110 @@ def test_terminal_settings_cannot_change_the_project(use, monkeypatch):
 def test_the_script_has_no_destructive_docker_command():
     source = (ROOT / "scripts/compose.py").read_text(encoding="utf-8")
     assert not re.search(r"prune|--volumes|--rmi|\"(rm|rmi|kill)\"|volume\", \"rm", source)
+
+
+# The optional metrics overlay. docs/setup.md describes the order of its commands.
+
+SCRAPE_NETWORK = '{"tainttrace-test_metrics-scrape": {}}'
+PINNED = "prom:1@sha256:aa\ngrafana:2@sha256:bb\n"
+BOTH = frozenset({"sha256:aa", "sha256:bb"})
+
+
+@pytest.fixture
+def observed(use):
+    def make(**state):
+        docker, demonstration = use(**state)
+        return docker, replace(demonstration, observability=True)
+
+    return make
+
+
+def test_the_overlay_gets_its_own_secrets_once_and_never_prints_them(observed, capsys):
+    docker, demonstration = observed(running="api\n")
+    folder = demonstration.home / "metrics-secrets"
+
+    def values():
+        return {file.name: file.read_text() for file in folder.iterdir()}
+
+    demonstration.observe_enable()
+    first = values()
+    assert names(first) == ["api", "grafana", "worker"] and len(set(first.values())) == 3
+    assert all(re.fullmatch(r"[0-9a-f]{64}\n", value) for value in first.values())
+    demonstration.observe_enable()
+    assert values() == first
+    printed = capsys.readouterr()
+    assert not any(value.strip() in printed.out + printed.err for value in first.values())
+    # The application starts without the monitoring services.
+    assert not any({"--profile", *compose.MONITORS} & set(words) for words in docker.actions())
+    (folder / "worker").unlink()
+    with pytest.raises(compose.ComposeProblem, match="Restore the missing"):
+        demonstration.observe_enable()
+    assert names(values()) == ["api", "grafana"]
+
+
+@pytest.mark.parametrize(
+    ("approved", "images"),
+    [
+        (None, PINNED),  # The committed state: these images are not approved.
+        ({"sha256:aa"}, PINNED),
+        (BOTH, "prom:1@sha256:aa\ngrafana:2\n"),  # A tag alone can point to another image.
+        (BOTH, ""),
+    ],
+)
+def test_monitoring_images_need_an_approval_by_digest(observed, monkeypatch, approved, images):
+    if approved:
+        monkeypatch.setattr(compose, "APPROVED_MONITORS", approved)
+    docker, demonstration = observed(
+        running="api\nworker\n", networks=SCRAPE_NETWORK, images=images
+    )
+    with pytest.raises(compose.ComposeProblem, match="not approved yet"):
+        demonstration.observe_start()
+    assert not any("up" in words for words in docker.actions())
+
+
+def test_monitoring_starts_and_stops_without_the_application(observed, monkeypatch):
+    monkeypatch.setattr(compose, "APPROVED_MONITORS", BOTH)
+    docker, demonstration = observed(
+        running="api\nworker\n", networks=SCRAPE_NETWORK, images=PINNED
+    )
+    demonstration.observe_start()
+    demonstration.observe_stop()
+    images, start, stop = (words for words in docker.actions() if words[0] == "--profile")
+    assert images[-4:] == ("config", "--images", "prometheus", "grafana")
+    assert start[:3] == ("--profile", "observability", "up")
+    assert {"--no-deps", "--no-build"} < set(start)
+    assert start[-5:] == ("--pull", "never", *compose.MONITORS)
+    assert stop == ("--profile", "observability", "stop", *compose.MONITORS)
+
+
+@pytest.mark.parametrize(
+    ("networks", "free", "message"),
+    [("{}", True, "observe-enable first"), (SCRAPE_NETWORK, False, "3001 is already in use")],
+)
+def test_monitoring_needs_the_overlay_and_its_port(observed, monkeypatch, networks, free, message):
+    docker, demonstration = observed(running="api\nworker\n", networks=networks, images=PINNED)
+    monkeypatch.setattr(compose, "APPROVED_MONITORS", BOTH)
+    monkeypatch.setattr(compose, "port_is_free", lambda port: free)
+    with pytest.raises(compose.ComposeProblem, match=message):
+        demonstration.observe_start()
+    assert not any("up" in words for words in docker.actions())
+
+
+def test_disabling_also_removes_the_monitoring_services(use, monkeypatch, tmp_path):
+    """Compose ignores the services of an unnamed profile, leaves them running and reports success."""
+    docker, _ = use()
+    monkeypatch.setenv("TAINTTRACE_OBSERVABILITY_HOME", str(tmp_path))
+    assert compose.main(["observe-disable"]) == 0
+    assert docker.actions() == [("--profile", "observability", "down")]
+    assert "tainttrace-observe" in docker.calls[0]
+
+
+@pytest.mark.parametrize("folder", [None, "relative", str(ROOT / "inside")])
+def test_the_overlay_needs_a_private_folder_outside_the_checkout(use, monkeypatch, capsys, folder):
+    docker, _ = use()
+    monkeypatch.delenv("TAINTTRACE_OBSERVABILITY_HOME", raising=False)
+    if folder:
+        monkeypatch.setenv("TAINTTRACE_OBSERVABILITY_HOME", folder)
+    assert compose.main(["observe-enable"]) == 1
+    assert "outside this checkout" in capsys.readouterr().err
+    assert docker.calls == [] and not (ROOT / "inside").exists()

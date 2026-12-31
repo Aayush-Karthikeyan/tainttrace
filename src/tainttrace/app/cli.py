@@ -5,12 +5,15 @@ import json
 import logging
 import os
 import signal
+import socket
 import sys
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
+from ipaddress import IPv4Address
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import psycopg
 import sqlalchemy as sa
@@ -22,6 +25,9 @@ from tainttrace.app.event_log import Service, event, service_logging
 from tainttrace.app.schema import check_versions, engine_for
 from tainttrace.app.tools import ToolProblem
 from tainttrace.runtime import SETTING, in_container
+
+if TYPE_CHECKING:
+    from tainttrace.app.metrics import Metrics
 
 TOKEN_FILE = Path(".local/app/startup-token.txt")
 SERVICES_BY_ACTION: dict[str, Service] = {
@@ -62,6 +68,20 @@ def _write_token(token: str) -> None:
     TOKEN_FILE.write_text(token, encoding="ascii", newline="\n")
 
 
+@contextmanager
+def _service_metrics(database: Database | None = None) -> Iterator["Metrics | None"]:
+    if in_container() and os.environ.get("TAINTTRACE_METRICS_BIND"):
+        try:
+            from tainttrace.app.metrics import start_metrics
+        except ImportError as error:
+            event("metrics_unavailable", level=logging.WARNING, error=error)
+        else:
+            with start_metrics(database) as metrics:
+                yield metrics
+            return
+    yield None
+
+
 def serve(config_path: Path) -> int:
     import uvicorn
 
@@ -92,7 +112,28 @@ def serve(config_path: Path) -> int:
     if os.environ.get("TAINTTRACE_MANAGED") == "1":
         watch_parent(lambda: setattr(server, "should_exit", True))
     event("api_configured", outcome="scripted" if scripted else "native")
-    server.run()
+    with ExitStack() as stack:
+        binds = os.environ.get("TAINTTRACE_HTTP_BINDS") if scripted else None
+        listeners = None
+        if binds:
+            listeners = []
+            for address in binds.split(","):
+                ip = IPv4Address(address)
+                if ip.is_unspecified:
+                    raise ConfigProblem("An explicit API bind cannot be a wildcard.")
+                listener = stack.enter_context(socket.socket())
+                listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                listener.bind((str(ip), 8000))
+                listeners.append(listener)
+        metrics = stack.enter_context(_service_metrics(database))
+        if metrics is not None:
+            from tainttrace.app.metrics import RequestMetrics
+
+            app.add_middleware(RequestMetrics, metrics=metrics)
+        if listeners is None:
+            server.run()
+        else:
+            server.run(sockets=listeners)
     if not server.started:
         event("service_failed", level=logging.ERROR, outcome="server_not_started")
         return 1
@@ -130,6 +171,7 @@ def _finish_on_ctrl_c(stop: threading.Event) -> Iterator[None]:
 
 
 def work(config_path: Path) -> int:
+    from tainttrace.app.jobs import observer
     from tainttrace.app.worker import Worker
     from tainttrace.review_cli import interruptible
 
@@ -146,9 +188,20 @@ def work(config_path: Path) -> int:
     if os.environ.get("TAINTTRACE_MANAGED") == "1":
         watch_parent(stop.set)
     try:
-        with _finish_on_ctrl_c(stop):
+        with _service_metrics() as metrics, _finish_on_ctrl_c(stop):
+
+            def run() -> None:
+                if metrics is None:
+                    worker.run_forever(stop)
+                else:
+                    token = observer.set(metrics.observe_job)
+                    try:
+                        worker.run_forever(stop)
+                    finally:
+                        observer.reset(token)
+
             # Jobs run in a second thread, because Windows cannot interrupt a slow model reply.
-            interruptible(lambda: worker.run_forever(stop))
+            interruptible(run)
     except KeyboardInterrupt:
         event("service_interrupted", level=logging.WARNING)
         return 1

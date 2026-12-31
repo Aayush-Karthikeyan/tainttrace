@@ -40,10 +40,11 @@ def environment_in_product() -> set[str]:
         for line in re.findall(r"^ENV (.+)$", dockerfile, flags=re.M):
             names.update(re.findall(rf"(?:^|\s)({SETTING})=", line))
 
-    compose = read(ROOT / "compose.yaml")
-    names.update(re.findall(rf"\$\{{({SETTING})(?=[:}}])", compose))
-    for service in yaml.safe_load(compose)["services"].values():
-        names.update(service.get("environment", {}))
+    for filename in ("compose.yaml", "compose.observability.yaml"):
+        compose = read(ROOT / filename)
+        names.update(re.findall(rf"\$\{{({SETTING})(?=[:}}])", compose))
+        for service in yaml.safe_load(compose)["services"].values():
+            names.update(service.get("environment", {}))
     return names
 
 

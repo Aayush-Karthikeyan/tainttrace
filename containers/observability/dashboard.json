@@ -1,0 +1,419 @@
+{
+  "uid": "tainttrace-operations",
+  "title": "TaintTrace operations",
+  "editable": false,
+  "timezone": "browser",
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Service signals",
+      "type": "stat",
+      "description": "Missing samples are unavailable. The database and worker gauges reflect the API sampler.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tainttrace-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=~\"api|worker\"}",
+          "legendFormat": "Metrics {{job}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "tainttrace_database_ready",
+          "legendFormat": "Database",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "tainttrace_worker_present",
+          "legendFormat": "Worker registration",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Active alerts",
+      "type": "timeseries",
+      "description": "Prometheus evaluates alert state locally.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tainttrace-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ALERTS",
+          "legendFormat": "{{alertname}} {{alertstate}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "API requests and server errors",
+      "type": "timeseries",
+      "description": "Requests per second by response class.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tainttrace-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status_class) (rate(tainttrace_http_requests_total[5m]))",
+          "legendFormat": "{{status_class}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "API p50 and p95 by route",
+      "type": "timeseries",
+      "description": "Seconds. Sparse or missing samples may leave gaps.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tainttrace-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le,route) (rate(tainttrace_http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p50 {{route}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le,route) (rate(tainttrace_http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95 {{route}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Investigation worker duration",
+      "type": "timeseries",
+      "description": "Seconds per dispatch. Queue time is excluded.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tainttrace-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(tainttrace_job_run_duration_seconds_bucket{kind=\"investigation\"}[15m])))",
+          "legendFormat": "p50",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(tainttrace_job_run_duration_seconds_bucket{kind=\"investigation\"}[15m])))",
+          "legendFormat": "p95",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Latency sample counts",
+      "type": "timeseries",
+      "description": "Small sample counts limit percentile interpretation.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tainttrace-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(tainttrace_http_request_duration_seconds_count[15m]))",
+          "legendFormat": "API",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum(increase(tainttrace_job_run_duration_seconds_count{kind=\"investigation\"}[15m]))",
+          "legendFormat": "Investigations",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Active queue",
+      "type": "timeseries",
+      "description": "A gap means queue metrics are unavailable.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tainttrace-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tainttrace_queue_jobs",
+          "legendFormat": "{{kind}} {{state}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Waiting jobs by reason",
+      "type": "timeseries",
+      "description": "Model waits may be expected.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tainttrace-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tainttrace_waiting_jobs",
+          "legendFormat": "{{kind}} {{reason}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Oldest waiting and due jobs",
+      "type": "timeseries",
+      "description": "Seconds. Due age starts at the scheduled execution time.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tainttrace-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tainttrace_oldest_waiting_job_age_seconds",
+          "legendFormat": "Waiting",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "tainttrace_oldest_due_job_age_seconds",
+          "legendFormat": "Due",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Committed outcomes, attempts and retries",
+      "type": "timeseries",
+      "description": "Changes over 15 minutes account for counter resets. Interrupted processes may miss their last observation.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tainttrace-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (kind,outcome) (increase(tainttrace_job_outcomes_total[15m]))",
+          "legendFormat": "{{kind}} {{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (kind) (increase(tainttrace_job_attempts_total[15m]))",
+          "legendFormat": "{{kind}} attempts",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (kind,cause) (increase(tainttrace_job_retries_total[15m]))",
+          "legendFormat": "{{kind}} retry: {{cause}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tainttrace-prometheus"
+          }
+        }
+      ]
+    }
+  ]
+}

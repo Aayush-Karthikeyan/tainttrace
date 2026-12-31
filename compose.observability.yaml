@@ -1,0 +1,133 @@
+# Opt in alongside compose.yaml, for the scripted demonstration only.
+x-monitor: &monitor
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pull_policy: never
+  pids_limit: 64
+  logging:
+    driver: json-file
+    options: {max-size: 1m, max-file: "2"}
+
+x-closed: &closed
+  internal: true
+  driver_opts: {com.docker.network.bridge.gateway_mode_ipv4: isolated}
+
+services:
+  api:
+    environment:
+      TAINTTRACE_METRICS_BIND: 172.30.244.2
+      TAINTTRACE_HTTP_BINDS: 127.0.0.1,172.30.241.2,172.30.242.2,172.30.243.2
+    networks:
+      app: {ipv4_address: 172.30.241.2}
+      data: {ipv4_address: 172.30.242.2}
+      model: {ipv4_address: 172.30.243.2}
+      metrics-scrape: {ipv4_address: 172.30.244.2, aliases: [api-metrics]}
+    secrets:
+      - {source: api_metrics_token, target: metrics_token}
+  worker:
+    environment:
+      TAINTTRACE_METRICS_BIND: 172.30.244.3
+    networks:
+      metrics-scrape: {ipv4_address: 172.30.244.3, aliases: [worker-metrics]}
+    secrets:
+      - {source: worker_metrics_token, target: metrics_token}
+  prometheus:
+    <<: *monitor
+    profiles: [observability]
+    image: prom/prometheus-linux-amd64:v3.13.7-distroless@sha256:4d8daef6a5637305980a935df94f4b329dbcdbc022a64b35a7c584fa2a2c83de
+    user: "65532:65532" # The owner of /prometheus in this image, so it can write its data.
+    command:
+      - --config.file=/etc/prometheus/tainttrace.yml
+      - --web.listen-address=172.30.245.2:9090
+      - --storage.tsdb.path=/prometheus
+    configs:
+      - {source: metrics_prometheus, target: /etc/prometheus/tainttrace.yml}
+      - {source: metrics_alerts, target: /etc/prometheus/alerts.yml}
+    secrets: [api_metrics_token, worker_metrics_token]
+    volumes: ["metrics-history:/prometheus"]
+    networks:
+      metrics-scrape: {ipv4_address: 172.30.244.4}
+      metrics-query: {ipv4_address: 172.30.245.2}
+    mem_limit: 384m
+    cpus: 0.5
+  grafana:
+    <<: *monitor
+    profiles: [observability]
+    image: grafana/grafana:13.4.1-distroless-slim@sha256:7cc76953fd56a686f504fe3457bad766db2d2178285a087cb6c24c2b96502a0f
+    user: "472:472"
+    environment:
+      GF_SERVER_HTTP_ADDR: 172.30.246.2
+      GF_SERVER_ROOT_URL: http://127.0.0.1:3001/
+      GF_LOG_MODE: console
+    configs:
+      - {source: metrics_grafana, target: /etc/grafana/grafana.ini}
+      - {source: metrics_datasource, target: /etc/grafana/provisioning/datasources/tainttrace.yml}
+      - {source: metrics_dashboard_provider, target: /etc/grafana/provisioning/dashboards/tainttrace.yml}
+      - {source: metrics_dashboard, target: /etc/grafana/dashboards/tainttrace.json}
+    secrets: [grafana_admin_password]
+    volumes: ["metrics-grafana:/var/lib/grafana"]
+    tmpfs: ["/tmp:mode=1777,size=16m,noexec,nosuid,nodev"]
+    networks:
+      metrics-query: {ipv4_address: 172.30.245.3}
+      metrics-ui: {ipv4_address: 172.30.246.2}
+    mem_limit: 512m
+    cpus: 0.5
+  grafana-door:
+    <<: *monitor
+    profiles: [observability]
+    image: tainttrace-api:local
+    init: true # Passes a stop on to Python, as for the first door.
+    user: "10001:10001"
+    entrypoint:
+      - python
+      - -I
+      - -c
+      - "import asyncio, runpy; asyncio.run(runpy.run_path('/etc/tainttrace/door.py')['main'](('grafana', 3000)))"
+    configs:
+      - {source: door, target: /etc/tainttrace/door.py}
+    networks: [metrics-edge, metrics-ui]
+    dns: [127.0.0.1]
+    ports: ["127.0.0.1:3001:3000"]
+    mem_limit: 128m
+    cpus: 0.2
+
+networks:
+  app:
+    ipam: {config: [{subnet: 172.30.241.0/28, ip_range: 172.30.241.8/29}]}
+  data:
+    ipam: {config: [{subnet: 172.30.242.0/28, ip_range: 172.30.242.8/29}]}
+  model:
+    ipam: {config: [{subnet: 172.30.243.0/28, ip_range: 172.30.243.8/29}]}
+  metrics-scrape:
+    <<: *closed
+    ipam: {config: [{subnet: 172.30.244.0/28, ip_range: 172.30.244.8/29}]}
+  metrics-query:
+    <<: *closed
+    ipam: {config: [{subnet: 172.30.245.0/28, ip_range: 172.30.245.8/29}]}
+  metrics-ui:
+    <<: *closed
+    ipam: {config: [{subnet: 172.30.246.0/28, ip_range: 172.30.246.8/29}]}
+  metrics-edge:
+    ipam:
+      config:
+        - subnet: 172.30.247.0/29
+          gateway: 172.30.247.1
+          aux_addresses: {DefaultGatewayIPv4: 172.30.247.6}
+
+volumes:
+  metrics-history:
+  metrics-grafana:
+
+configs:
+  metrics_prometheus: {file: ./containers/observability/prometheus.yml}
+  metrics_alerts: {file: ./containers/observability/alerts.yml}
+  metrics_grafana: {file: ./containers/observability/grafana.ini}
+  metrics_datasource: {file: ./containers/observability/datasource.yml}
+  metrics_dashboard_provider: {file: ./containers/observability/dashboards.yml}
+  metrics_dashboard: {file: ./containers/observability/dashboard.json}
+
+secrets:
+  api_metrics_token: {file: "${TAINTTRACE_COMPOSE_HOME:-./.local/compose}/metrics-secrets/api"}
+  worker_metrics_token: {file: "${TAINTTRACE_COMPOSE_HOME:-./.local/compose}/metrics-secrets/worker"}
+  grafana_admin_password: {file: "${TAINTTRACE_COMPOSE_HOME:-./.local/compose}/metrics-secrets/grafana"}

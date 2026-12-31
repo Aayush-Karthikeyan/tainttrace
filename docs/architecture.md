@@ -722,6 +722,38 @@ flowchart LR
 
 The [5C review](phase-5c-review.md) has the tests, limits and the risk register.
 
+### Optional metrics
+
+[compose.observability.yaml](../compose.observability.yaml) adds numbers about the running demonstration: requests, jobs, retries and the
+queue. It is off by default. The base Compose file and the Windows application open no metrics listener. **The Prometheus and Grafana images
+have not been run yet.** They wait for the maintainer's decision on the [image review](phase-6b-security-review.md).
+
+```mermaid
+flowchart LR
+    subgraph App["Application, unchanged"]
+        API["api"]
+        Worker["worker"]
+        DB[("db")]
+    end
+    API -- "one read-only sample every 15 s" --> DB
+    Prometheus["Prometheus, keeps 7 days"] -- "network metrics-scrape, port 9100, own token" --> API
+    Prometheus -- "network metrics-scrape, port 9100, own token" --> Worker
+    Grafana["Grafana, one fixed dashboard"] -- "network metrics-query" --> Prometheus
+    Browser["Browser"] -- "127.0.0.1:3001" --> Relay["grafana-door, fixed relay"]
+    Relay -- "network metrics-ui" --> Grafana
+```
+
+- **Counted after the commit.** The worker counts an attempt, a retry or an outcome only after the database has saved it. A process that dies
+  between the two loses that one count. Its counters start again at zero, and Prometheus treats that as a reset.
+- **No invented zero.** The API reads the queue every 15 seconds. When a sample fails or is older than 45 seconds, the queue numbers disappear
+  from the answer, and the dashboard shows "Unavailable".
+- **Fixed words only.** Every label value comes from a list in [metrics.py](../src/tainttrace/app/metrics.py). Names of projects, paths, SQL,
+  source, identifiers and error texts are never labels. A route that is not on the list counts as `unmatched`.
+- **A failure stays outside.** If the listener cannot start, the service writes `metrics_unavailable` to its log and works without metrics. An
+  error while counting never changes an answer or a job.
+- **Closed networks.** Prometheus reaches only the two listeners. Grafana reaches only Prometheus. The API does not answer on the metrics
+  network, except on port 9100 with its token.
+
 ## Hosted checks
 
 Four workflows run on GitHub-hosted runners with disposable databases and tracked fixtures. Windows covers the historical CPython environment and native Edge tests. Ubuntu covers the pinned Linux test image, frontend build, native Docker bridges, container Chromium tests and scheduled security gates. The [CI diagram and runner matrix](phase-5d-review.md#ci-and-delivery) show how the checks lead to maintainer review.

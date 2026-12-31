@@ -1,9 +1,11 @@
 param(
     [Parameter(Position=0)]
-    [ValidateSet('check', 'build', 'start', 'status', 'token', 'logs', 'stop', 'restart')]
+    [ValidateSet('check', 'build', 'start', 'status', 'token', 'logs', 'stop', 'restart',
+                 'observe-enable', 'observe-start', 'observe-stop', 'observe-disable', 'observe-logs')]
     [string]$Command = 'status',
     [Parameter(Position=1)]
-    [ValidateSet('db', 'migrate', 'scripted-model', 'api', 'worker', 'web', 'door')]
+    [ValidateSet('db', 'migrate', 'scripted-model', 'api', 'worker', 'web', 'door',
+                 'prometheus', 'grafana', 'grafana-door')]
     [string]$Service
 )
 

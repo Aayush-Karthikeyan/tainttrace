@@ -7,6 +7,7 @@ also uses up an attempt, so no job can fail for ever.
 """
 
 from collections.abc import Callable, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import timedelta
 from uuid import uuid4
@@ -20,6 +21,18 @@ from tainttrace.app.tables import investigations, jobs
 ACTIVE = ("queued", "running", "waiting")
 MAX_ATTEMPTS = 2
 LEASE_SECONDS = 60
+observer: ContextVar[Callable[[str, str, str, float], None] | None] = ContextVar(
+    "observer", default=None
+)
+
+
+def observe(metric: str, kind: str, value: str = "", duration: float = 0) -> None:
+    if (publish := observer.get()) is not None:
+        try:
+            publish(metric, kind, value, duration)
+        except Exception:
+            # Observability must never change the result of an operation that already committed.
+            pass
 
 
 class StaleJob(Exception):
@@ -195,6 +208,7 @@ def claim(
             return None
         lost = row["state"] == "running"  # Its lease ended, so the worker that held it is gone.
         attempts = row["attempts"] + (1 if lost and not _is_counted(row) else 0)
+        done = False
         if lost and attempts >= MAX_ATTEMPTS:
             # The process may have died after the case was complete and before the job was.
             done = _is_complete(connection, row)
@@ -205,27 +219,33 @@ def claim(
                         last_error=None if done else "lease_expired", lease_owner=None,
                         lease_expires_at=None, updated_at=now)
             )  # fmt: skip
-            return None
-        taken = (
-            connection.execute(
-                sa.update(jobs)
-                .where(jobs.c.id == row["id"])
-                .values(
-                    state="running",
-                    lease_owner=owner,
-                    lease_expires_at=now + timedelta(seconds=lease),
-                    fence=jobs.c.fence + 1,
-                    attempts=attempts,
-                    last_error="lease_expired" if lost else row["last_error"],
-                    wait_reason=None,
-                    updated_at=now,
+            taken = None
+        else:
+            taken = (
+                connection.execute(
+                    sa.update(jobs)
+                    .where(jobs.c.id == row["id"])
+                    .values(
+                        state="running",
+                        lease_owner=owner,
+                        lease_expires_at=now + timedelta(seconds=lease),
+                        fence=jobs.c.fence + 1,
+                        attempts=attempts,
+                        last_error="lease_expired" if lost else row["last_error"],
+                        wait_reason=None,
+                        updated_at=now,
+                    )
+                    .returning(jobs)
                 )
-                .returning(jobs)
+                .mappings()
+                .one()
             )
-            .mappings()
-            .one()
-        )
-        return _claim(taken)
+    if taken is None:
+        observe("outcome", row["kind"], "done" if done else "failed")
+        return None
+    if lost:
+        observe("retry", row["kind"], "lease_expired")
+    return _claim(taken)
 
 
 def _owned(job: Claim) -> list:
@@ -248,6 +268,7 @@ def renew(engine: sa.Engine, job: Claim, lease: int = LEASE_SECONDS) -> bool:
 def begin_attempt(engine: sa.Engine, job: Claim) -> str:
     """Count one real execution. Returns 'ok', 'exhausted' or 'stale'."""
     if _write(engine, job, jobs.c.attempts < MAX_ATTEMPTS, attempts=jobs.c.attempts + 1):
+        observe("attempt", job.kind)
         return "ok"
     with engine.connect() as connection:
         owned = connection.execute(sa.select(jobs.c.id).where(*_owned(job))).first()
@@ -282,18 +303,26 @@ def retry_or_fail(
         not_before=sa.func.now() + timedelta(seconds=seconds), lease_owner=None,
         lease_expires_at=None, wait_reason=None,
     ):  # fmt: skip
+        observe("retry", job.kind, "error")
         return "queued"
     if _write(engine, job, state="failed", attempts=sa.func.least(used, MAX_ATTEMPTS),
               last_error=reason, lease_owner=None, lease_expires_at=None):  # fmt: skip
+        observe("outcome", job.kind, "failed")
         return "failed"
     raise StaleJob(job.id)
 
 
 def finish(engine: sa.Engine, job: Claim, scan_id: str | None = None) -> bool:
-    return _write(engine, job, state="done", scan_id=scan_id, last_error=None,
-                  lease_owner=None, lease_expires_at=None)  # fmt: skip
+    written = _write(engine, job, state="done", scan_id=scan_id, last_error=None,
+                     lease_owner=None, lease_expires_at=None)  # fmt: skip
+    if written:
+        observe("outcome", job.kind, "done")
+    return written
 
 
 def fail(engine: sa.Engine, job: Claim, reason: str) -> bool:
-    return _write(engine, job, state="failed", last_error=reason, lease_owner=None,
-                  lease_expires_at=None)  # fmt: skip
+    written = _write(engine, job, state="failed", last_error=reason, lease_owner=None,
+                     lease_expires_at=None)  # fmt: skip
+    if written:
+        observe("outcome", job.kind, "failed")
+    return written

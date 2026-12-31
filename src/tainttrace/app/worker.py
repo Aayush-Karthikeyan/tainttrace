@@ -126,13 +126,15 @@ class Worker:
             except Exception as error:
                 event("job_error", level=logging.WARNING, job=job.id, kind=job.kind, error=error)
                 outcome = self._failed(job, error)
+        duration = monotonic() - started
+        jobs.observe("run", job.kind, outcome, duration)
         event(
             "job_finished",
             level=logging.WARNING if outcome in ("failed", "unrecorded", "stale") else logging.INFO,
             outcome=outcome,
             job=job.id,
             kind=job.kind,
-            duration_ms=round((monotonic() - started) * 1000),
+            duration_ms=round(duration * 1000),
         )
         return True
 

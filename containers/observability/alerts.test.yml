@@ -1,0 +1,69 @@
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+
+tests:
+  - interval: 15s
+    input_series:
+      - {series: 'up{job="api",instance="api-metrics:9100"}', values: '0+0x4 1'}
+      - {series: 'up{job="worker",instance="worker-metrics:9100"}', values: '0+0x4 1'}
+    alert_rule_test:
+      - {eval_time: 45s, alertname: ApiScrapeDown, exp_alerts: []}
+      - {eval_time: 45s, alertname: WorkerUnavailable, exp_alerts: []}
+      - eval_time: 1m
+        alertname: ApiScrapeDown
+        exp_alerts:
+          - exp_labels: {job: api, instance: 'api-metrics:9100'}
+            exp_annotations: {summary: API metrics listener is unavailable}
+      - eval_time: 1m
+        alertname: WorkerUnavailable
+        exp_alerts:
+          - exp_labels: {job: worker, instance: 'worker-metrics:9100'}
+            exp_annotations: {summary: Worker metrics or registration is unavailable}
+      - {eval_time: 1m15s, alertname: ApiScrapeDown, exp_alerts: []}
+      - {eval_time: 1m15s, alertname: WorkerUnavailable, exp_alerts: []}
+
+  - interval: 15s
+    input_series:
+      - {series: 'up{job="api",instance="api-metrics:9100"}', values: '1+0x5'}
+      - {series: 'up{job="worker",instance="worker-metrics:9100"}', values: '1+0x5'}
+      - {series: 'tainttrace_database_ready{job="api",instance="api-metrics:9100"}', values: '0+0x4 1'}
+      - {series: 'tainttrace_worker_present{job="api",instance="api-metrics:9100"}', values: '0 stale _ _ _ 1'}
+    alert_rule_test:
+      - {eval_time: 45s, alertname: DatabaseUnavailable, exp_alerts: []}
+      - eval_time: 1m
+        alertname: DatabaseUnavailable
+        exp_alerts:
+          - exp_labels: {job: api, instance: 'api-metrics:9100'}
+            exp_annotations: {summary: Database signal is unavailable or stale}
+      - {eval_time: 1m, alertname: WorkerUnavailable, exp_alerts: []}
+      - {eval_time: 1m15s, alertname: DatabaseUnavailable, exp_alerts: []}
+
+  - interval: 15s
+    input_series:
+      - {series: 'up{job="api",instance="api-metrics:9100"}', values: '1+0x5'}
+      - {series: 'up{job="worker",instance="worker-metrics:9100"}', values: '1+0x5'}
+      - {series: 'tainttrace_database_ready{job="api",instance="api-metrics:9100"}', values: '1+0x5'}
+      - {series: 'tainttrace_worker_present{job="api",instance="api-metrics:9100"}', values: '1+0x5'}
+      - {series: 'tainttrace_oldest_due_job_age_seconds{job="api",instance="api-metrics:9100"}', values: '121+15x4 0'}
+    alert_rule_test:
+      - {eval_time: 45s, alertname: QueueStalled, exp_alerts: []}
+      - eval_time: 1m
+        alertname: QueueStalled
+        exp_alerts:
+          - exp_labels: {job: api, instance: 'api-metrics:9100'}
+            exp_annotations: {summary: A due job remains unclaimed}
+      - {eval_time: 1m15s, alertname: QueueStalled, exp_alerts: []}
+
+  - interval: 15s
+    input_series:
+      - {series: 'up{job="api",instance="api-metrics:9100"}', values: '1+0x26'}
+      - {series: 'tainttrace_database_ready{job="api",instance="api-metrics:9100"}', values: '1+0x26'}
+      - {series: 'tainttrace_http_requests_total{job="api",instance="api-metrics:9100",status_class="5xx",route="health"}', values: '0 1 4+0x24'}
+    alert_rule_test:
+      - {eval_time: 15s, alertname: ApiServerErrors, exp_alerts: []}
+      - eval_time: 1m
+        alertname: ApiServerErrors
+        exp_alerts:
+          - exp_labels: {}
+            exp_annotations: {summary: API recorded repeated server errors}
+      - {eval_time: 6m, alertname: ApiServerErrors, exp_alerts: []}

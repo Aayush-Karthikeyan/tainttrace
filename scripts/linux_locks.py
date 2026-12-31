@@ -43,7 +43,9 @@ def wanted() -> dict[str, list[str]]:
     """The direct requirements of each image, taken from pyproject.toml."""
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     extras = project["project"]["optional-dependencies"]
-    api = project["project"]["dependencies"] + extras["database"] + extras["api"]
+    api = (
+        project["project"]["dependencies"] + extras["database"] + extras["api"] + extras["metrics"]
+    )
     worker = api + extras["scanner"]
     pytest = [item for item in project["dependency-groups"]["dev"] if item.startswith("pytest")]
     return {
